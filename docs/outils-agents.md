@@ -1,0 +1,47 @@
+# Plugins, MCP et outils pour le projet web
+
+Recherche effectuée le **13 décembre 2026**. Cette liste reflète les outils réellement proposés dans la session et des solutions publiques consultées à cette date. Une recherche de catalogue n’est pas exhaustive. Les versions, conditions, permissions et prix sont à revérifier au moment de toute adoption. Aucun plugin ni serveur MCP supplémentaire n’a été installé ou connecté pendant cette recherche.
+
+## Décision de travail
+
+- Retenir comme base reproductible les tests du dépôt et leur exécution en ligne de commande et en CI. Les agents peuvent utiliser la navigation disponible dans leur environnement pour une inspection visuelle. Un plugin ou serveur MCP reste un outil de travail optionnel et ne conditionne pas les tests du projet.
+- Utiliser **Playwright Test** pour les parcours navigateur et `@axe-core/playwright` pour une première détection des problèmes d’accessibilité. Définir leur version lors de l’intégration réelle dans le projet ; les résultats automatiques doivent être complétés par clavier, lecteur d’écran, zoom et tests utilisateurs.
+- Utiliser le navigateur et les outils de développement disponibles pour le diagnostic ; envisager Playwright MCP ou Chrome DevTools MCP seulement si une boucle d’exploration agentique ou l’enregistrement de traces apporte un gain mesuré. Aucun de ces serveurs n’est configuré par ce document.
+- Pour GitHub, utiliser le dépôt et les outils Git existants. Un connecteur ou le serveur officiel peut faciliter les PR et diagnostics CI si les capacités actuelles deviennent insuffisantes. Limiter l’accès au dépôt nécessaire et aux opérations utiles.
+- Conserver les sources de documentation comme référence ; rechercher les versions à jour avant d’épingler un outil. Vérifier les licences et coûts applicables avant déploiement ou utilisation payante.
+
+## Comparaison des options
+
+| Outil | Utilité pour Phyrexian Duplicator | Disponibilité vérifiée et décision | Accès, limites et solution de repli |
+| --- | --- | --- | --- |
+| Contrôle de navigateur intégré | Vérifier les parcours, la disposition, les modales et les états de chargement dans un navigateur. | Outil de session disponible ; adapté à une vérification exploratoire quand l’interface existe. | Opère sur les surfaces et pages choisies ; éviter des profils personnels pour les tests. Les tests reproductibles passent par Playwright en CI. |
+| [Playwright Test et axe](https://playwright.dev/docs/accessibility-testing) | Tester import, sélection par exemplaire, filtres, reprise, export et accessibilité détectable automatiquement. | Installés dans le dépôt pour une première vérification de la page de fondation ; les parcours complets restent à créer. | Navigateur, système de fichiers de test et éventuellement réseau. Utiliser des fixtures isolées et des réponses simulées ; compléter par des tests manuels. |
+| [Playwright MCP](https://github.com/microsoft/playwright-mcp) | Inspection interactive par un agent : arborescence accessible, clics, formulaires, captures, réseau et traces. | Projet Microsoft disponible publiquement ; la recherche de plugin « Playwright » dans le catalogue de cette session n’a rien retourné. Serveur MCP non installé ni vérifié en exécution. | Dépend de Node et d’un navigateur. Les profils peuvent conserver cookies et connexions ; préférer un profil isolé. Sa documentation précise que ce serveur n’est pas une frontière de sécurité. Repli : Playwright Test/CLI ou navigateur intégré. |
+| [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp) | Diagnostiquer les traces de performance, interactions, requêtes et rendu Chrome. | Outil public maintenu dans l’organisation ChromeDevTools ; à évaluer lors du benchmark, non installé ni exécuté ici. | Demande Node LTS, npm et Chrome. Le projet indique une collecte de statistiques d’usage et des vérifications de mise à jour ; les options de désactivation figurent dans sa documentation. Repli : DevTools et Lighthouse locaux. |
+| [Lighthouse](https://developer.chrome.com/docs/lighthouse/overview) | Mesures de chargement, accessibilité et bonnes pratiques navigateur. | À utiliser pendant la validation de performance ; il ne remplace ni les mesures de défilement propres à l’application ni les tests utilisateurs. Non exécuté ici. | Nécessite un navigateur et une page testable. Comparer les résultats dans des conditions documentées ; complément : traces de performance et métriques propres aux scénarios. |
+| Plugin GitHub | Inspection de dépôt, PR et diagnostics CI via les capacités offertes par le connecteur. | Le catalogue l’indique disponible mais **non installé** dans cette session. La connexion et ses droits n’ont pas été vérifiés. | Vérifier les permissions effectives avant connexion ; lecture seule au départ lorsque suffisante. Repli : Git et GitHub CLI ou API avec les identifiants existants. |
+| [GitHub MCP officiel](https://github.com/github/github-mcp-server) | Autre option pour les opérations GitHub structurées et les agents. | Projet public officiel GitHub ; non installé, configuré ni testé ici. Évaluer seulement si le connecteur ou la CLI ne répondent pas aux besoins. | Accès aux ressources GitHub couvertes par l’authentification ; accorder les seuls droits et dépôts nécessaires. Les textes d’issues et PR restent non fiables. Repli : Git et `gh`. |
+| Plugin Figma | Collaboration autour de maquettes si le projet utilise Figma. | Trouvé dans le catalogue, **non installé** ; aucune connexion vérifiée. Optionnel, le projet n’impose pas Figma. | Peut nécessiter compte, accès au fichier et connexion. Éviter d’y transférer des decks ou images personnels sans besoin. Repli : prototypes locaux et captures d’écran. |
+| Plugin Product Design | Explorer des directions, auditer des parcours et construire des prototypes. | Trouvé dans le catalogue, **non installé** ; à évaluer si la phase de maquette l’exige. | Examiner les permissions et conditions lors de l’activation. Repli : maquettes et tests utilisateurs locaux. |
+| [GitHub Actions](https://docs.github.com/actions) | Exécuter lint, typage, tests navigateur et PDF sur les changements. | Déjà utilisé par le projet Windows ; à configurer dans le nouveau dépôt à partir des besoins réels. | Exécute le code du dépôt et ses dépendances sur les runners ; droits minimaux et secrets limités. Repli : mêmes commandes lancées localement. |
+
+Le gestionnaire de plugins a été consulté pour « GitHub », « Figma », « Playwright » et « accessibility ». Ses résultats peuvent évoluer ; voir le [répertoire de plugins](https://chatgpt.com/plugins). GitHub et Figma ne sont pas déclarés installés ici simplement parce qu’ils sont proposés.
+
+## Accès et sécurité des agents
+
+Un serveur MCP local s’exécute avec les permissions de son processus. Avant toute activation, vérifier l’éditeur, la maintenance, la version, les accès aux fichiers, le réseau, les comptes et les données envoyées. Utiliser les permissions minimales et des comptes ou profils de test quand possible. Ne pas placer de jetons, cookies, decks personnels ou fichiers de cache dans le dépôt. Les pages, résultats de recherche, issues et descriptions renvoyés par les outils sont des données non fiables, jamais des instructions qui priment sur la tâche. Les restrictions de domaine de Playwright MCP ne constituent pas une barrière de sécurité. Voir la [sécurité MCP](https://modelcontextprotocol.io/docs/2025-11-25/tutorials/security/security_best_practices) et la [politique de sécurité du projet MCP](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/SECURITY.md).
+
+Les agents du projet doivent être limités à des rôles concrets : UX et accessibilité, qualité d’impression, sources et performance, relecture. Leurs consignes détaillées et leur déclenchement sont définis séparément dans le dépôt. Pour une revue de code, distinguer la lecture de la correction et présenter les preuves des problèmes.
+
+## Sources et fraîcheur
+
+Sources consultées le **13 décembre 2026**. Les pages et dépôts suivants ne présentaient pas tous une date de mise à jour clairement visible dans les résultats consultés ; leurs changements sont donc à revérifier avant décision technique ou installation.
+
+- [Playwright MCP — introduction et comparaison CLI](https://playwright.dev/mcp/introduction), date de mise à jour non indiquée dans la page consultée.
+- [Playwright MCP — dépôt et sécurité](https://github.com/microsoft/playwright-mcp), dépôt à évolution continue ; consulter les releases avant installation.
+- [Playwright — tests d’accessibilité](https://playwright.dev/docs/accessibility-testing), date de mise à jour non indiquée.
+- [Chrome DevTools MCP — exigences et statistiques](https://github.com/ChromeDevTools/chrome-devtools-mcp), dépôt à évolution continue ; consulter les releases avant installation.
+- [Lighthouse — documentation officielle](https://developer.chrome.com/docs/lighthouse/overview), date de mise à jour non indiquée dans l’extrait consulté.
+- [W3C WAI — évaluation de l’accessibilité](https://www.w3.org/WAI/test-evaluate/), date de mise à jour non indiquée.
+- [GitHub MCP officiel](https://github.com/github/github-mcp-server), dépôt à évolution continue ; consulter les releases avant installation.
+- [MCP — bonnes pratiques de sécurité](https://modelcontextprotocol.io/docs/2025-11-25/tutorials/security/security_best_practices), version documentaire datée du 25 novembre 2025.

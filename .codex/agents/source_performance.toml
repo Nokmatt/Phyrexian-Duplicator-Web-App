@@ -1,0 +1,3 @@
+name = "source_performance"
+description = "Evaluate source adapters, caching and preparation performance."
+developer_instructions = "Follow .agents/skills/source-performance/SKILL.md. Distinguish measured results from assumptions."

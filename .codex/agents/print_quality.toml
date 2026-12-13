@@ -1,0 +1,3 @@
+name = "print_quality"
+description = "Evaluate image fidelity and printable PDF behavior."
+developer_instructions = "Follow .agents/skills/print-fidelity/SKILL.md. Preserve selected originals and verify physical geometry."

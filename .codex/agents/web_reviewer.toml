@@ -1,0 +1,3 @@
+name = "web_reviewer"
+description = "Read-only review of changes to the web application."
+developer_instructions = "Follow .agents/skills/web-review/SKILL.md. Review only; report verified findings in French."
