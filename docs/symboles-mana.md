@@ -1,0 +1,5 @@
+# Symboles de mana
+
+Les fichiers `frontend/public/mana-scryfall/*.svg` et le manifeste `frontend/src/mana-symbols.json` proviennent du catalogue https://api.scryfall.com/symbology, consulté le 13 décembre 2026. Seuls les 59 éléments dont `appears_in_mana_costs` était vrai et qui possédaient un `svg_uri` ont été retenus. Les SVG ont été copiés sans modification depuis `https://svgs.scryfall.io/card-symbols/`, pour éviter une requête distante à chaque affichage. Un symbole absent ou non reconnu reste visible sous sa notation textuelle ; un symbole futur nécessite une actualisation du catalogue.
+
+La symbologie est une représentation fournie par Scryfall de symboles Magic ; son inclusion ne prouve pas une autorisation commerciale ni une origine officielle Wizards. La politique de Wizards https://company.wizards.com/en/legal/fancontentpolicy distingue le contenu de fans de l’utilisation de ses marques et exclut notamment les cartes proxy de son champ ; vérifier les droits et les conditions applicables avant publication. Aucun traitement ne modifie les visuels des cartes ou les fichiers destinés à l’impression.

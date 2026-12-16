@@ -27,6 +27,58 @@ class Job:
     entries: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     problems: list[dict[str, str]] = field(default_factory=list[dict[str, str]])
     assets: dict[str, str] = field(default_factory=dict[str, str])
+    checkpoint: dict[str, Any] | None = None
+    checkpoint_hook: Callable[[dict[str, Any]], None] | None = None
+    draft_hook: Callable[["Job"], None] | None = None
+    finalize_draft_hook: Callable[["Job"], None] | None = None
+    draft_metadata: dict[str, Any] = field(default_factory=dict[str, Any])
+    draft_error: str | None = None
+    draft_dirty: bool = True
+
+    def commit_checkpoint(self, state: dict[str, Any]) -> None:
+        """Record a consistent card boundary; never persist an in-flight row."""
+        with self.lock:
+            self.checkpoint = {"state": deepcopy(state), "entries": list(self.entries),
+                               "assets": dict(self.assets), "problems": list(self.problems)}
+        # Never perform persistence or invoke application code while holding the UI lock.
+        if self.checkpoint_hook is not None:
+            snapshot = self.get_checkpoint()
+            if snapshot is not None:
+                self.checkpoint_hook(snapshot)
+
+    def get_checkpoint(self) -> dict[str, Any] | None:
+        with self.lock:
+            return deepcopy(self.checkpoint)
+
+    def request_cancel(self) -> bool:
+        """Request cancellation only while the operation can still observe it."""
+        with self.lock:
+            if self.status not in {"queued", "running"}:
+                return False
+            self.cancel.set()
+            return True
+
+    def save_draft(self) -> None:
+        """Schedule an independent snapshot after a successful change."""
+        if self.draft_hook is not None:
+            try:
+                self.draft_hook(self)
+            except Exception:
+                logging.getLogger(__name__).exception("Draft autosave scheduling failed")
+                with self.lock:
+                    self.draft_error = "La sauvegarde automatique du deck a échoué."
+
+    def finish(self) -> None:
+        """Publish a normal worker's result unless recovery already committed it."""
+        with self.lock:
+            if self.status == "complete" and not self.draft_dirty:
+                return
+            if self.cancel.is_set():
+                self.status, self.stage = "cancelled", "Arrêté"
+                return
+            self.status, self.stage = "complete", "Terminé"
+            self.draft_dirty = True
+        self.save_draft()
 
     def check_cancelled(self) -> None:
         if self.cancel.is_set():
@@ -64,13 +116,17 @@ class Job:
 
 
 class JobManager:
-    def __init__(self) -> None:
+    def __init__(self, draft_hook: Callable[[Job], None] | None = None,
+                 finalize_draft_hook: Callable[[Job], None] | None = None) -> None:
+        self._draft_hook = draft_hook
+        self._finalize_draft_hook = finalize_draft_hook
         self._jobs: dict[UUID, Job] = {}
         self._lock = Lock()
         self._executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="preparation")
 
     def submit(self, worker: Callable[[Job], None], fingerprint: str = "") -> Job:
-        job = Job(uuid4(), fingerprint=fingerprint)
+        job = Job(uuid4(), fingerprint=fingerprint, draft_hook=self._draft_hook,
+                  finalize_draft_hook=self._finalize_draft_hook)
         with self._lock:
             self._jobs[job.id] = job
         self._executor.submit(self._run, job, worker)
@@ -97,12 +153,11 @@ class JobManager:
             with job.lock:
                 job.status, job.stage = "failed", "Échec"
         else:
-            with job.lock:
-                job.status, job.stage = "complete", "Terminé"
+            job.finish()
 
     def shutdown(self) -> None:
         with self._lock:
             jobs = list(self._jobs.values())
         for job in jobs:
-            job.cancel.set()
+            job.request_cancel()
         self._executor.shutdown(wait=True, cancel_futures=True)

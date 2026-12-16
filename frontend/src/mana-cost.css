@@ -1,0 +1,3 @@
+.mana-cost { display:inline-flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:2px; min-height:20px; }
+.mana-symbol { display:inline-block; width:19px; height:19px; border-radius:50%; vertical-align:middle; }
+.mana-fallback { font-size:.8rem; font-weight:600; white-space:nowrap; }

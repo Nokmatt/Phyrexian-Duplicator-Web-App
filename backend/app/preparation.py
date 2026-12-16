@@ -39,10 +39,30 @@ def prepare(
     cache_dir: Path,
     image_cache: ImageCache,
     previous: dict[str, list[dict[str, str]]] | None = None,
+    resume: dict[str, Any] | None = None,
 ) -> None:
     """Publish each prepared entry as soon as its metadata and selected images are ready."""
     job.progress("Lecture du deck", 0, None)
-    rows = deck_imports.import_url(source) if kind == "url" else deck_imports.import_text(source)
+    state = resume.get("state") if resume else None
+    if state is not None:
+        assert resume is not None
+        if (not isinstance(state, dict) or state.get("version") != 1
+                or set(state.get("languages", [])) != languages
+                or state.get("include_tokens") != include_tokens
+                or not isinstance(state.get("rows"), list)
+                or not isinstance(state.get("refs"), list)
+                or not isinstance(state.get("next_index"), int)
+                or not 0 <= state["next_index"] <= len(state["rows"])):
+            raise ValueError("Point de reprise invalide ou options différentes.")
+        rows = state["rows"]
+        with job.lock:
+            job.entries = list(resume["entries"])
+            job.assets = dict(resume["assets"])
+            job.problems = list(resume.get("problems", []))
+        if len(job.entries) != state["next_index"]:
+            raise ValueError("Point de reprise incomplet.")
+    else:
+        rows = deck_imports.import_url(source) if kind == "url" else deck_imports.import_text(source)
     job.check_cancelled()
     if len(rows) > 500:
         raise ValueError("Le deck contient plus de 500 entrées distinctes.")
@@ -55,8 +75,8 @@ def prepare(
     session = catalog.session
     session.trust_env = False
     entries: dict[tuple[str, str], dict[str, Any]] = {}
-    refs: list[dict[str, Any]] = []
-    explicit_tokens: list[dict[str, Any]] = []
+    refs: list[dict[str, Any]] = list(state["refs"]) if state is not None else []
+    explicit_tokens: list[dict[str, Any]] = [item for item in job.entries if item.get("board") == "token"]
 
     def token_identity(token: dict[str, Any] | None) -> str:
         if token is None:
@@ -229,7 +249,6 @@ def prepare(
             item["token_oracle_id"] = str(token.get("oracle_id") or
                                           (token.get("printing") or {}).get("oracle_id") or "")
             item["token_source_id"] = str(row.get("scryfall_id") or token.get("scryfall_id") or "")
-        job.publish(item)
         if include_tokens and token is None and selected:
             try:
                 related = providers.related_token_refs(catalog, selected, candidates)
@@ -237,16 +256,25 @@ def prepare(
                             for ref in related.values())
             except requests.RequestException:
                 job.warn("token_lookup_failed", "Recherche des tokens associés indisponible.", name)
+        job.publish(item)
         return item
 
     total = len(rows)
     try:
-        for index, row in enumerate(rows):
+        start_index = state["next_index"] if state is not None else 0
+        job.commit_checkpoint({"version": 1, "rows": rows, "languages": sorted(languages),
+                               "include_tokens": include_tokens, "next_index": start_index,
+                               "refs": refs})
+        for index in range(start_index, len(rows)):
+            row = rows[index]
             job.progress("Préparation des cartes", index, total)
             explicit_token = {"name": row["input_name"]} if row["board"] == "token" else None
             item = prepare_row(dict(row), index, explicit_token)
             if explicit_token is not None:
                 explicit_tokens.append(item)
+            job.commit_checkpoint({"version": 1, "rows": rows, "languages": sorted(languages),
+                                   "include_tokens": include_tokens, "next_index": index + 1,
+                                   "refs": refs})
         job.progress("Préparation des cartes", total, total)
         if include_tokens and refs:
             job.progress("Identification des tokens", 0, len(refs))
@@ -294,8 +322,14 @@ def prepare(
                     if len(unidentified) == 1:
                         existing = unidentified[0]
                 if existing is not None:
+                    # Replace rather than mutate a published object: older checkpoints
+                    # must remain unchanged if token discovery is interrupted.
+                    updated = {**existing, "producers": producers}
                     with job.lock:
-                        existing["producers"] = producers
+                        job.entries = [updated if current is existing else current
+                                       for current in job.entries]
+                    explicit_tokens = [updated if current is existing else current
+                                       for current in explicit_tokens]
                     continue
                 row = {"input_name": ref["name"], "quantity": ref.get("quantity", 1), "board": "token"}
                 item = prepare_row(row, total + number, ref, f"token:{normalized}:{identity}")

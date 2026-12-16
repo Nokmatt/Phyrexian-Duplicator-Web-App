@@ -35,4 +35,4 @@ Inventaire établi par lecture du dépôt Windows `E:/MTG/git/Phyrexian-Duplicat
 
 ## État de la migration
 
-Le projet web démarre avec un squelette et des contrats de fondation. Les tâches de cette matrice concernent les plans suivants : aucune case n’est considérée comme réalisée uniquement parce qu’elle existe dans le projet Windows.
+Les parcours web et les limites encore ouvertes sont détaillés dans le [bilan du plan 05](validation-plan-05.md). Une fonctionnalité présente dans l’application Windows demande toujours une vérification propre à la version web.

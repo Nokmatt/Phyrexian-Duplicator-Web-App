@@ -19,7 +19,7 @@ from typing import cast
 from urllib.parse import urlsplit
 
 import requests
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from requests.adapters import HTTPAdapter
 from urllib3 import HTTPSConnectionPool
 
@@ -103,6 +103,14 @@ class _PinnedHTTPSAdapter(HTTPAdapter):
         super().close()
 
 
+def displayed_size(image: Image.Image) -> tuple[int, int]:
+    """Pixel dimensions after applying the image’s EXIF orientation."""
+    width, height = image.size
+    if image.getexif().get(274, 1) in {5, 6, 7, 8}:
+        return height, width
+    return width, height
+
+
 def _inspect(path: Path, *, remote: bool) -> CachedImage:
     try:
         if path.stat().st_size > MAX_BYTES:
@@ -111,7 +119,7 @@ def _inspect(path: Path, *, remote: bool) -> CachedImage:
             fmt = image.format or ""
             if fmt not in {"PNG", "JPEG", "WEBP"}:
                 raise ImageCacheError("Format d’image non pris en charge.")
-            width, height = image.size
+            width, height = displayed_size(image)
             if width <= 0 or height <= 0 or width * height > MAX_PIXELS:
                 raise ImageCacheError("Dimensions d’image non prises en charge.")
             image.load()
@@ -284,7 +292,8 @@ class ImageCache:
         """Make an in-memory preview; the original file is never rewritten."""
         if not 1 <= bounds[0] <= 2048 or not 1 <= bounds[1] <= 2048:
             raise ImageCacheError("Dimensions de miniature invalides.")
-        with Image.open(image.original) as source, source.convert("RGBA") as preview:
+        with (Image.open(image.original) as source, ImageOps.exif_transpose(source) as oriented,
+              oriented.convert("RGBA") as preview):
             preview.thumbnail(bounds, Image.Resampling.LANCZOS)
             with BytesIO() as output:
                 preview.save(output, format="PNG")

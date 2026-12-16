@@ -41,4 +41,4 @@ Les adaptateurs fournissent des erreurs typées et descriptibles : source indisp
 
 ## Portée de cette fondation
 
-Ces contrats fixent les règles métier. Le choix du protocole, des schémas exacts et de la persistance est à concrétiser progressivement avec les tests des plans 02 à 04. L’API de préparation locale est implémentée, mais la persistance durable, une configuration de production et l’export PDF restent à réaliser.
+La préparation, la persistance locale et l’export PDF sont disponibles. Voir les [contrôles du plan 04](validation-plan-04.md) et les [limites de validation](validation-plan-05.md). La mise en production reste à définir.
