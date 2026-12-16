@@ -28,18 +28,11 @@ def pixels(image: Image.Image) -> str:
 def reference(root: Path) -> dict[str, Any]:
     cache = ImageCache(root)
     job = Job(uuid4())
-    data: dict[str, bytes] = {}
-    for i, face in enumerate(("front", "reverse", "jpeg", "token")):
-        with Image.new("RGB", (105, 75) if face == "jpeg" else (75, 105), (i * 43, 13, 61)) as im:
-            im.paste("white", (7, 5, 37, 45))
-            buf = BytesIO()
-            if face == "jpeg":
-                exif = im.getexif()
-                exif[274] = 6
-                im.save(buf, "JPEG", exif=exif)
-            else:
-                im.save(buf, "PNG")
-            data["https://cards.scryfall.io/" + face] = buf.getvalue()
+    # Use byte-identical inputs on every OS. Re-encoding the synthetic images
+    # at runtime changed PNG compression with the platform's zlib version.
+    inputs = REFERENCE.with_suffix("")
+    data = {"https://cards.scryfall.io/" + path.stem: path.read_bytes()
+            for path in (inputs / name for name in ("front.png", "reverse.png", "jpeg.jpg", "token.png"))}
 
     def serve(url: str, **kwargs: Any) -> requests.Response:
         resp = requests.Response()
