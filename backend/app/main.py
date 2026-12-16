@@ -168,6 +168,34 @@ def load_printing_images(
     return {"printing_id": printing_id, "images": result}
 
 
+def _selection_images(
+    job_id: UUID, entry: dict[str, Any], choices: list[Selection], request: Request,
+) -> dict[str, Any]:
+    """Validate per-copy choices and load the originals they print."""
+    candidates = {str(card.get("id")): card for card in entry["candidates"]}
+    image_sets: dict[str, Any] = {}
+    for choice in choices:
+        printing = candidates.get(choice.printing_id)
+        if printing is None:
+            raise HTTPException(status_code=422, detail="Édition indisponible pour cette carte.")
+        if choice.face_mode == "face2" and (printing.get("custom_asset") or len(printing_uris(printing)) < 2):
+            raise HTTPException(status_code=422, detail="Cette édition n’a pas de deuxième face.")
+        if choice.printing_id not in image_sets:
+            result = load_printing_images(job_id, int(entry["index"]), choice.printing_id, request)
+            image_sets[choice.printing_id] = result["images"]
+    return image_sets
+
+
+def _store_selections(target: dict[str, Any], choices: list[Selection], image_sets: dict[str, Any]) -> None:
+    """Apply validated choices; the caller holds the job lock."""
+    candidates = {str(card.get("id")): card for card in target["candidates"]}
+    target["copy_selections"] = [choice.model_dump() for choice in choices]
+    target["copy_printing_ids"] = [choice.printing_id for choice in choices]
+    target["images_by_printing"] = image_sets
+    target["selected"] = candidates[choices[0].printing_id] if choices else None
+    target["selected_images"] = image_sets.get(choices[0].printing_id, []) if choices else []
+
+
 @app.put("/api/preparations/{job_id}/entries/{entry_index}/selections")
 def update_selections(
     job_id: UUID, entry_index: int, choices: list[Selection], request: Request,
@@ -183,29 +211,78 @@ def update_selections(
         raise HTTPException(status_code=404, detail="Carte introuvable.")
     if len(choices) != entry["quantity"]:
         raise HTTPException(status_code=422, detail="Le nombre de choix ne correspond pas à la quantité.")
-    candidates = {str(card.get("id")): card for card in entry["candidates"]}
-    image_sets: dict[str, Any] = {}
-    for choice in choices:
-        printing = candidates.get(choice.printing_id)
-        if printing is None:
-            raise HTTPException(status_code=422, detail="Édition indisponible pour cette carte.")
-        if choice.face_mode == "face2" and (printing.get("custom_asset") or len(printing_uris(printing)) < 2):
-            raise HTTPException(status_code=422, detail="Cette édition n’a pas de deuxième face.")
-        if choice.printing_id not in image_sets:
-            result = load_printing_images(job_id, entry_index, choice.printing_id, request)
-            image_sets[choice.printing_id] = result["images"]
+    image_sets = _selection_images(job_id, entry, choices, request)
     with job.lock:
         target = next((item for item in job.entries if item["index"] == entry_index), None)
         if target is None or target["quantity"] != len(choices):
             raise HTTPException(status_code=409, detail="La carte ou sa quantité a changé ; réessaie.")
-        target["copy_selections"] = [choice.model_dump() for choice in choices]
-        target["copy_printing_ids"] = [choice.printing_id for choice in choices]
-        target["images_by_printing"] = image_sets
-        target["selected"] = candidates[choices[0].printing_id] if choices else None
-        target["selected_images"] = image_sets.get(choices[0].printing_id, []) if choices else []
+        _store_selections(target, choices, image_sets)
         job.draft_dirty = True
     job.save_draft()
     return job.snapshot()
+
+
+class EntrySelections(BaseModel):
+    index: int
+    choices: list[Selection] = Field(min_length=1, max_length=500)
+
+
+class SelectionBatch(BaseModel):
+    entries: list[EntrySelections] = Field(min_length=1, max_length=500)
+
+
+@app.post("/api/preparations/{job_id}/selections")
+def update_many_selections(job_id: UUID, batch: SelectionBatch, request: Request) -> dict[str, Any]:
+    """Apply several cards' choices at once, such as one extension for the whole deck.
+
+    Each card is validated on its own: a card whose originals cannot be loaded keeps
+    its previous choices and is reported, the others are applied.
+    """
+    job = manager(request).get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Préparation introuvable.")
+    snapshot = job.snapshot()
+    if snapshot["status"] != "complete":
+        raise HTTPException(status_code=409, detail="Attends la fin de la préparation.")
+    if len({item.index for item in batch.entries}) != len(batch.entries):
+        raise HTTPException(status_code=422, detail="Une carte apparaît plusieurs fois.")
+    entries = {int(item["index"]): item for item in snapshot["entries"]}
+    failed: list[dict[str, Any]] = []
+    prepared: list[tuple[EntrySelections, dict[str, Any]]] = []
+    for item in batch.entries:
+        entry = entries.get(item.index)
+        name = str(entry["name"]) if entry else ""
+        if entry is None:
+            failed.append({"index": item.index, "name": name, "detail": "Carte introuvable."})
+            continue
+        if len(item.choices) != entry["quantity"]:
+            failed.append({"index": item.index, "name": name,
+                           "detail": "Le nombre de choix ne correspond pas à la quantité."})
+            continue
+        try:
+            prepared.append((item, _selection_images(job_id, entry, item.choices, request)))
+        except HTTPException as exc:
+            failed.append({"index": item.index, "name": name, "detail": str(exc.detail)})
+    applied = 0
+    with job.lock:
+        for item, image_sets in prepared:
+            target = next((entry for entry in job.entries if entry["index"] == item.index), None)
+            if target is None or target["quantity"] != len(item.choices):
+                failed.append({"index": item.index, "name": str(target["name"]) if target else "",
+                               "detail": "La carte ou sa quantité a changé ; réessaie."})
+                continue
+            _store_selections(target, item.choices, image_sets)
+            applied += 1
+        if applied:
+            job.draft_dirty = True
+    if applied:
+        job.save_draft()
+    return {"job": job.snapshot(), "applied": applied, "failed": failed}
+
+
+# An asset id names one file for the whole job (a hash of its source or content), so the
+# browser may keep it: scrolling back through the deck then redraws without new requests.
+IMMUTABLE_IMAGE = {"Cache-Control": "private, max-age=86400, immutable"}
 
 
 @app.get("/api/preparations/{job_id}/images/{asset_id}")
@@ -218,7 +295,7 @@ def image_original(job_id: UUID, asset_id: str, request: Request) -> FileRespons
         media = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}.get(image.format or "")
     if media is None:
         raise HTTPException(status_code=422, detail="Format d’image non pris en charge.")
-    return FileResponse(filename, media_type=media)
+    return FileResponse(filename, media_type=media, headers=IMMUTABLE_IMAGE)
 
 
 @app.get("/api/preparations/{job_id}/images/{asset_id}/thumbnail")
@@ -231,7 +308,7 @@ def image_thumbnail(job_id: UUID, asset_id: str, request: Request) -> Response:
           oriented.convert("RGBA") as preview, BytesIO() as data):
         preview.thumbnail((300, 420), Image.Resampling.LANCZOS)
         preview.save(data, format="PNG")
-        return Response(data.getvalue(), media_type="image/png")
+        return Response(data.getvalue(), media_type="image/png", headers=IMMUTABLE_IMAGE)
 
 
 @app.post("/api/images/custom", status_code=201)
@@ -250,7 +327,8 @@ async def upload_custom(request: Request) -> dict[str, Any]:
 
 
 class QuantityUpdate(BaseModel):
-    quantity: int = Field(ge=1, le=500)
+    # Zero keeps the card and its candidates, so it can be put back in the print.
+    quantity: int = Field(ge=0, le=500)
 
 
 @app.patch("/api/preparations/{job_id}/entries/{entry_index}")
@@ -265,11 +343,14 @@ def update_quantity(job_id: UUID, entry_index: int, data: QuantityUpdate, reques
         if entry is None:
             raise HTTPException(status_code=404, detail="Carte introuvable.")
         choices = cast(list[dict[str, Any]], entry.get("copy_selections", []))[:data.quantity]
-        if not choices and entry.get("quantity") == 0:
+        if not choices and data.quantity:
+            # Put back a removed card with its last edition, or the first one offered.
             selected = cast(dict[str, Any], entry.get("selected") or {})
-            printing_id = selected.get("id")
+            candidates = cast(list[dict[str, Any]], entry.get("candidates") or [])
+            printing_id = selected.get("id") or next(
+                (card.get("id") for card in candidates if card.get("id")), None)
             if printing_id:
-                choices = [{"printing_id": printing_id, "face_mode": entry.get("face_mode", "both")}]
+                choices = [{"printing_id": str(printing_id), "face_mode": entry.get("face_mode", "both")}]
         if choices and len(choices) < data.quantity:
             choices.extend(dict(choices[-1]) for _ in range(data.quantity - len(choices)))
         entry["quantity"] = data.quantity

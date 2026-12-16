@@ -72,6 +72,9 @@ def test_prepare_cache_preview_resume_and_custom_image(tmp_path: Path) -> None:
         thumb = client.get(f"/api/preparations/{job_id}/images/{asset}/thumbnail")
         with Image.open(BytesIO(thumb.content)) as preview:
             assert preview.width <= 300 and preview.height <= 420
+        # An asset id always names the same file: the browser keeps it while scrolling.
+        for response in (original, thumb):
+            assert "immutable" in response.headers["cache-control"]
         selection_url = f"/api/preparations/{job_id}/entries/0/selections"
         choices = [{"printing_id": "fr-1", "face_mode": "both"},
                    {"printing_id": "fr-2", "face_mode": "face2"}]
