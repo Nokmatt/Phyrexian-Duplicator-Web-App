@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import socket
 import threading
+import time
 import weakref
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -35,6 +36,15 @@ def pin_public_host(session: requests.Session, host: str) -> None:
     Callers must hold session_lock and validate the hostname against their allowlist.
     TLS SNI and certificate checking still use the hostname, not the IP address.
     """
+    prefix = f"https://{host}/"
+    previous = getattr(session, "adapters", {}).get(prefix)
+    session.trust_env = False
+    # Only worker-owned sessions opt in. Short-lived import sessions recheck
+    # every request. During the TTL connections can only reach the pinned IP.
+    now = time.monotonic()
+    if (isinstance(previous, _PinnedHTTPSAdapter) and getattr(session, "reuse_pin", False)
+            and previous.checked_at + 60 > now):
+        return
     try:
         addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
         allowed = bool(addresses) and all(
@@ -45,10 +55,13 @@ def pin_public_host(session: requests.Session, host: str) -> None:
     if not allowed:
         raise requests.RequestException("Adresse réseau du fournisseur interdite.")
 
-    prefix = f"https://{host}/"
-    adapters = getattr(session, "adapters", {})
-    previous = adapters.get(prefix)
-    session.trust_env = False
-    session.mount(prefix, _PinnedHTTPSAdapter(str(addresses[0][4][0]), host))
+    public = [str(info[4][0]) for info in addresses]
+    if isinstance(previous, _PinnedHTTPSAdapter) and previous.pool.host in public:
+        previous.checked_at = now
+        return
+    address = next((ip for ip in public if ":" not in ip), public[0])
+    adapter = _PinnedHTTPSAdapter(address, host)
+    session.mount(prefix, adapter)
+    session.mount(f"https://{host}:443/", adapter)
     if isinstance(previous, _PinnedHTTPSAdapter):
         previous.close()

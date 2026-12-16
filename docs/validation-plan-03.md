@@ -40,7 +40,7 @@ Cette passe termine le parcours « Importer → Préparer » de la [feuille de r
 | Signal sonore synthétisé par le navigateur. | Son Windows `Unlock.wav`. | Pas de fichier système ; le navigateur peut le bloquer. |
 | « Continuer vers l’impression ». | « Continuer vers la génération PDF ». | Libellé de l’étape web suivante. |
 
-Le nettoyage sélectif du cache du bureau reste absent (feuille de route, section 4).
+Le nettoyage sélectif du cache, absent lors de ce bilan, a été ajouté et testé au [plan 07](validation-plan-07.md).
 
 ### Vérifications
 

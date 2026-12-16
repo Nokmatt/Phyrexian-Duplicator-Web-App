@@ -47,3 +47,42 @@
 .remove-dialog { width:min(92vw,460px); padding:0; color:var(--text); background:var(--panel); border:1px solid var(--edge-strong); border-radius:14px; box-shadow:0 24px 70px var(--shadow); } .remove-dialog::backdrop { background:rgba(12,8,10,.6); } .remove-dialog form { display:flex; flex-direction:column; gap:12px; padding:22px; } .remove-dialog h2 { margin:0; font-size:19px; } .remove-dialog label { display:block; font-weight:600; } .remove-count { display:flex; gap:8px; } .remove-count input { width:110px; padding:8px 10px; color:var(--text); background:var(--bg); border:1px solid var(--edge); border-radius:7px; } .remove-hint { color:var(--muted); font-size:13px; } .remove-dialog .error { margin:0; } .dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:4px; }
 
 @media(max-width:650px) { .app-header,.form-footer,.panel-heading { align-items:stretch; flex-direction:column; } .app-header button { align-self:start; } .import-panel,.progress-panel { padding:16px; } .import-panel.is-folded { padding:14px 16px; } .panel-actions { justify-content:flex-start; } .deck-panel { --gutter:14px; padding-top:16px; } .deck-footer { padding-top:10px; padding-bottom:10px; } .deck-footer .primary { flex:1 1 auto; } .add-grid { grid-template-columns:1fr; } }
+
+.deck-pending {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+.deck-pending li {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  color: var(--muted);
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.deck-pending li::before {
+  content: "";
+  display: block;
+  background: color-mix(in srgb, var(--muted) 9%, transparent);
+  aspect-ratio: 5 / 7;
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+.progress-sources { font-size: .88rem; margin-block: 4px; }
+
+/* Reserve room for actual cards before the first page of results arrives.
+   Keep the same compact header once finished, without moving the scroll position. */
+@media (min-width: 1000px) {
+  .app[data-prepared="true"] {
+    .app-header { padding: 12px 0; align-items: center; }
+    .app-header > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; }
+    .app-header h1 { margin: 0; font-size: 22px; }
+    .app-header p { font-size: 14px; }
+    .steps { margin-bottom: 12px; }
+    .import-panel, .progress-panel { padding: 10px 20px; margin-bottom: 12px; }
+    .progress-panel progress { margin: 7px 0 0; }
+    .progress-sources, .progress-status { margin-top: 3px; }
+  }
+}

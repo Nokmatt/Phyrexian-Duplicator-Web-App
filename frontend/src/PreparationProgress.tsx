@@ -113,6 +113,10 @@ export function PreparationProgress({ job, onStop }: { job: Job; onStop: () => v
       {busy && <button className="secondary" onClick={onStop} disabled={job.cancellation_requested}>
         {job.cancellation_requested ? "Arrêt demandé…" : "Arrêter"}</button>}
     </div>
+    {busy && job.counters && job.stage === "Préparation des cartes" && <p className="progress-sources">
+      Gatherer {job.counters.gatherer}/{job.total}
+      {job.counters.batches > 0 && <> · Scryfall {job.counters.scryfall}/{job.counters.batches} lots</>}
+    </p>}
     {busy && <progress aria-label="Progression de la préparation" {...(job.total !== null && job.total > 0 ? { max: job.total, value: job.completed } : {})} />}
     <p className="progress-status" aria-live="polite">{FINAL_TEXT[job.status] || "Les visuels apparaissent au fur et à mesure."}</p>
     {job.autosave_error && <p role="alert" className="error">{job.autosave_error} Enregistre manuellement après l’arrêt pour conserver ce travail.</p>}

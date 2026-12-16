@@ -9,12 +9,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from io import BytesIO
 from typing import Any
 from zipfile import BadZipFile, ZipFile
 
 from backend.app.image_cache import MAX_BYTES, ImageCache, ImageCacheError
+from backend.app.jobs import Job
 from backend.legacy import providers
 
 _MAX_JSON = 16 * 1024 * 1024
@@ -23,6 +24,90 @@ _ASSET = re.compile(r"([0-9a-f]{64})\.(?:png|jpg|jpeg)\Z")
 
 class DesktopImportError(ValueError):
     """The submitted desktop save cannot be restored without losing data."""
+
+
+def _desktop_pending(value: Any) -> dict[str, Any]:
+    """Only store a validated public link or literal card list. No local paths."""
+    from backend.app.deck_imports import deck_endpoint, import_text
+
+    if not isinstance(value, dict):
+        raise DesktopImportError("Préparation Windows interrompue invalide.")
+    source = value.get("source")
+    if (not isinstance(source, str) or not 1 <= len(source) <= 1_000_000
+            or any(type(value.get(k)) is not bool for k in ("is_url", "append", "include_tokens"))
+            or value.get("languages") not in (["en"], ["fr"], ["en", "fr"], ["fr", "en"])
+            or (value["is_url"] and value["append"])):
+        raise DesktopImportError("Paramètres de reprise Windows invalides.")
+    try:
+        if value["is_url"]:
+            deck_endpoint(source)
+        else:
+            import_text(source)
+    except ValueError as exc:
+        raise DesktopImportError("Source de reprise Windows invalide.") from exc
+    return {"operation": "desktop", "version": 1,
+            **{k: value[k] for k in ("source", "is_url", "append", "languages", "include_tokens")}}
+
+
+def resume_desktop(job: Job, state: dict[str, Any], saved: list[dict[str, Any]],
+                   assets: dict[str, str], cache: ImageCache, prepare_fn: Callable[..., None]) -> None:
+    """Replay the desktop source, then merge choices before publishing anything.
+
+    The original library entry stays recoverable if replay is cancelled or the
+    source changed. Never publish an intermediate default deck over saved choices.
+    """
+    from backend.app.deck_extension import ExtensionStage, prepare_extension
+
+    pending = _desktop_pending(state)
+    common = (set(pending["languages"]), pending["include_tokens"], cache.root.parent, cache)
+    if pending["append"]:
+        with job.lock:
+            job.entries, job.assets = saved, assets
+        prepare_extension(job, pending["source"], *common, prepare_fn)
+        return
+
+    stage = ExtensionStage(job, "Reprise")
+    prepare_fn(stage, pending["source"], "url" if pending["is_url"] else "text", *common)
+    job.check_cancelled()
+    cards = [r for r in stage.entries if r["board"] != "token"]
+    tokens = [r for r in stage.entries if r["board"] == "token"]
+    used: set[int] = set()
+    for entry in saved:
+        if entry["board"] == "token":
+            names = {providers.norm(entry["name"]), providers.norm(entry.get("search_name") or "")}
+            matches = [t for t in tokens if providers.norm(t["name"]) in names]
+            for field in ("token_oracle_id", "token_source_id"):
+                if entry.get(field):
+                    matches = [t for t in tokens if t.get(field) == entry[field]]
+                    break
+        else:
+            pos = entry.get("desktop_index", entry["index"])
+            matches = [cards[pos]] if type(pos) is int and 0 <= pos < len(cards) else []
+            if matches and matches[0]["name"] != entry["name"]:
+                matches = []
+        if len(matches) != 1 or matches[0]["index"] in used:
+            raise DesktopImportError("Le deck a changé ou un choix est ambigu. Archive d’origine conservée.")
+        target = matches[0]
+        used.add(target["index"])
+        editions = {c["id"]: c for c in target["candidates"]}
+        editions.update({c["id"]: c for c in entry["candidates"]})
+        target["candidates"] = list(editions.values())
+        if entry["copy_selections"] or entry["quantity"] == 0:
+            for field in ("quantity", "selected", "selected_images", "copy_selections", "copy_printing_ids"):
+                target[field] = entry[field]
+            target["images_by_printing"].update(entry["images_by_printing"])
+        else:
+            target["quantity"] = entry["quantity"]
+            if target.get("selected"):
+                chosen = target["selected"]["id"]
+                target["copy_printing_ids"] = [chosen] * entry["quantity"]
+                target["copy_selections"] = [
+                    {"printing_id": chosen, "face_mode": entry["face_mode"]}
+                    for _ in range(entry["quantity"])
+                ]
+    with job.lock:
+        job.check_cancelled()
+        job.entries, job.assets, job.problems = stage.entries, {**stage.assets, **assets}, stage.problems
 
 
 def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache: ImageCache) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, Any]]:
@@ -37,11 +122,18 @@ def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache:
         raw = json.loads(payload.decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError) as exc:
         raise DesktopImportError("Sauvegarde desktop illisible.") from exc
-    if not isinstance(raw, dict) or raw.get("version") != 1 or not isinstance(raw.get("deck"), dict):
-        raise DesktopImportError("Deck desktop version 1 préparé requis.")
-    if raw.get("pending") is not None or raw.get("partial_cards") or raw.get("partial_tokens"):
-        raise DesktopImportError("La reprise d’une préparation desktop interrompue n’est pas encore prise en charge.")
-    deck = raw["deck"]
+    if not isinstance(raw, dict) or raw.get("version") != 1:
+        raise DesktopImportError("Deck desktop version 1 requis.")
+    pending = _desktop_pending(raw["pending"]) if raw.get("pending") is not None else None
+    deck = raw.get("deck")
+    if pending and not pending["append"]:
+        partial = raw.get("partial_cards", [])
+        if not isinstance(partial, list) or not all(isinstance(c, dict) for c in partial):
+            raise DesktopImportError("Choix partiels Windows invalides.")
+        deck = {"rows": [{} for _ in partial], "cards": partial, "tokens": raw.get("partial_tokens", []),
+                "languages": pending["languages"], "include_tokens": pending["include_tokens"]}
+    if not isinstance(deck, dict) or (not pending and (raw.get("partial_cards") or raw.get("partial_tokens"))):
+        raise DesktopImportError("État du deck Windows incomplet.")
     rows, cards, tokens = deck.get("rows"), deck.get("cards"), deck.get("tokens")
     if (not isinstance(rows, list) or not isinstance(cards, list) or not isinstance(tokens, list)
             or len(rows) != len(cards) or len(cards) + len(tokens) > 500):
@@ -94,6 +186,23 @@ def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache:
                 raise DesktopImportError("Chemin local interdit dans les données de carte.")
         return value
 
+    def validate_faces(card: dict[str, Any]) -> None:
+        # Windows used to store two copies of a single Adventure surface.
+        if providers.is_adventure(card) and card.get("image_uris"):
+            card.pop("card_faces", None)
+        faces = card.get("card_faces")
+        if faces is None:
+            return
+        if not isinstance(faces, list) or not all(isinstance(f, dict) for f in faces):
+            raise DesktopImportError("Faces desktop invalides.")
+        for face in faces:
+            face.pop("custom_asset", None)
+        # Split cards can have face metadata and one shared image. A partial
+        # series of face images, however, must never shift the reverse to slot 0.
+        count = sum(bool(f.get("image_uris")) for f in faces)
+        if 0 < count < len(faces):
+            raise DesktopImportError("Faces desktop incomplètes.")
+
     def print_faces(card: dict[str, Any]) -> list[dict[str, Any]]:
         try:
             uri_sets = list(providers.image_candidates(card))
@@ -107,9 +216,7 @@ def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache:
             assert isinstance(uri, str)
             result.append({**image_for_uri(uri), "face_index": face})
         custom = [uri for uri in uris if isinstance(uri, str) and uri.startswith("custom-asset:")]
-        if custom:
-            if len(uris) != 1:
-                raise DesktopImportError("Impression personnalisée multiface non prise en charge.")
+        if custom and len(uris) == 1:
             card["custom_asset"] = result[0]["asset_id"]
         return result
 
@@ -128,15 +235,22 @@ def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache:
         candidates = sanitize(candidates)
         # Prepare every custom candidate, including editions not currently selected.
         for candidate in candidates:
+            validate_faces(candidate)
             try:
                 images = list(providers.image_candidates(candidate))
                 custom_uris = [providers.printing_image_uri(candidate, i) for i in range(len(images))]
             except (AttributeError, TypeError, KeyError) as exc:
                 raise DesktopImportError("Impression desktop invalide.") from exc
+            # Store a per-face reference for portable decks, even on unselected
+            # editions. A single top-level custom_asset would hide the reverse.
+            candidate.pop("custom_asset", None)
             if any(isinstance(uri, str) and uri.startswith("custom-asset:") for uri in custom_uris):
-                if len(custom_uris) != 1 or not isinstance(custom_uris[0], str):
-                    raise DesktopImportError("Impression personnalisée multiface non prise en charge.")
-                candidate["custom_asset"] = image_for_uri(custom_uris[0])["asset_id"]
+                if len(custom_uris) == 1 and isinstance(custom_uris[0], str):
+                    candidate["custom_asset"] = image_for_uri(custom_uris[0])["asset_id"]
+                else:
+                    for face, face_uri in zip(candidate["card_faces"], custom_uris, strict=True):
+                        if isinstance(face_uri, str) and face_uri.startswith("custom-asset:"):
+                            face["custom_asset"] = image_for_uri(face_uri)["asset_id"]
         by_id = {card["id"]: card for card in candidates}
         selected = item.get("selected")
         selected_id = selected.get("id") if isinstance(selected, dict) else None
@@ -164,7 +278,10 @@ def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache:
         if face_mode == "face2" and any(len(faces) < 2 for faces in image_sets.values()):
             raise DesktopImportError("Deuxième face sélectionnée introuvable.")
         board = "token" if index >= len(cards) else item.get("board") or rows[index].get("board") or "mainboard"
-        if board not in {"token", "commander", "mainboard"}:
+        if isinstance(board, str):
+            # Moxfield exports use plural board names in desktop v1 JSON.
+            board = {"commanders": "commander", "tokens": "token"}.get(board.casefold(), board.casefold())
+        if not isinstance(board, str) or board not in {"token", "commander", "mainboard"}:
             raise DesktopImportError("Section de carte desktop invalide.")
         first = by_id.get(copy_ids[0] if copy_ids else selected_id)
         entries.append({"index": index, "name": item["name"], "board": board, "quantity": quantity,
@@ -173,8 +290,16 @@ def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache:
                         "copy_selections": [{"printing_id": card_id, "face_mode": face_mode} for card_id in copy_ids],
                         "selected_images": image_sets.get(first["id"], []) if first else [],
                         "images_by_printing": image_sets})
+        if board == "token":
+            if isinstance(item.get("search_name"), str):
+                entries[-1]["search_name"] = item["search_name"]
+            entries[-1].update(token_oracle_id=item.get("oracle_id"), token_source_id=item.get("scryfall_id"))
+        elif pending and not pending["append"]:
+            entries[-1]["desktop_index"] = item.get("index", index)
     metadata: dict[str, Any] = {"desktop_version": 1, "languages": deck.get("languages", []),
                                 "include_tokens": deck.get("include_tokens", True)}
+    if pending:
+        metadata["checkpoint"] = pending
     back = raw.get("custom_back")
     if back:
         if not isinstance(back, str):
@@ -190,6 +315,9 @@ def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache:
         if not isinstance(cover, dict):
             raise DesktopImportError("Couverture desktop invalide.")
         sanitized_cover = sanitize(cover)
+        if not isinstance(sanitized_cover, dict):
+            raise DesktopImportError("Couverture desktop invalide.")
+        validate_faces(sanitized_cover)
         cover_faces = print_faces(sanitized_cover)
         if cover_faces:
             metadata["cover"] = cover_faces[0]

@@ -1,25 +1,30 @@
 """Local development API for deck preparation."""
 
+import gzip
 import hashlib
+import json
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from io import BytesIO
 from pathlib import Path
 from typing import Any, Literal, cast
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
-from PIL import Image, ImageOps
+from PIL import Image
 from pydantic import BaseModel, Field
 
 from backend.app.auto_checkpoint import AutoCheckpointStore
 from backend.app.auto_checkpoint_api import router as auto_checkpoint_router
 from backend.app.auto_checkpoint_api import run_with_checkpoint
+from backend.app.cache_cleanup import CacheGate
+from backend.app.cache_cleanup import router as cleanup_router
 from backend.app.contracts import PreparationRequest, Selection
 from backend.app.deck_imports import deck_endpoint, import_text
 from backend.app.deck_storage import DeckStorage
+from backend.app.deck_view import entry_view, gallery_uri
+from backend.app.deck_view import printing as display_printing
 from backend.app.desktop_import_api import router as desktop_import_router
 from backend.app.export_api import router as export_router
 from backend.app.finished_draft_api import router as finished_draft_router
@@ -37,6 +42,7 @@ from backend.app.preparation import prepare, printing_uris
 
 cache = Path(os.environ.get("PHYREXIAN_CACHE_DIR", ".cache/phyrexian")).resolve()
 images = ImageCache(cache / "images")
+gallery_cache = ImageCache(cache / "images" / "gallery")
 
 
 @asynccontextmanager
@@ -59,6 +65,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 
 app = FastAPI(title="Phyrexian Duplicator Web API", version="0.2.0", lifespan=lifespan)
+app.add_middleware(CacheGate)
+app.include_router(cleanup_router)
 app.include_router(export_router)
 app.include_router(library_router)
 app.include_router(desktop_import_router)
@@ -107,13 +115,87 @@ def start_preparation(data: PreparationRequest, request: Request) -> dict[str, s
 
 
 @app.get("/api/preparations/{job_id}")
-def preparation_status(job_id: UUID, request: Request) -> dict[str, Any]:
+def preparation_status(job_id: UUID, request: Request, since: int | None = None) -> dict[str, Any]:
     job = manager(request).get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Préparation introuvable.")
-    result = job.snapshot()
+    if since is None and (header := request.headers.get("X-Deck-Since")):
+        try:
+            since = int(header)
+        except ValueError as exc:
+            raise HTTPException(422, "Curseur invalide.") from exc
+    result = job.snapshot() if since is None else job.changes(since)
     result["autosave_error"] = cast(AutoCheckpointStore, request.app.state.auto_checkpoints).error(job_id)
     return result
+
+
+def _entry(job: Job, index: int, *, complete: bool = False) -> dict[str, Any]:
+    with job.lock:
+        if complete and job.status != "complete":
+            raise HTTPException(409, "Attends la fin de la préparation.")
+        entry = next((e for e in job.entries if e["index"] == index), None)
+        if entry is None:
+            raise HTTPException(404, "Carte introuvable.")
+        return dict(entry)
+
+
+def _job(request: Request, job_id: UUID) -> Job:
+    job = manager(request).get(job_id)
+    if job is None:
+        raise HTTPException(404, "Préparation introuvable.")
+    return job
+
+
+def _index_response(data: Any, request: Request) -> Response:
+    raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+    headers = {"Vary": "Accept-Encoding", "Cache-Control": "private, no-store"}
+    if "gzip" in request.headers.get("Accept-Encoding", "") and len(raw) > 2048:
+        raw = gzip.compress(raw, compresslevel=1)
+        headers["Content-Encoding"] = "gzip"
+    return Response(raw, media_type="application/json", headers=headers)
+
+
+@app.get("/api/preparations/{job_id}/index")
+def deck_index(job_id: UUID, request: Request) -> Response:
+    """One compact index for deck-wide filters, navigation and per-copy choices."""
+    job = _job(request, job_id)
+    with job.lock:
+        entries = [dict(e) for e in job.entries]
+    return _index_response([entry_view(e, index=True) for e in entries], request)
+
+
+@app.get("/api/preparations/{job_id}/entries/{entry_index}/candidates")
+def candidate_list(job_id: UUID, entry_index: int, request: Request) -> Response:
+    entry = _entry(_job(request, job_id), entry_index)
+    return _index_response([display_printing(c, detail=True) for c in entry["candidates"]], request)
+
+
+@app.get("/api/preparations/{job_id}/entries/{entry_index}/printings/{printing_id}/thumbnail")
+def gallery_thumbnail(job_id: UUID, entry_index: int, printing_id: str, request: Request) -> Response:
+    entry = _entry(_job(request, job_id), entry_index)
+    card = next((c for c in entry["candidates"] if c.get("id") == printing_id), None)
+    uri = gallery_uri(card) if card else None
+    if not uri:
+        raise HTTPException(404, "Miniature indisponible.")
+    try:
+        # This cache is never registered in job.assets. It cannot provide a DPI or a PDF face.
+        image = gallery_cache.get(uri)
+    except RetryDeferred as exc:
+        raise HTTPException(429, "Serveur temporairement saturé.",
+                            headers={"Retry-After": str(round(exc.seconds))}) from exc
+    except ImageCacheError as exc:
+        raise HTTPException(422, "Miniature indisponible.") from exc
+    return FileResponse(image.original, media_type="image/" + image.format.lower(),
+                        headers=IMMUTABLE_IMAGE)
+
+
+def _changes(job: Job, request: Request, indices: set[int]) -> dict[str, Any]:
+    if request.headers.get("X-Deck-Changes") != "1":
+        return job.snapshot()
+    with job.lock:
+        changed = [dict(e) for e in job.entries if e["index"] in indices]
+    return {"job_id": str(job.id), "changed": sorted(indices),
+            "entries": [entry_view(e, index=True) for e in changed]}
 
 
 @app.post("/api/preparations/{job_id}/cancel", status_code=202)
@@ -132,7 +214,7 @@ def load_printing_images(
     job = manager(request).get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Préparation introuvable.")
-    entry = next((item for item in job.snapshot()["entries"] if item["index"] == entry_index), None)
+    entry = _entry(job, entry_index)
     printing = next((item for item in entry["candidates"] if str(item.get("id")) == printing_id),
                     None) if entry else None
     if printing is None:
@@ -154,6 +236,17 @@ def load_printing_images(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     for index, uri in enumerate(uris):
+        if uri.startswith("custom-asset:"):
+            asset = uri.removeprefix("custom-asset:").partition(".")[0]
+            filename = job.asset(asset)
+            if not filename or not Path(filename).is_file():
+                raise HTTPException(status_code=404, detail="Face personnalisée introuvable.")
+            with Image.open(filename) as original:
+                width, height = displayed_size(original)
+                result.append({"face_index": index, "asset_id": asset, "width_px": width,
+                               "height_px": height, "dpi": min(width / 2.5, height / 3.5),
+                               "format": original.format})
+            continue
         try:
             image = images.get(uri)
         except RetryDeferred as exc:
@@ -203,12 +296,7 @@ def update_selections(
     job = manager(request).get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Préparation introuvable.")
-    snapshot = job.snapshot()
-    if snapshot["status"] != "complete":
-        raise HTTPException(status_code=409, detail="Attends la fin de la préparation.")
-    entry = next((item for item in snapshot["entries"] if item["index"] == entry_index), None)
-    if entry is None:
-        raise HTTPException(status_code=404, detail="Carte introuvable.")
+    entry = _entry(job, entry_index, complete=True)
     if len(choices) != entry["quantity"]:
         raise HTTPException(status_code=422, detail="Le nombre de choix ne correspond pas à la quantité.")
     image_sets = _selection_images(job_id, entry, choices, request)
@@ -219,7 +307,7 @@ def update_selections(
         _store_selections(target, choices, image_sets)
         job.draft_dirty = True
     job.save_draft()
-    return job.snapshot()
+    return _changes(job, request, {entry_index})
 
 
 class EntrySelections(BaseModel):
@@ -241,12 +329,12 @@ def update_many_selections(job_id: UUID, batch: SelectionBatch, request: Request
     job = manager(request).get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Préparation introuvable.")
-    snapshot = job.snapshot()
-    if snapshot["status"] != "complete":
-        raise HTTPException(status_code=409, detail="Attends la fin de la préparation.")
+    with job.lock:
+        if job.status != "complete":
+            raise HTTPException(409, "Attends la fin de la préparation.")
+        entries = {int(e["index"]): dict(e) for e in job.entries}
     if len({item.index for item in batch.entries}) != len(batch.entries):
         raise HTTPException(status_code=422, detail="Une carte apparaît plusieurs fois.")
-    entries = {int(item["index"]): item for item in snapshot["entries"]}
     failed: list[dict[str, Any]] = []
     prepared: list[tuple[EntrySelections, dict[str, Any]]] = []
     for item in batch.entries:
@@ -277,12 +365,12 @@ def update_many_selections(job_id: UUID, batch: SelectionBatch, request: Request
             job.draft_dirty = True
     if applied:
         job.save_draft()
-    return {"job": job.snapshot(), "applied": applied, "failed": failed}
+    return {"job": _changes(job, request, {item.index for item in batch.entries}), "applied": applied, "failed": failed}
 
 
 # An asset id names one file for the whole job (a hash of its source or content), so the
 # browser may keep it: scrolling back through the deck then redraws without new requests.
-IMMUTABLE_IMAGE = {"Cache-Control": "private, max-age=86400, immutable"}
+IMMUTABLE_IMAGE = {"Cache-Control": "private, max-age=31536000, immutable"}
 
 
 @app.get("/api/preparations/{job_id}/images/{asset_id}")
@@ -304,11 +392,10 @@ def image_thumbnail(job_id: UUID, asset_id: str, request: Request) -> Response:
     filename = job.asset(asset_id) if job else None
     if not filename or not Path(filename).is_file():
         raise HTTPException(status_code=404, detail="Image introuvable.")
-    with (Image.open(filename) as image, ImageOps.exif_transpose(image) as oriented,
-          oriented.convert("RGBA") as preview, BytesIO() as data):
-        preview.thumbnail((300, 420), Image.Resampling.LANCZOS)
-        preview.save(data, format="PNG")
-        return Response(data.getvalue(), media_type="image/png", headers=IMMUTABLE_IMAGE)
+    headers = {**IMMUTABLE_IMAGE, "ETag": f'"{asset_id}-300x420-v1"'}
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    return Response(images.preview(Path(filename)), media_type="image/png", headers=headers)
 
 
 @app.post("/api/images/custom", status_code=201)
@@ -358,7 +445,7 @@ def update_quantity(job_id: UUID, entry_index: int, data: QuantityUpdate, reques
         entry["copy_printing_ids"] = [choice["printing_id"] for choice in choices]
         job.draft_dirty = True
     job.save_draft()
-    return job.snapshot()
+    return _changes(job, request, {entry_index})
 
 
 @app.delete("/api/preparations/{job_id}/entries/{entry_index}")
@@ -375,7 +462,7 @@ def delete_entry(job_id: UUID, entry_index: int, request: Request) -> dict[str, 
         job.entries.remove(entry)
         job.draft_dirty = True
     job.save_draft()
-    return job.snapshot()
+    return _changes(job, request, {entry_index})
 
 
 @app.post("/api/preparations/{job_id}/entries/{entry_index}/custom-image", status_code=201)
@@ -405,9 +492,9 @@ async def add_custom_image(job_id: UUID, entry_index: int, request: Request) -> 
             raise HTTPException(status_code=404, detail="Carte introuvable.")
         job.assets[asset] = str(image.original)
         if not any(card.get("id") == printing_id for card in entry["candidates"]):
-            entry["candidates"].append({"id": printing_id, "name": entry["name"],
+            entry["candidates"] = [*entry["candidates"], {"id": printing_id, "name": entry["name"],
                                         "lang": "custom", "source": "Personnalisé",
-                                        "custom_asset": asset})
+                                        "custom_asset": asset}]
         job.draft_dirty = True
     job.save_draft()
     return {"printing_id": printing_id, "asset_id": asset, "width_px": image.width,

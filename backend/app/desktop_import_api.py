@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from backend.app.deck_storage import MAX_ARCHIVE, DeckStorage, DeckStorageError
 from backend.app.desktop_import import DesktopImportError, convert_desktop_zip
 from backend.app.image_cache import ImageCache
+from backend.app.library_api import color_metadata
 
 router = APIRouter()
 
@@ -24,6 +25,7 @@ async def import_desktop_zip(request: Request) -> dict[str, Any]:
     store = cast(DeckStorage, request.app.state.deck_storage)
     try:
         entries, assets, metadata, name = await run_in_threadpool(convert_desktop_zip, bytes(payload), cache)
+        metadata.update(await run_in_threadpool(color_metadata, entries))
         return await run_in_threadpool(store.save, name, entries, assets, metadata=metadata)
     except (DesktopImportError, DeckStorageError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

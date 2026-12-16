@@ -11,6 +11,7 @@ from uuid import UUID
 from backend.app.auto_checkpoint import AutoCheckpointStore, CheckpointError
 from backend.app.deck_storage import _asset_refs, _validate_entries  # pyright: ignore[reportPrivateUsage]  # Same archive invariants.
 from backend.app.jobs import Job
+from backend.app.performance import timed
 from backend.app.storage_limits import MAX_MANIFEST
 
 
@@ -28,7 +29,11 @@ class FinishedDraftStore:
         with job.lock:
             if job.status != "complete" and not (finalizing and job.status == "running"):
                 return
-            entries = deepcopy(job.entries)
+            # Application edits replace fields (including the custom-printing
+            # list). Snapshot row shells; provider descriptions stay immutable.
+            # The preparation worker still has exclusive ownership until finalize returns.
+            sealed = finalizing and job.status == "running" and bool(job.checkpoint_blocks)
+            entries = list(job.entries) if sealed else [dict(entry) for entry in job.entries]
             metadata = deepcopy(job.draft_metadata)
             needed = _asset_refs(entries) | _asset_refs(metadata)
             assets = {key: value for key, value in job.assets.items() if key in needed}
@@ -36,11 +41,13 @@ class FinishedDraftStore:
                 job.draft_error = "Sauvegarde automatique impossible : original manquant."
                 return
             # Keep snapshots ordered with respect to mutations guarded by job.lock.
-            self.store.schedule(job.id, {"state": {"version": 1, "kind": "finished-deck", "metadata": metadata},
-                                         "entries": entries, "assets": assets, "problems": []})
+            self.store.schedule_frozen(job.id, {"state": {"version": 1, "kind": "finished-deck", "metadata": metadata},
+                                         "entries": entries, "assets": assets, "problems": [],
+                                         "_blocks": job.checkpoint_blocks if sealed else []})
             job.draft_error = None
             job.draft_dirty = False
 
+    @timed("draft")
     def finalize(self, job: Job) -> None:
         """Publish the completed deck before retiring any resumable checkpoint."""
         self.schedule(job, finalizing=True)
@@ -51,6 +58,8 @@ class FinishedDraftStore:
         self.store.flush_job(job.id)
         if self.store.error(job.id):
             raise CheckpointError("La sauvegarde automatique du deck a échoué.")
+        # Recovery must verify that the successor can actually be reopened
+        # before retiring its predecessor. Keep the independent read-back here.
         self.load(job.id)
 
     def available(self) -> list[dict[str, Any]]:

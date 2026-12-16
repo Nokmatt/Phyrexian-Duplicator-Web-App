@@ -430,3 +430,39 @@ test("validation : seul le sixième exemplaire d’un terrain à 2 100 éditions
   expect(calls.filter(call => call.method === "PATCH")).toEqual([]);
   expect(plains.quantity).toBe(6);
 });
+
+
+test("sixième Île : extension locale, annulation puis réouverture", async ({ page }) => {
+  const island = entry(0, "Island", [card("a", "Island", "M10"), card("b", "Island", "LTR")],
+    {a: 297, b: 300}, 6);
+  const calls = await serve(page, [island]);
+  const open = page.getByRole("button", {name: "Choisir l’édition de Island", exact: true});
+  const dialog = page.getByRole("dialog");
+  const copies = dialog.getByRole("navigation", {name: "Exemplaires"}).getByRole("button");
+  for (const action of ["Annuler", "Appliquer les choix"]) {
+    await open.click();
+    await expect(copies).toHaveCount(6);
+    await expect(copies.last()).toContainText("M10");
+    await copies.last().click();
+    await dialog.getByLabel("Extension", {exact: true}).selectOption("ltr|fr");
+    await expect(copies.last()).toContainText("LTR");
+    await expect(copies.filter({hasText: "M10"})).toHaveCount(5);
+    await dialog.getByRole("button", {name: action, exact: true}).click();
+    await expect(dialog).toBeHidden();
+    if (action === "Annuler") expect(calls.filter(c => c.method === "PUT")).toHaveLength(0);
+  }
+  expect(island.copy_selections.map(c => c.printing_id)).toEqual(["a","a","a","a","a","b"]);
+  await open.click();
+  await expect(copies.last()).toContainText("LTR");
+  await expect(copies.last()).toContainText("300 DPI");
+});
+
+test("enregistrer un deck sans commandant demande une couverture", async ({page}) => {
+  await serve(page, [entry(0, "Island", [card("a", "Island", "M10")], {a: 300})]);
+  await page.getByRole("button", {name: "Enregistrer le deck"}).click();
+  const cover = page.getByLabel("Visuel de couverture");
+  await page.getByRole("button", {name: "Enregistrer", exact: true}).click();
+  await expect(cover).toBeFocused();
+  await cover.selectOption({label: "Island"});
+  await expect(cover).toHaveValue("a-image");
+});

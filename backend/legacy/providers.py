@@ -18,12 +18,14 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote, urlencode, urljoin, urlparse
-
-from backend.app.network import pin_public_host, session_lock
 
 import requests
 from PIL import Image
+
+from backend.app.network import pin_public_host, session_lock
+from backend.app.performance import timed
 
 BASE = "https://gatherer.wizards.com"
 
@@ -42,6 +44,8 @@ RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 MAX_IMAGE_RETRY_WAIT = 60
 
 CACHE_DAYS = 30
+# A missing language or exact match is only retained briefly for immediate retries.
+LOOKUP_TTL = 300
 
 TOKEN_LAYOUTS = {"token", "double_faced_token", "emblem", "dungeon"}
 
@@ -60,13 +64,19 @@ SCRYFALL_BLOCKED_UNTIL = 0.0
 
 SCRYFALL_MIN_INTERVAL = 0.5
 
-SCRYFALL_IN_FLIGHT = threading.BoundedSemaphore(4)
+# Start only after the previous metadata response plus the published interval.
+# Spacing only local starts can send two arrivals too close after TLS or DNS jitter.
+SCRYFALL_IN_FLIGHT = threading.BoundedSemaphore(1)
 
 METADATA_CACHE_LOCKS = tuple(threading.Lock() for _ in range(128))
 
 SCRYFALL_MAX_ATTEMPTS = 5
 
-def _safe_get(session: requests.Session, url: str, hosts: set[str], **kwargs):
+class _DeferredRequest(requests.RequestException):
+    """Provider pause or cancellation: do not retry locally."""
+
+
+def _safe_get(session: requests.Session, url: str, hosts: set[str], *, reserve=None, **kwargs):
     """Follow only HTTPS redirects on the expected provider host."""
     for _ in range(6):
         parts = urlparse(url)
@@ -83,7 +93,14 @@ def _safe_get(session: requests.Session, url: str, hosts: set[str], **kwargs):
             headers = dict(kwargs.get("headers") or {})
             headers["Host"] = parts.hostname
             # Read the complete metadata body before another thread remounts this session.
-            response = session.get(url, allow_redirects=False,
+            if reserve is not None:
+                reserve()
+            if "json" in kwargs:
+                # The only POST is a read-only collection request. Never resend its body on a redirect.
+                if url != f"{SCRYFALL_API}/cards/collection":
+                    raise requests.RequestException("Route de collection interdite.")
+                return session.post(url, allow_redirects=False, **{**kwargs, "headers": headers})
+            response = session.get(parts._replace(netloc=parts.hostname).geturl(), allow_redirects=False,
                                    **{**kwargs, "headers": headers, "stream": False})
         if response.status_code not in (301, 302, 303, 307, 308):
             return response
@@ -95,10 +112,13 @@ def _safe_get(session: requests.Session, url: str, hosts: set[str], **kwargs):
     raise requests.RequestException("Trop de redirections fournisseur.")
 
 
-def _reserve_scryfall_start() -> float:
+@timed("cadence.scryfall")
+def _reserve_scryfall_start(cancel=None) -> float:
     global SCRYFALL_LAST_REQUEST
     while True:
         with SCRYFALL_REQUEST_LOCK:
+            if cancel is not None and cancel.is_set():
+                raise _DeferredRequest("Préparation arrêtée.")
             now = time.monotonic()
             delay = max(SCRYFALL_LAST_REQUEST + SCRYFALL_MIN_INTERVAL,
                         SCRYFALL_BLOCKED_UNTIL) - now
@@ -107,25 +127,40 @@ def _reserve_scryfall_start() -> float:
                 return now
             if delay > MAX_IMAGE_RETRY_WAIT:
                 raise requests.RequestException("Scryfall a demandé un délai de reprise prolongé.")
-        time.sleep(delay)
+        if cancel is None:
+            time.sleep(delay)
+        elif cancel.wait(delay):
+            raise _DeferredRequest("Préparation arrêtée.")
 
-def _scryfall_api_get(session: requests.Session, url: str, logger: ApiLogger | None = None):
+@timed("scryfall")
+def _scryfall_api_get(session: requests.Session, url: str, logger: ApiLogger | None = None,
+                      *, identifiers: list[str] | None = None):
     """Limit starts and in-flight HTTP separately, sharing retry deadlines."""
     global SCRYFALL_BLOCKED_UNTIL
     for attempt in range(1, SCRYFALL_MAX_ATTEMPTS + 1):
         with SCRYFALL_IN_FLIGHT:
-            started = _reserve_scryfall_start()
+            cancel = getattr(session, "cancel", None)
+            if cancel is not None and cancel.is_set():
+                raise _DeferredRequest("Préparation arrêtée.")
+            started = time.monotonic()
+            body = {"json": {"identifiers": [{"id": uid} for uid in identifiers]}} if identifiers else {}
             response = _safe_get(session, url, {"api.scryfall.com"},
-                                 headers=SCRYFALL_HEADERS, timeout=TIMEOUT)
-            if response.status_code not in RETRYABLE_STATUS_CODES:
-                return response
-            wait = image_retry_delay(response.headers.get("Retry-After"), attempt - 1)
+                                 reserve=lambda: _reserve_scryfall_start(cancel),
+                                 headers=SCRYFALL_HEADERS, timeout=TIMEOUT, **body)
             with SCRYFALL_REQUEST_LOCK:
-                SCRYFALL_BLOCKED_UNTIL = max(SCRYFALL_BLOCKED_UNTIL, time.monotonic() + wait)
+                finished = time.monotonic()
+                SCRYFALL_BLOCKED_UNTIL = max(SCRYFALL_BLOCKED_UNTIL, finished + SCRYFALL_MIN_INTERVAL)
+                if response.status_code not in RETRYABLE_STATUS_CODES:
+                    return response
+                wait = image_retry_delay(response.headers.get("Retry-After"), attempt - 1)
+                if response.status_code == 429:
+                    # Scryfall imposes a 30 s cooldown even without Retry-After.
+                    wait = max(30.0, wait)
+                SCRYFALL_BLOCKED_UNTIL = max(SCRYFALL_BLOCKED_UNTIL, finished + wait)
             if attempt == SCRYFALL_MAX_ATTEMPTS or wait > MAX_IMAGE_RETRY_WAIT:
                 return response
         if logger:
-            logger.request("Scryfall API", "GET", url, response.status_code,
+            logger.request("Scryfall API", "POST" if identifiers else "GET", url, response.status_code,
                            time.monotonic() - started, len(response.content),
                            detail=f"tentative {attempt}/{SCRYFALL_MAX_ATTEMPTS}; nouvelle tentative dans {wait:g}s")
         response.close()
@@ -191,16 +226,28 @@ class ApiLogger:
 def norm(text: str) -> str:
     return " ".join(re.sub(r"[^\w]+", " ", str(text).casefold(), flags=re.UNICODE).split())
 
-def resolve_token_refs(refs: list[dict], lookup: Callable[[str], dict | None]) -> list[dict]:
+def resolve_token_refs(refs: list[dict[str, Any]], lookup: Callable[[str], dict[str, Any] | None]) -> list[dict[str, Any]]:
     """Merge printings of one token while retaining different tokens with the same name."""
+    def merge(current: dict, incoming: dict) -> None:
+        current["quantity"] = max(current.get("quantity", 1), incoming.get("quantity", 1))
+        if not current.get("id") and incoming.get("id"):
+            current["id"] = incoming["id"]
+        for producer in incoming.get("producers", []):
+            if producer not in current.setdefault("producers", []):
+                current["producers"].append(producer)
+
+    # Carry provenance through the same resolution as the token. A Gatherer
+    # resource ID and a Scryfall Oracle ID are not interchangeable.
     unique = {}
-    for ref in refs:
+    for source in refs:
+        ref = dict(source)
+        if "producer_index" in ref:
+            ref["producers"] = [{"index": ref["producer_index"], "name": ref["producer_name"]}]
         key = (norm(ref["name"]), ref.get("scryfall_id") or ref.get("id") or "")
         if key not in unique:
             unique[key] = dict(ref)
         else:
-            unique[key]["quantity"] = max(
-                unique[key].get("quantity", 1), ref.get("quantity", 1))
+            merge(unique[key], ref)
     identified, by_name = {}, {}
     unresolved = []
     for ref in unique.values():
@@ -221,21 +268,18 @@ def resolve_token_refs(refs: list[dict], lookup: Callable[[str], dict | None]) -
                 **ref, "oracle_id": oracle, "printing": printing,
             }
         else:
-            current = identified[oracle]
-            current["quantity"] = max(current.get("quantity", 1), ref.get("quantity", 1))
-            if not current.get("id") and ref.get("id"):
-                current["id"] = ref["id"]
+            merge(identified[oracle], ref)
     by_unresolved_name = {}
     for ref in unresolved:
         name = norm(ref["name"])
         matches = by_name.get(name, set())
         if len(matches) == 1:
-            current = identified[next(iter(matches))]
-            current["quantity"] = max(current.get("quantity", 1), ref.get("quantity", 1))
-            if not current.get("id") and ref.get("id"):
-                current["id"] = ref["id"]
-        elif not matches and name not in by_unresolved_name:
-            by_unresolved_name[name] = ref
+            merge(identified[next(iter(matches))], ref)
+        elif not matches:
+            if name in by_unresolved_name:
+                merge(by_unresolved_name[name], ref)
+            else:
+                by_unresolved_name[name] = ref
     return [*identified.values(), *by_unresolved_name.values()]
 
 def _detail_cache_key(resource_id: str) -> str:
@@ -272,25 +316,45 @@ def _card_objects(html: str) -> list[dict]:
         unique[card["resourceId"]] = card
     return list(unique.values())
 
+def is_adventure(card: dict) -> bool:
+    composite = card.get("compositeCard")
+    return isinstance(composite, dict) and str(composite.get("compositeType")).casefold() == "adventure"
+
+
 def _normalise_card(card: dict) -> dict:
     def face_image_uris(face: dict) -> dict[str, str]:
         existing = face.get("image_uris")
         if isinstance(existing, dict):
-            return {key: value for key, value in existing.items() if value}
+            # Legacy Gatherer caches may alias small as normal. Keep it as
+            # metadata, never as a printable fallback.
+            small = (face.get("imageUrls") or {}).get("small")
+            return {key: value for key, value in existing.items()
+                    if value and not (key == "normal" and value == small)}
         urls = face.get("imageUrls") or {}
         return {
             key: value
             for key, value in {
                 "png": urls.get("default") or urls.get("medium"),
                 "large": urls.get("medium") or urls.get("default"),
-                "normal": urls.get("small") or urls.get("medium") or urls.get("default"),
+                "small": urls.get("small"),
             }.items()
             if value
         }
 
     image_uris = face_image_uris(card)
     faces = card.get("card_faces")
+    if isinstance(faces, list):
+        # Earlier normalized records used the Scryfall key "normal" for a
+        # Gatherer thumbnail, including inside composite cards.
+        for face in faces:
+            if isinstance(face, dict) and isinstance(face.get("image_uris"), dict):
+                face["image_uris"].pop("normal", None)
     composite = card.get("compositeCard")
+    # An adventure is an inset spell on the same printed surface. Older
+    # cached records can already contain two fabricated faces.
+    if is_adventure(card):
+        card.pop("card_faces", None)
+        composite = None
     # Gatherer stores the reverse face in compositeCard instead of Scryfall's
     # card_faces array. Normalize that shape once so preview and PDF use the
     # same generic multiface path for both providers.
@@ -343,6 +407,13 @@ def _gatherer_matches_name(card: dict, wanted: str) -> bool:
     back = reverse.get("oracleName") or reverse.get("instanceName") or ""
     return bool(back and norm(f"{front} // {back}") == wanted)
 
+class _GathererGate:
+    lock = threading.Lock()
+    in_flight = threading.BoundedSemaphore(GATHERER_LOOKUP_WORKERS)
+    next_start = 0.0
+    blocked_until = 0.0
+
+
 class GathererCatalog:
     """Cached reader for the public card pages on Gatherer's current website."""
     def __init__(self, cache: Path, logger: ApiLogger | None = None):
@@ -354,10 +425,12 @@ class GathererCatalog:
         self.last_request = 0.0
         self._owner_thread_id = threading.get_ident()
         self._thread_sessions = threading.local()
-        self._request_gate = threading.Lock()
-        self._in_flight = threading.BoundedSemaphore(GATHERER_LOOKUP_WORKERS)
-        self._next_request_at = 0.0
-        self._requests_blocked_until = 0.0
+        self._sessions = []
+        self._absent_pages = set()
+        self._search_results = {}
+        self._search_pages = {}
+        self._sessions_lock = threading.Lock()
+        self.cancel: threading.Event | None = None
         self._lookup_locks_guard = threading.Lock()
         self._lookup_locks: dict[str, threading.Lock] = {}
         self._index_lock = threading.Lock()
@@ -372,20 +445,49 @@ class GathererCatalog:
         if session is None:
             session = requests.Session()
             session.headers.update(HEADERS)
+            session.trust_env = False
+            session.reuse_pin = True
+            session.cancel = self.cancel
+            with self._sessions_lock:
+                self._sessions.append(session)
             self._thread_sessions.session = session
         return session
 
+    def close(self):
+        for session in [self.session, *self._sessions]:
+            session.close()
+
+    def prefetch_names(self, names, languages):
+        prefetch_scryfall_printings(names, self.cache.parent, self._request_session(),
+                                   self.logger, languages=languages)
+
+    def metadata_session(self):
+        session = self._request_session()
+        session.cancel = self.cancel
+        return session
+
+    def _wait(self, seconds):
+        if self.cancel is None:
+            time.sleep(seconds)
+        elif self.cancel.wait(seconds):
+            raise _DeferredRequest("Préparation arrêtée.")
+
+    @timed("cadence.gatherer")
     def reserve_request_slot(self) -> float:
         """Space request starts without holding the gate while waiting."""
         while True:
-            with self._request_gate:
+            with _GathererGate.lock:
+                if self.cancel is not None and self.cancel.is_set():
+                    raise _DeferredRequest("Préparation arrêtée.")
                 now = time.monotonic()
-                delay = max(self._next_request_at, self._requests_blocked_until) - now
+                delay = max(_GathererGate.next_start, _GathererGate.blocked_until) - now
                 if delay <= 0:
                     self.last_request = now
-                    self._next_request_at = now + REQUEST_DELAY
+                    _GathererGate.next_start = now + REQUEST_DELAY
                     return now
-            time.sleep(delay)
+                if delay > MAX_IMAGE_RETRY_WAIT:
+                    raise _DeferredRequest("Gatherer demande une pause prolongée.")
+            self._wait(delay)
 
     def prefetch_printings(
         self,
@@ -439,16 +541,16 @@ class GathererCatalog:
                 else:
                     yield name, printings, None
 
+    @timed("gatherer")
     def _get(self, url: str) -> str:
         for attempt in range(1, MAX_REQUEST_ATTEMPTS + 1):
             response = None
             give_up = False
             started = time.monotonic()
             try:
-                with self._in_flight:
-                    started = self.reserve_request_slot()
-                    response = _safe_get(self._request_session(), url,
-                                         {"gatherer.wizards.com"}, timeout=TIMEOUT)
+                with _GathererGate.in_flight:
+                    response = _safe_get(self.metadata_session(), url, {"gatherer.wizards.com"},
+                                         reserve=self.reserve_request_slot, timeout=TIMEOUT)
                 if response.status_code in RETRYABLE_STATUS_CODES:
                     # Honour the delay the server asks for, in seconds or as a date;
                     # give up rather than retry before it is over.
@@ -462,17 +564,17 @@ class GathererCatalog:
                         detail=(f"tentative {attempt}/{MAX_REQUEST_ATTEMPTS}; "
                                 + ("abandon après cette tentative" if final_attempt else f"nouvelle tentative dans {wait:g}s")),
                     )
-                    with self._request_gate:
-                        # Capped: the other lookups must not freeze for an hour.
-                        self._requests_blocked_until = max(
-                            self._requests_blocked_until,
-                            time.monotonic() + min(wait, MAX_IMAGE_RETRY_WAIT),
+                    with _GathererGate.lock:
+                        # Fail fast for long pauses without violating Retry-After.
+                        _GathererGate.blocked_until = max(
+                            _GathererGate.blocked_until,
+                            time.monotonic() + wait,
                         )
                     if final_attempt:
                         give_up = True
                         response.raise_for_status()
                     response.close()
-                    time.sleep(wait)
+                    self._wait(wait)
                     continue
                 response.raise_for_status()
                 body = response.content
@@ -480,6 +582,8 @@ class GathererCatalog:
                                     time.monotonic() - started, len(body),
                                     detail=f"tentative {attempt}/{MAX_REQUEST_ATTEMPTS}")
                 return response.text
+            except _DeferredRequest:
+                raise
             except requests.RequestException as exc:
                 status = getattr(getattr(exc, "response", None), "status_code", None)
                 # The retryable HTTP status was already recorded above.
@@ -495,15 +599,15 @@ class GathererCatalog:
                 self.logger.write(f"[API] Gatherer nouvelle tentative {attempt + 1}/{MAX_REQUEST_ATTEMPTS} dans {wait}s après erreur réseau.")
                 if response is not None:
                     response.close()
-                time.sleep(wait)
+                self._wait(wait)
         raise RuntimeError("La recherche Gatherer a dépassé le nombre maximal de tentatives.")
 
-    def _cache_read(self, key: str):
+    def _cache_read(self, key: str, *, ttl: int = CACHE_DAYS * 86400):
         path = self.cache / f"{key}.json"
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
             age = time.time() - path.stat().st_mtime
-            if age < CACHE_DAYS * 86400:
+            if 0 <= age < ttl:
                 return payload
         except (OSError, ValueError):
             pass
@@ -517,6 +621,14 @@ class GathererCatalog:
         """Follow the page count emitted by Gatherer on both listing routes."""
         html = self._get(url)
         cards = _card_objects(html)
+        # Reuse an explicit empty search only when the server confirms the
+        # count. An empty HTML response or a maintenance page proves nothing.
+        if (not cards and url.startswith(f"{BASE}/search?")
+                and re.search(r'"cards":\s*\{\s*"kind":\s*"CardData",\s*"totalItems":\s*0,',
+                              _rsc_text(html))):
+            self._cache_write(self._page_key(url), [])
+            with self._index_lock:
+                self._search_pages[url] = []
         page_match = re.search(r'"totalPages":\s*(\d+)', _rsc_text(html))
         if page_match:
             separator = "&" if "?" in url else "?"
@@ -530,6 +642,47 @@ class GathererCatalog:
                     return cards, False
         return cards, True
 
+    @staticmethod
+    def _page_key(url: str) -> str:
+        return "page-" + hashlib.sha256(url.encode()).hexdigest()
+
+    def _index_detail_prints(self, html: str, slug: str) -> None:
+        """A detail page embeds up to 10 prints per language, with independent totals."""
+        if not slug or "initialPrintsByLang" not in html:
+            return
+        text = _rsc_text(html)
+        marker = re.search(r'"initialPrintsByLang":\s*', text)
+        if marker is None:
+            return
+        try:
+            pages, _ = json.JSONDecoder().raw_decode(text, marker.end())
+        except json.JSONDecodeError:
+            return
+        if not isinstance(pages, dict):
+            return
+        for locale in ("en-us", "fr-fr"):
+            page = pages.get(locale)
+            if not isinstance(page, dict):
+                continue
+            cards = page.get("items")
+            if (not isinstance(cards, list) or not cards or page.get("kind") != "CardData"
+                    or page.get("pageIndex") != 1 or page.get("totalPages") != 1
+                    or page.get("totalItems") != len(cards)
+                    or page.get("currentItemCount") != len(cards)):
+                continue
+            language = locale[:2]
+            # Do not let a redirect, partial hydration or duplicated ID mask
+            # the full language route. That route remains the default fallback.
+            if not all(isinstance(item, dict) and isinstance(item.get("resourceId"), str)
+                       and item["resourceId"] and item.get("nameKebab") == slug
+                       and item.get("languageCode") == language
+                       and isinstance(item.get("imageUrls"), dict)
+                       and item["imageUrls"].get("default") for item in cards):
+                continue
+            if len({item["resourceId"] for item in cards}) == len(cards):
+                key = hashlib.sha256(slug.casefold().encode("utf-8")).hexdigest()
+                self._cache_write(f"prints-v2-{language}-{key}", cards)
+
     def _language_prints(self, slug: str, language: str) -> tuple[list[dict], bool]:
         route_language = {"fr": "fr-fr", "en": "en-us"}[language]
         key = hashlib.sha256(slug.casefold().encode("utf-8")).hexdigest()
@@ -542,7 +695,23 @@ class GathererCatalog:
             )
             return cached, True
         slug = quote(slug, safe="-")
-        raw_cards, complete = self._paged_cards(f"{BASE}/prints/{slug}/{route_language}")
+        url = f"{BASE}/prints/{slug}/{route_language}"
+        # _search and both language lookups can visit the same FR page.
+        # Cache only a definitive 404, never an interrupted page or server error.
+        with self._index_lock:
+            if url in self._absent_pages:
+                raise requests.HTTPError("Page d’impressions absente (404).")
+        absent_key = "absent-" + prints_key
+        if self._cache_read(absent_key, ttl=LOOKUP_TTL) == 404:
+            raise requests.HTTPError("Page d’impressions absente (404).")
+        try:
+            raw_cards, complete = self._paged_cards(url)
+        except requests.HTTPError as exc:
+            if getattr(exc.response, "status_code", None) == 404:
+                with self._index_lock:
+                    self._absent_pages.add(url)
+                self._cache_write(absent_key, 404)
+            raise
         cards = [
             card for card in raw_cards
             if str(card.get("languageCode") or (card.get("language") or {}).get("isoLanguageCode")
@@ -564,15 +733,37 @@ class GathererCatalog:
         # Earlier cached searches for punctuated names did not try both forms.
         search_version = "v4" if len(terms) > 1 else "v3"
         search_cache_key = f"search-{search_version}-{key}"
+        # Both requested languages use exactly the same initial result. Keep
+        # only completed lookups, never a partial or empty page.
+        with self._index_lock:
+            if wanted in self._search_results:
+                return self._search_results[wanted]
         cached = self._cache_read(search_cache_key)
         if cached is not None:
             self.logger.cache("Gatherer", "HIT", f"recherche « {name} » (aucun appel HTTP)")
-            return [_normalise_card(card) for card in cached]
+            normalized = [_normalise_card(card) for card in cached]
+            with self._index_lock:
+                self._search_results[wanted] = normalized
+            return normalized
         self.logger.cache("Gatherer", "MISS", f"recherche « {name} »")
         for index, term in enumerate(terms):
             params = urlencode({"searchTerm": term, "cardPrints": "true"})
             try:
-                raw_cards, complete = self._paged_cards(f"{BASE}/search?{params}")
+                search_url = f"{BASE}/search?{params}"
+                # A missing language page must not force another identical
+                # search. Only reuse a fully paged response within this job.
+                with self._index_lock:
+                    raw_cards = self._search_pages.get(search_url)
+                if raw_cards is None:
+                    raw_cards = self._cache_read(self._page_key(search_url), ttl=LOOKUP_TTL)
+                if raw_cards is None:
+                    raw_cards, complete = self._paged_cards(search_url)
+                    if complete and raw_cards:
+                        with self._index_lock:
+                            self._search_pages[search_url] = raw_cards
+                        self._cache_write(self._page_key(search_url), raw_cards)
+                else:
+                    complete = True
             except requests.HTTPError as exc:
                 if index + 1 == len(terms) or getattr(exc.response, "status_code", None) != 404:
                     raise
@@ -591,7 +782,10 @@ class GathererCatalog:
                 route = f"{BASE}/{card.get('setCode','')}/{language}/{number}/{card.get('nameKebab','')}"
                 cache_detail = True
                 try:
-                    detail = _card_objects(self._get(route))
+                    html = self._get(route)
+                    detail = _card_objects(html)
+                    if detail:
+                        self._index_detail_prints(html, card.get("nameKebab"))
                     # An empty page (maintenance, challenge) is not a final answer.
                     cache_detail = bool(detail)
                     complete = complete and cache_detail
@@ -636,6 +830,8 @@ class GathererCatalog:
         # instead of hiding the card for the whole cache lifetime.
         if complete and normalised:
             self._cache_write(search_cache_key, normalised)
+            with self._index_lock:
+                self._search_results[wanted] = normalised
         return normalised
 
     def printings_for_name(self, name: str) -> list[dict[str, object]]:
@@ -822,9 +1018,13 @@ class GathererCatalog:
         return refs
 
 def image_candidates(card: dict):
+    def printable(uris):
+        if card.get("image_status") == "gatherer" or card.get("resourceId"):
+            return {k: v for k, v in uris.items() if k in ("png", "large")}
+        return uris
     faces = card.get("card_faces") or []
     face_uris = [
-        face["image_uris"]
+        printable(face["image_uris"])
         for face in faces
         if isinstance(face, dict) and face.get("image_uris")
     ]
@@ -832,7 +1032,7 @@ def image_candidates(card: dict):
         yield from face_uris
         return
     if card.get("image_uris"):
-        yield card["image_uris"]
+        yield printable(card["image_uris"])
         return
     yield from face_uris
 
@@ -904,12 +1104,59 @@ def _fetch_scryfall_print(set_code: str, number: str, lang: str,
     _write_metadata_json(cache_file, {"card": result})
     return result
 
+def _id_cache(cache_dir: Path, card_id: str) -> Path:
+    return cache_dir / "scryfall" / f"card-{hashlib.sha256(card_id.encode('utf-8')).hexdigest()}.json"
+
+
+def prefetch_token_ids(card_ids: list[str], cache_dir: Path, session: requests.Session,
+                       logger: ApiLogger | None = None) -> None:
+    """Prime only exact, positive UUID hits. Every miss keeps its individual lookup."""
+    pending = []
+    for identifier in dict.fromkeys(card_ids):
+        if not re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", identifier):
+            continue
+        path = _id_cache(cache_dir, identifier)
+        try:
+            if time.time() - path.stat().st_mtime < CACHE_DAYS * 86400:
+                continue
+        except FileNotFoundError:
+            pass
+        pending.append(identifier)
+    url = f"{SCRYFALL_API}/cards/collection"
+    for start in range(0, len(pending), 75):
+        group = pending[start:start + 75]
+        if len(group) < 2:
+            return
+        started = time.monotonic()
+        try:
+            response = _scryfall_api_get(session, url, logger, identifiers=group)
+            if logger:
+                logger.request("Scryfall API", "POST", url, response.status_code,
+                               time.monotonic() - started, len(response.content),
+                               detail=f"{len(group)} identifiants")
+            if response.status_code != 200:
+                return
+            payload = response.json()
+        except (requests.RequestException, ValueError):
+            return
+        if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+            return
+        for card in payload["data"]:
+            if (not isinstance(card, dict) or card.get("object") != "card"
+                    or card.get("id") not in group or not card.get("name")
+                    or not card.get("lang") or not card.get("layout")):
+                continue
+            path = _id_cache(cache_dir, card["id"])
+            with _metadata_lock(path):
+                _write_metadata_json(path, {"card": card})
+
+
 def scryfall_card_by_id(card_id: str, cache_dir: Path, session: requests.Session,
                         logger: ApiLogger | None = None) -> dict | None:
     """Fetch a related token card from Scryfall, with a local TTL cache."""
     if not card_id:
         return None
-    cache_file = cache_dir / "scryfall" / f"card-{hashlib.sha256(card_id.encode('utf-8')).hexdigest()}.json"
+    cache_file = _id_cache(cache_dir, card_id)
     with _metadata_lock(cache_file):
         return _fetch_scryfall_card_by_id(card_id, session, logger, cache_file)
 
@@ -1040,6 +1287,8 @@ def prefetch_scryfall_printings(names: Iterable[str], cache_dir: Path, session: 
     listings: dict[tuple[str, str], dict[str, dict]] = {key: {} for key in paths}
     visited = set()
     while url:
+        if getattr(session, "cancel", None) is not None and session.cancel.is_set():
+            return
         if url in visited:
             return  # A repeated or incomplete page must not fill the local caches.
         visited.add(url)
@@ -1244,6 +1493,7 @@ def has_printable_image(card: dict) -> bool:
     return bool(faces) and all(any(uris.get(key) for key in ("png", "large", "normal"))
                                for uris in faces)
 
+@timed("choice")
 def choose_from_printings(cards):
     cards = [card for card in cards if has_printable_image(card)]
     if not cards:

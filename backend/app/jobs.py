@@ -10,6 +10,9 @@ from threading import Event, Lock
 from typing import Any
 from uuid import UUID, uuid4
 
+from backend.app.deck_view import entry_view
+from backend.app.performance import timed
+
 
 class Cancelled(Exception):
     """The worker observed a cancellation request."""
@@ -30,6 +33,10 @@ class Job:
     assets: dict[str, str] = field(default_factory=dict[str, str])
     checkpoint: dict[str, Any] | None = None
     checkpoint_hook: Callable[[dict[str, Any]], None] | None = None
+    # Trusted writer consumes immutable boundaries. External hooks still receive copies.
+    checkpoint_writer: Callable[[dict[str, Any]], None] | None = None
+    checkpoint_blocks: list[tuple[Any, bytes]] = field(default_factory=list[tuple[Any, bytes]], repr=False)
+    counters: dict[str, int] = field(default_factory=dict[str, int])
     draft_hook: Callable[["Job"], None] | None = None
     finalize_draft_hook: Callable[["Job"], None] | None = None
     draft_metadata: dict[str, Any] = field(default_factory=dict[str, Any])
@@ -38,12 +45,15 @@ class Job:
     started_at: float | None = None
     finished_at: float | None = None
 
+    @timed("boundary")
     def commit_checkpoint(self, state: dict[str, Any]) -> None:
         """Record a consistent card boundary; never persist an in-flight row."""
         with self.lock:
             self.checkpoint = {"state": deepcopy(state), "entries": list(self.entries),
                                "assets": dict(self.assets), "problems": list(self.problems)}
         # Never perform persistence or invoke application code while holding the UI lock.
+        if self.checkpoint_writer is not None:
+            self.checkpoint_writer(self.checkpoint)
         if self.checkpoint_hook is not None:
             snapshot = self.get_checkpoint()
             if snapshot is not None:
@@ -93,6 +103,7 @@ class Job:
         with self.lock:
             self.stage, self.completed, self.total = stage, completed, total
 
+    @timed("publish")
     def publish(self, entry: dict[str, Any]) -> None:
         self.check_cancelled()
         with self.lock:
@@ -117,6 +128,25 @@ class Job:
             return None
         end = self.finished_at if self.finished_at is not None else time.monotonic()
         return round(end - self.started_at, 1)
+
+    def changes(self, since: int) -> dict[str, Any]:
+        """Append-only progress, independent of the total printing count."""
+        with self.lock:
+            cursor = min(max(since, 0), len(self.entries))
+            rows = self.entries[cursor:cursor + 24]
+            result: dict[str, Any] = {
+                "job_id": str(self.id), "status": self.status, "stage": self.stage,
+                "completed": self.completed, "total": self.total,
+                "problems": list(self.problems), "counters": dict(self.counters),
+                "cancellation_requested": self.cancel.is_set(), "elapsed_seconds": self.elapsed(),
+                "cursor": cursor + len(rows), "published": len(self.entries),
+                "entries": [entry_view(row) for row in rows],
+            }
+            if self.checkpoint and self.status == "running":
+                state = self.checkpoint["state"]
+                if not state.get("operation"):
+                    result["pending"] = [r["input_name"] for r in state.get("rows", [])[len(self.entries):]]
+            return result
 
     def snapshot(self) -> dict[str, Any]:
         with self.lock:
@@ -143,6 +173,18 @@ class JobManager:
             self._jobs[job.id] = job
         self._executor.submit(self._run, job, worker)
         return job
+
+    def idle_assets(self) -> set[str] | None:
+        """Only reclaim downloads if no background operation can register an asset."""
+        with self._lock:
+            jobs = list(self._jobs.values())
+        protected: set[str] = set()
+        for job in jobs:
+            with job.lock:
+                if job.status in {"running", "queued"}:
+                    return None
+                protected.update(job.assets)
+        return protected
 
     def get(self, job_id: UUID) -> Job | None:
         with self._lock:

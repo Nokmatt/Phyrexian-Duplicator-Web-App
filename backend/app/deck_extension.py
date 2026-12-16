@@ -45,12 +45,13 @@ def merge_additions(existing: list[dict[str, Any]], additions: list[dict[str, An
 class ExtensionStage(Job):
     """Stage additions separately while exposing their progress on the new job."""
 
-    def __init__(self, target: Job) -> None:
+    def __init__(self, target: Job, prefix: str = "Ajout") -> None:
         super().__init__(id=target.id, cancel=target.cancel)
         self.target = target
+        self.prefix = prefix
 
     def progress(self, stage: str, completed: int, total: int | None) -> None:
-        self.target.progress("Ajout · " + stage, completed, total)
+        self.target.progress(self.prefix + " · " + stage, completed, total)
 
 
 def prepare_extension(
@@ -100,11 +101,13 @@ def prepare_extension(
                  "assets": {**base_assets, **snapshot["assets"]},
                  "problems": snapshot["problems"]}
         with target.lock:
-            target.checkpoint = deepcopy(point)
+            target.checkpoint = point
+        if target.checkpoint_writer is not None:
+            target.checkpoint_writer(point)
         if target.checkpoint_hook is not None:
             target.checkpoint_hook(deepcopy(point))
 
-    stage.checkpoint_hook = forward
+    stage.checkpoint_writer = forward
     if resume is None:
         prepare_fn(stage, source, "text", languages, include_tokens, cache, images)
     else:

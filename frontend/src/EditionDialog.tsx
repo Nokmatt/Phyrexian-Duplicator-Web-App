@@ -9,6 +9,7 @@ import {
 
 export type EditionOutcome = "close" | "previous" | "next" | "print";
 type Props = {
+  initialCopy?: number;
   entry: DeckEntry; jobId: string; measured: Measurements; notes: string[];
   /** Shared with the deck, like the desktop's edition filters. */
   filters: EditionFilters; onFilters: (filters: EditionFilters) => void;
@@ -49,15 +50,15 @@ function DpiCapsule({ images, mode = "both", loading }: { images?: CardImage[]; 
   return <span className="dpi-capsule">{Math.round(dpi)} DPI</span>;
 }
 
-function EditionTile({ printing, images, base, selected, tabbable, best, loading, onVisible, onChoose, onPreview }: {
-  printing: Printing; images?: CardImage[]; base: string; selected: boolean; tabbable: boolean; best: string | null; loading: boolean;
+function EditionTile({ printing, images, base, index, selected, tabbable, best, loading, onVisible, onChoose, onPreview }: {
+  printing: Printing; images?: CardImage[]; base: string; index: number; selected: boolean; tabbable: boolean; best: string | null; loading: boolean;
   onVisible: (id: string) => void; onChoose: (id: string) => void; onPreview: (id: string | null) => void;
 }) {
   const element = useRef<HTMLButtonElement>(null);
   const visible = useRef(onVisible); visible.current = onVisible;
   useEffect(() => {
     const node = element.current;
-    if (!node) return;
+    if (!node || printing.gallery_image) return;
     // Without viewport observation, the paginated gallery still bounds work.
     if (typeof IntersectionObserver !== "function") {
       visible.current(printing.id);
@@ -68,17 +69,19 @@ function EditionTile({ printing, images, base, selected, tabbable, best, loading
     }, { rootMargin: "100px" });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [printing.id]);
+  }, [printing.id, printing.gallery_image]);
   const custom = isCustom(printing);
   const code = setCode(printing);
   const title = custom ? "Visuel personnalisé" : `${setName(printing)}${code && code !== setName(printing) ? ` (${code})` : ""}`;
-  const details = custom ? "Personnalisé" : [printing.collector_number ? `#${printing.collector_number}` : "", (printing.lang || "?").toUpperCase(), sourceLabel(printing)].filter(Boolean).join(" · ");
+  const details = custom ? "Personnalisé" : [printing.collector_number ? `#${printing.collector_number}` : "", (printing.lang || "?").toUpperCase(), sourceLabel(printing), printing.file_variant?.toUpperCase(), printing.image_status === "lowres" ? "Faible définition" : ""].filter(Boolean).join(" · ");
   const first = images?.[0];
   return <button ref={element} type="button" className={`edition-tile${selected ? " is-selected" : ""}`} aria-pressed={selected}
     data-printing-id={printing.id} tabIndex={tabbable ? 0 : -1}
     onClick={() => onChoose(printing.id)} onMouseEnter={() => onPreview(printing.id)} onMouseLeave={() => onPreview(null)}
     onFocus={() => { onVisible(printing.id); onPreview(printing.id); }} onBlur={() => onPreview(null)}>
-    <span className="edition-tile-image">{first ? <img loading="lazy" src={`${base}/images/${encodeURIComponent(first.asset_id)}/thumbnail`} width="120" height="168" alt="" />
+    <span className="edition-tile-image">{first ? <img decoding="async" loading="lazy" src={`${base}/images/${encodeURIComponent(first.asset_id)}/thumbnail`} width="120" height="168" alt="" />
+      : printing.gallery_image ? <img decoding="async" loading="lazy" src={`${base}/entries/${index}/printings/${encodeURIComponent(printing.id)}/thumbnail`} width="120" height="168" alt=""
+        onError={() => { if (!images) onVisible(printing.id); }} />
       : <span aria-hidden="true">{images ? "Aperçu indisponible" : "Aperçu…"}</span>}
       {selected && <span className="edition-tile-check" aria-hidden="true"><Icon name="check" size={14} /></span>}</span>
     <span className="edition-tile-title">{title}</span>
@@ -90,10 +93,27 @@ function EditionTile({ printing, images, base, selected, tabbable, best, loading
 }
 
 /** Desktop « Choisir l’édition » window: one edition per copy, the deck's filters, then apply and move on. */
-export function EditionDialog({ entry, jobId, measured, notes, filters, onFilters, extension: deckExtension, previousName, nextName, canPrint, onMeasured, onDone, onRemove }: Props) {
+export function EditionDialog({ initialCopy = 0, entry, jobId, measured, notes, filters, onFilters, extension: deckExtension, previousName, nextName, canPrint, onMeasured, onDone, onRemove }: Props) {
   const titleId = useId(); const extensionId = useId(); const faceId = useId(); const hintId = useId();
   const [custom, setCustom] = useState<Printing[]>([]);
-  const candidates = useMemo(() => [...entry.candidates, ...custom.filter(card => !entry.candidates.some(known => known.id === card.id))], [entry.candidates, custom]);
+  const [detail, setDetail] = useState<Printing[] | null>(null);
+  const [detailError, setDetailError] = useState(false);
+  const pending = entry.has_catalogue && !detail && !detailError;
+  useEffect(() => {
+    if (!entry.has_catalogue) return;
+    const controller = new AbortController();
+    fetch(`/api/preparations/${encodeURIComponent(jobId)}/entries/${entry.index}/candidates`, { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const data = await response.json() as Printing[];
+        if (!controller.signal.aborted) setDetail(data);
+      }).catch(() => { if (!controller.signal.aborted) setDetailError(true); });
+    return () => controller.abort();
+  }, [jobId, entry.index, entry.has_catalogue]);
+  const candidates = useMemo(() => {
+    const source = detail ?? entry.candidates;
+    return [...source, ...custom.filter(card => !source.some(known => known.id === card.id))];
+  }, [detail, entry.candidates, custom]);
   const all = useMemo(() => ({ ...entry, candidates }), [entry, candidates]);
   const imageInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -105,7 +125,7 @@ export function EditionDialog({ entry, jobId, measured, notes, filters, onFilter
     return { printing_id: entry.copy_selections?.length ? "" : entry.selected?.id || "", face_mode: "both" as FaceMode };
   }), [entry]);
   const [choices, setChoices] = useState<CopyChoice[]>(initial);
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(initialCopy);
   // Known originals, the deck's extension when this card has it, and the page of the selected edition.
   const [start] = useState(() => {
     const known: Measurements = {
@@ -114,7 +134,7 @@ export function EditionDialog({ entry, jobId, measured, notes, filters, onFilter
       ...entry.images_by_printing,
     };
     const key = entry.candidates.some(card => extensionKey(card) === deckExtension) ? deckExtension : "";
-    return { known, key, page: pageOf(initial[0]?.printing_id, galleryList(entry, filters, key, known)) };
+    return { known, key, page: pageOf(initial[initialCopy]?.printing_id, galleryList(entry, filters, key, known)) };
   });
   const [images, setImages] = useState<Measurements>(start.known);
   const [extension, setExtension] = useState(start.key);
@@ -149,6 +169,14 @@ export function EditionDialog({ entry, jobId, measured, notes, filters, onFilter
     }
     return () => { closed.current = true; if (modal?.open) modal.close(); };
   }, []);
+  useLayoutEffect(() => {
+    if (pending || !entry.has_catalogue) return;
+    const active = dialog.current?.querySelector<HTMLButtonElement>(".edition-tile.is-selected");
+    if (active && dialog.current?.querySelector(".edition-close") === document.activeElement) {
+      active.focus({ preventScroll: true });
+      active.scrollIntoView({ block: "nearest" });
+    }
+  }, [pending, entry.has_catalogue]);
 
   const loadImages = useCallback((id: string): Promise<CardImage[]> => {
     const state = loader.current;
@@ -193,6 +221,12 @@ export function EditionDialog({ entry, jobId, measured, notes, filters, onFilter
     loadImages(id).catch((e: unknown) => { if (!cancelled) setError(e instanceof Error ? e.message : "Erreur de chargement."); });
     return () => { cancelled = true; };
   }, [selected?.printing_id, images, loadImages]);
+
+  useEffect(() => {
+    if (!previewId || images[previewId]) return;
+    const timer = window.setTimeout(() => ensureVisible(previewId), 150);
+    return () => window.clearTimeout(timer);
+  }, [previewId, images, ensureVisible]);
 
   const filtered = useMemo(() => galleryList(all, filters, extension, images), [all, filters, extension, images]);
   const extensions = useMemo(() => {
@@ -299,7 +333,7 @@ export function EditionDialog({ entry, jobId, measured, notes, filters, onFilter
     if (!filled(list)) { setError("Choisis une édition pour chaque exemplaire avant d’appliquer."); return; }
     setSaving(true); setError("");
     try {
-      const response = await fetch(`${base}/entries/${entry.index}/selections`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(list) });
+      const response = await fetch(`${base}/entries/${entry.index}/selections`, { method: "PUT", headers: { "Content-Type": "application/json", "X-Deck-Changes": "1" }, body: JSON.stringify(list) });
       if (!response.ok) { const result = await response.json().catch(() => ({})) as { detail?: string }; throw new Error(result.detail || "Impossible d’appliquer ces choix."); }
       const snapshot = await response.json() as Job;
       setSaving(false);
@@ -367,8 +401,8 @@ export function EditionDialog({ entry, jobId, measured, notes, filters, onFilter
           </button>;
         })}</nav>}
         <div className="edition-preview" aria-live="polite">
-          {previewFaces.length ? previewFaces.map((face, position) => <img key={`${face.asset_id}-${position}`}
-            {...previewSources(base, face)} decoding="async" width="300" height="420"
+          {previewFaces.length ? previewFaces.map((face, position) => <img decoding="async" key={`${face.asset_id}-${position}`}
+            {...previewSources(base, face)} width="300" height="420"
             alt={`${previewFaces.length > 1 ? `Face ${position + 1} de ` : ""}${entry.name}`} />)
             : <span>{shownId && loadingIds.has(shownId) ? "Chargement du visuel…" : shownId ? "Aperçu indisponible" : "Aucune édition choisie"}</span>}
           {hovering && <span className="edition-preview-tag">Aperçu</span>}
@@ -416,8 +450,10 @@ export function EditionDialog({ entry, jobId, measured, notes, filters, onFilter
           </div>
         </div>
         <p className="edition-hint">Image conseillée : 750 × 1 050 px minimum · 300 DPI · format vertical.</p>
+        {pending && <p role="status">Chargement des éditions…</p>}
+        {detailError && <p role="alert">Détails des formats indisponibles. Les éditions restent accessibles.</p>}
         <div ref={gallery} className="edition-options" role="group" aria-label="Choisir une édition" onKeyDown={onGalleryKey}>
-          {pageCards.map(card => <EditionTile key={card.id} printing={card} images={images[card.id]} base={base}
+          {!pending && pageCards.map(card => <EditionTile index={entry.index} key={card.id} printing={card} images={images[card.id]} base={base}
             selected={card.id === selected?.printing_id} tabbable={card.id === tabbableId} best={best.get(card.id) ?? null} loading={loadingIds.has(card.id)}
             onVisible={ensureVisible} onChoose={choose} onPreview={setPreviewId} />)}
           {!pageCards.length && <p className="edition-empty">Aucune édition ne correspond à ces filtres.</p>}

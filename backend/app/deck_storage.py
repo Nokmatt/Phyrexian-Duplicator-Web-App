@@ -121,15 +121,20 @@ def _validate_entries(entries: Any) -> None:
 
 def _asset_refs(value: Any) -> set[str]:
     refs: set[str] = set()
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if key in {"asset_id", "custom_asset"} and isinstance(item, str):
-                refs.add(item)
-            else:
-                refs.update(_asset_refs(item))
-    elif isinstance(value, list):
-        for item in value:
-            refs.update(_asset_refs(item))
+
+    def collect(node: Any) -> None:
+        if isinstance(node, dict):
+            for key, child in node.items():
+                if key in {"asset_id", "custom_asset"} and isinstance(child, str):
+                    refs.add(child)
+                elif isinstance(child, (dict, list)):
+                    collect(child)
+        elif isinstance(node, list):
+            for child in node:
+                if isinstance(child, (dict, list)):
+                    collect(child)
+
+    collect(value)
     return refs
 
 
@@ -155,7 +160,7 @@ def _decode(data: bytes) -> tuple[dict[str, Any], dict[str, bytes]]:
             mapping = manifest.get("assets")
             if not isinstance(mapping, dict) or len(mapping) > 5000:
                 raise DeckStorageError("Liste des images invalide.")
-            total = 0
+            total = info.file_size
             blobs: dict[str, bytes] = {}
             for key, digest in mapping.items():
                 if (not isinstance(key, str) or not ASSET_ID.fullmatch(key) or
@@ -234,7 +239,7 @@ class DeckStorage:
             serialized = json.dumps(manifest, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
         except (ValueError, TypeError) as exc:
             raise DeckStorageError("Données de deck non sérialisables.") from exc
-        if len(serialized) > MAX_MANIFEST:
+        if len(serialized) > MAX_MANIFEST or len(serialized) + total > MAX_ARCHIVE:
             raise DeckStorageError("Manifeste trop volumineux.")
         buffer = BytesIO()
         with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:

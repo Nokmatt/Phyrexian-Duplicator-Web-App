@@ -106,3 +106,12 @@ def test_removed_cards_do_not_affect_deck_color_identity() -> None:
         {"board": "mainboard", "quantity": 1, "selected": {"color_identity": ["U"]}},
     ]
     assert _color_identity(entries) == (["U"], ["U"], 0)
+
+
+def test_gatherer_color_fallback_combines_both_faces_and_ignores_reminders() -> None:
+    from backend.app.library_api import color_metadata
+
+    card = {"oracleTypeLine": "Land — Island", "oracleText": "{B/R}: Tap. ({G})",
+            "card_faces": [{"oracleManaText": "{1}{W}"}]}
+    assert color_metadata([{"selected": card}])["color_identity"] == ["W", "U", "B", "R"]
+    assert color_metadata([{"selected": card, "candidates": [{"color_identity": ["G"]}]}])["color_identity"] == ["G"]

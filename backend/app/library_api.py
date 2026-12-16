@@ -1,5 +1,6 @@
 """Local saved decks and portable archive endpoints."""
 
+import re
 from copy import deepcopy
 from io import BytesIO
 from typing import Any, Literal, cast
@@ -29,6 +30,40 @@ def _storage(request: Request) -> DeckStorage:
     return cast(DeckStorage, request.app.state.deck_storage)
 
 
+def _printing_colors(card: dict[str, Any]) -> set[str]:
+    """Gatherer fallback when none of this card's editions has explicit identity."""
+    found: set[str] = set()
+    for field in ("mana_cost", "oracleManaText", "instanceManaText"):
+        value = card.get(field)
+        if isinstance(value, str):
+            found.update(re.findall("[WUBRG]", value.upper()))
+            break
+    rules = str(card.get("oracle_text") or card.get("oracleText") or card.get("instanceText") or "")
+    for symbol in re.findall(r"\{([^{}]+)\}", re.sub(r"\([^()]*\)", "", rules).upper()):
+        found.update(part for part in symbol.split("/") if len(part) == 1 and part in "WUBRG")
+    line = str(card.get("oracleTypeLine") or card.get("type_line") or "").casefold()
+    if "land" in line or card.get("oracleType") == "Land":
+        subtype = str(card.get("oracleSubtype") or line).casefold()
+        for land, color in zip(("plains", "island", "swamp", "mountain", "forest"), "WUBRG", strict=True):
+            if re.search(rf"\b{land}\b", subtype):
+                found.add(color)
+    colors: Any = card.get("colors")
+    if isinstance(colors, list):
+        for value in cast(list[Any], colors):
+            code: Any = cast(dict[str, Any], value).get("colorCode") if isinstance(value, dict) else value
+            if isinstance(code, str) and len(code) == 1 and code in "WUBRG":
+                found.add(code)
+    code_text: Any = card.get("cardColor")
+    if isinstance(code_text, str) and set(code_text) <= set("WUBRG"):
+        found.update(code_text)
+    faces: Any = card.get("card_faces")
+    if isinstance(faces, list):
+        for face in cast(list[Any], faces):
+            if isinstance(face, dict):
+                found.update(_printing_colors(cast(dict[str, Any], face)))
+    return found
+
+
 def _color_identity(entries: list[dict[str, Any]]) -> tuple[list[str] | None, list[str], int]:
     """Use explicit color identity metadata; missing data is never called colorless."""
     known: set[str] = set()
@@ -48,12 +83,22 @@ def _color_identity(entries: list[dict[str, Any]]) -> tuple[list[str] | None, li
                                              for value in cast(list[Any], raw)):
                 identity = cast(list[str], raw)
                 break
+        if identity is None and candidates:
+            inferred = _printing_colors(candidates[0])
+            if inferred:
+                identity = list(inferred)
         if identity is None:
             unknown += 1
         else:
             known.update(identity)
     ordered = [color for color in "WUBRG" if color in known]
     return (ordered if cards and not unknown else None), ordered, unknown
+
+
+def color_metadata(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    identity, known, unknown = _color_identity(entries)
+    return {"color_identity": identity, "known_color_identity": known,
+            "color_identity_unknown_count": unknown}
 
 
 @router.get("/api/decks")
@@ -81,10 +126,8 @@ def save_deck(job_id: UUID, data: SaveDeck, request: Request) -> dict[str, Any]:
             raise HTTPException(status_code=422, detail="Image de couverture ou de dos introuvable.")
     if data.duplex and data.back_mode == "custom" and not data.back_asset_id:
         raise HTTPException(status_code=422, detail="Dos personnalisé introuvable.")
-    identity, known_colors, unknown_count = _color_identity(entries)
     metadata: dict[str, Any] = {"duplex": data.duplex, "back_mode": data.back_mode,
-                                "color_identity": identity, "known_color_identity": known_colors,
-                                "color_identity_unknown_count": unknown_count}
+                                **color_metadata(entries)}
     if cover:
         metadata["cover"] = {"asset_id": cover}
     if data.back_asset_id:
@@ -146,7 +189,11 @@ def resume_checkpoint(deck_id: str, request: Request) -> dict[str, Any]:
 
     automatic = cast(AutoCheckpointStore, request.app.state.auto_checkpoints)
     def worker(job: Job) -> None:
-        if state.get("operation") == "extension":
+        if state.get("operation") == "desktop":
+            from backend.app.desktop_import import resume_desktop
+            run_with_checkpoint(job, automatic, lambda: resume_desktop(
+                job, state, manifest["entries"], assets, image_cache, prepare))
+        elif state.get("operation") == "extension":
             from backend.app.deck_extension import prepare_extension
             run_with_checkpoint(job, automatic, lambda: prepare_extension(job, "",
                 set(selected_languages), bool(state["include_tokens"]), cache,
