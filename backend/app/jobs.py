@@ -1,6 +1,7 @@
 """Bounded in-process preparation jobs with cooperative cancellation."""
 
 import logging
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
@@ -34,6 +35,8 @@ class Job:
     draft_metadata: dict[str, Any] = field(default_factory=dict[str, Any])
     draft_error: str | None = None
     draft_dirty: bool = True
+    started_at: float | None = None
+    finished_at: float | None = None
 
     def commit_checkpoint(self, state: dict[str, Any]) -> None:
         """Record a consistent card boundary; never persist an in-flight row."""
@@ -73,6 +76,7 @@ class Job:
         with self.lock:
             if self.status == "complete" and not self.draft_dirty:
                 return
+            self.finished_at = time.monotonic()
             if self.cancel.is_set():
                 self.status, self.stage = "cancelled", "Arrêté"
                 return
@@ -107,12 +111,20 @@ class Job:
         with self.lock:
             self.problems.append({"code": code, "message": message, "entry_name": entry_name})
 
+    def elapsed(self) -> float | None:
+        """Seconds of work so far, on this server's clock; the caller holds the lock."""
+        if self.started_at is None:
+            return None
+        end = self.finished_at if self.finished_at is not None else time.monotonic()
+        return round(end - self.started_at, 1)
+
     def snapshot(self) -> dict[str, Any]:
         with self.lock:
             return deepcopy({"job_id": str(self.id), "status": self.status, "stage": self.stage,
                              "completed": self.completed, "total": self.total,
                              "entries": self.entries, "problems": self.problems,
-                             "cancellation_requested": self.cancel.is_set()})
+                             "cancellation_requested": self.cancel.is_set(),
+                             "elapsed_seconds": self.elapsed()})
 
 
 class JobManager:
@@ -142,18 +154,26 @@ class JobManager:
             job.check_cancelled()
             with job.lock:
                 job.status = "running"
+                job.started_at = time.monotonic()
             worker(job)
             job.check_cancelled()
         except Cancelled:
             with job.lock:
                 job.status, job.stage = "cancelled", "Arrêté"
+                job.finished_at = time.monotonic()
         except Exception:
             logging.getLogger(__name__).exception("Preparation failed")
             job.warn("preparation_failed", "La préparation a échoué. Vérifie la source et réessaie.")
             with job.lock:
                 job.status, job.stage = "failed", "Échec"
+                job.finished_at = time.monotonic()
         else:
             job.finish()
+        finally:
+            # A worker may publish its own final status, as a recovered draft does.
+            with job.lock:
+                if job.finished_at is None:
+                    job.finished_at = time.monotonic()
 
     def shutdown(self) -> None:
         with self._lock:

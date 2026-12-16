@@ -1,5 +1,6 @@
 from threading import Event
 from time import monotonic, sleep
+from uuid import uuid4
 
 from backend.app.jobs import Job, JobManager
 
@@ -73,3 +74,31 @@ def test_unexpected_error_is_reported_without_exposing_secrets() -> None:
         assert "secret" not in str(job.snapshot())
     finally:
         manager.shutdown()
+
+
+def test_elapsed_time_runs_during_work_then_stops_at_the_end() -> None:
+    started, release = Event(), Event()
+
+    def worker(_job: Job) -> None:
+        started.set()
+        assert release.wait(2)
+
+    manager = JobManager()
+    try:
+        job = manager.submit(worker)
+        assert started.wait(2)
+        sleep(0.15)
+        running = job.snapshot()["elapsed_seconds"]
+        assert running is not None and running >= 0.1
+        release.set()
+        wait_status(job, "complete")
+        final = job.snapshot()["elapsed_seconds"]
+        sleep(0.15)
+        assert job.snapshot()["elapsed_seconds"] == final >= running
+    finally:
+        release.set()
+        manager.shutdown()
+
+
+def test_queued_job_has_no_elapsed_time() -> None:
+    assert Job(uuid4()).snapshot()["elapsed_seconds"] is None

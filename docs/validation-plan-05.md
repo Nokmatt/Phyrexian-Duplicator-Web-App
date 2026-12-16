@@ -6,11 +6,11 @@
 |---|---|---|
 | 01 · [Fondations](../plans/01-fondations-et-parite.md) | [Recherche UX](recherche-ui-ux.md), [architecture](architecture-fondations.md), [outils](outils-agents.md), versions verrouillées, scripts Windows et tests avec outils simulés | Double-clic sur un PC Windows vierge avec les téléchargements et droits réels |
 | 02 · [Moteur](../plans/02-moteur-sources-et-images.md) | Imports, variantes FR/EN, tokens, cache, annulation et erreurs des fournisseurs couverts par des tests locaux. [Essais antérieurs en ligne](moteur-sources-images.md) | Comparer les résultats de plusieurs decks publics avec les mêmes decks desktop et mesurer les services réels |
-| 03 · [Préparation](validation-plan-03.md) | Grille, liste, recherche, galerie par exemplaire, visuels personnalisés, clavier, axe, zoom et mobile simulés | Essais utilisateurs, lecteur d’écran, tactile réel, audit WCAG et écarts fonctionnels ci-dessous |
+| 03 · [Préparation](validation-plan-03.md) | Grille, liste, recherche, galerie par exemplaire, visuels personnalisés, navigation entre cartes, quantités et retraits, variantes conseillées, journal et reprise, clavier, axe, zoom et mobile simulés | Essais utilisateurs, lecteur d’écran, tactile réel, audit WCAG et préparation réelle chronométrée |
 | 04 · [Sauvegardes et impression](validation-plan-04.md) | ZIP, reprise, ajouts, import desktop préparé, PDF, contrôles d’originaux et comparaison raster aux références v1.5.6 | Import desktop interrompu et personnalisations multifaces, parcours en ligne complet et impression physique |
 | 05 · [Validation](../plans/05-validation-performance-et-livraison.md) | Suite locale, compilation, mesures hors ligne, vérification des sauvegardes volumineuses | Relecture indépendante finale, acceptation des écarts, droits des images et choix du déploiement |
 
-La [matrice desktop](parite-desktop.md) reste la référence. Les flèches de la galerie changent de page d’éditions. La navigation directe entre cartes, la recommandation de meilleure variante sous 200 DPI et la parité du journal et des durées avec le desktop restent à compléter ou à vérifier. Le téléchargement et l’ouverture du PDF dépendent du navigateur.
+La [matrice desktop](parite-desktop.md) reste la référence. Les flèches de la galerie changent de page d’éditions ; « Carte précédente » et « Appliquer et passer à la carte suivante » changent de carte. La recommandation de meilleure variante sous 200 DPI, le journal et les durées sont en place depuis la [passe du 16 décembre](validation-plan-03.md#écran-de-préparation-passe-du-16-décembre-2026) ; leur comparaison avec le desktop sur des decks réels reste à faire. Le téléchargement et l’ouverture du PDF dépendent du navigateur.
 
 ## Corrections et vérifications
 

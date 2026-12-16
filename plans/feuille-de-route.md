@@ -18,7 +18,7 @@
 |---|---|---|
 | [01 · Fondations](01-fondations-et-parite.md) | Architecture, recherche UX, outils, lanceurs et intégration continue | Reproduction depuis une copie propre et un Windows vierge |
 | [02 · Moteur](02-moteur-sources-et-images.md) | Import, recherche FR/EN, tokens, cache, préparation progressive | Comparaison avec le desktop sur des decks réels, qualité des données et coût réseau |
-| [03 · Préparation](03-interface-phyrexian-preparation.md) | Grille, liste, recherche, galerie par exemplaire, visuels personnalisés | Navigation entre cartes, cohérence des filtres, journal, accessibilité et fluidité réelle |
+| [03 · Préparation](03-interface-phyrexian-preparation.md) | Grille, liste, recherche, galerie par exemplaire, visuels personnalisés, navigation entre cartes, filtres, journal et reprise ([passe du 16 décembre](../docs/validation-plan-03.md#écran-de-préparation-passe-du-16-décembre-2026)) | Accessibilité sur appareils réels, fluidité avec de vrais visuels et préparation réelle chronométrée |
 | [04 · Sauvegardes et impression](04-sauvegardes-et-impression.md) | Bibliothèque, reprise, ZIP, PDF A4 et contrôles de rendu | Aide au choix des visuels, compatibilité desktop restante et tirages physiques |
 | [05 · Validation](05-validation-performance-et-livraison.md) | Tests automatisés et mesures hors ligne | Parcours complets sur données réelles, relecture indépendante et livraison |
 
@@ -32,7 +32,7 @@ Le bilan précédent compte 130 tests Python et 45 scénarios Chromium, dont 12 
 
 - [ ] Unifier le contrôle des faces et des DPI entre `DeckView.tsx`, `EditionDialog.tsx`, `PrintPanel.tsx` et les vérifications de `export_api.py`. La préparation utilise `face_index` et l’écran PDF utilise actuellement la position. Tester des faces inversées, une face absente et des choix distincts par exemplaire.
 - [ ] Identifier précisément la carte, le numéro d’exemplaire et la face à corriger. Distinguer une résolution inconnue, une valeur strictement inférieure à 200 DPI et un original absent. Tester 199, 200 et 201 DPI avant arrondi.
-- [ ] Proposer la meilleure variante française mesurée, à défaut une anglaise si aucune française n’est disponible. Indiquer l’extension, la source, la langue et le gain de DPI. Signaler une comparaison partielle si toutes les éditions n’ont pas été mesurées. Limiter les chargements et ne jamais remplacer le visuel automatiquement.
+- [x] Proposer la meilleure variante française mesurée, à défaut une anglaise si aucune française n’est disponible. Indiquer l’extension, la source, la langue et le gain de DPI. Signaler une comparaison partielle si toutes les éditions n’ont pas été mesurées. Limiter les chargements et ne jamais remplacer le visuel automatiquement.
 - [ ] Depuis l’impression, ouvrir directement l’exemplaire concerné ou tous les visuels à vérifier. Au retour, retrouver les filtres, la position et les réglages PDF. Demander confirmation pour une faible résolution. Bloquer uniquement un export incomplet ou invalide avec une action de correction.
 
 **Validation.** Deux exemplaires d’une carte double face, dont un verso à 160 DPI et un recto à 297 DPI. L’alerte suit uniquement les faces retenues. Après correction, réouverture et export, vérifier les images intégrées et les positions. Un original absent ne doit jamais produire une case blanche silencieuse.
@@ -41,10 +41,10 @@ Le bilan précédent compte 130 tests Python et 45 scénarios Chromium, dont 12 
 
 **Plans 01 et 03.** Garder les choix simples rapides, y compris au clavier.
 
-- [ ] Harmoniser la numérotation des étapes entre la navigation et l’écran d’impression. Distinguer les pages de la galerie des actions « Carte précédente », « Appliquer et passer à la suivante » et, sur la dernière, « Appliquer et passer à l’impression ». En cas d’échec, conserver le dialogue et les choix.
-- [ ] Restaurer les raccourcis de changement d’édition en grille et en liste. Vérifier le nombre de colonnes, le zoom, le focus et la position après modification. Distinguer filtrage des cartes visibles, filtrage des éditions et application explicite d’une extension aux cartes compatibles.
-- [ ] Tester FR/EN, aucune langue cochée dans les filtres, extension et langue sans doublons, Full art ou Foil, seuil de 200 DPI et repli si aucune édition ne convient. Distinguer les mesures en attente. Tester les choix aléatoires ciblés et globaux.
-- [ ] Afficher durée, étape, compteurs cartes et tokens, arrêt demandé puis confirmé. Fournir un journal consultable des erreurs avec une action de reprise. Vérifier qu’une réponse tardive de préparation ou d’export ne remplace jamais le travail actif.
+- [x] Harmoniser la numérotation des étapes entre la navigation et l’écran d’impression. Distinguer les pages de la galerie des actions « Carte précédente », « Appliquer et passer à la suivante » et, sur la dernière, « Appliquer et passer à l’impression ». En cas d’échec, conserver le dialogue et les choix.
+- [x] Restaurer les raccourcis de changement d’édition en grille et en liste. Vérifier le nombre de colonnes, le zoom, le focus et la position après modification. Distinguer filtrage des cartes visibles, filtrage des éditions et application explicite d’une extension aux cartes compatibles.
+- [x] Tester FR/EN, aucune langue cochée dans les filtres, extension et langue sans doublons, Full art ou Foil, seuil de 200 DPI et repli si aucune édition ne convient. Distinguer les mesures en attente. Tester les choix aléatoires ciblés et globaux.
+- [x] Afficher durée, étape, compteurs cartes et tokens, arrêt demandé puis confirmé. Fournir un journal consultable des erreurs avec une action de reprise. Vérifier qu’une réponse tardive de préparation ou d’export ne remplace jamais le travail actif.
 
 **Validation.** Sur six exemplaires d’un terrain à plus de 2 000 éditions, modifier uniquement le sixième, filtrer, revenir à la carte précédente puis imprimer. Les cinq premiers choix, la position et les quantités restent intacts. Rejouer avec un token et un exemplaire unique.
 

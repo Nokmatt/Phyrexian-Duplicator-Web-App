@@ -35,4 +35,4 @@ Inventaire établi par lecture du dépôt Windows `E:/MTG/git/Phyrexian-Duplicat
 
 ## État de la migration
 
-Les parcours web et les limites encore ouvertes sont détaillés dans le [bilan du plan 05](validation-plan-05.md). Une fonctionnalité présente dans l’application Windows demande toujours une vérification propre à la version web.
+Les parcours web et les limites encore ouvertes sont détaillés dans le [bilan du plan 05](validation-plan-05.md). Pour l’écran de préparation, les tests web, les écarts assumés et les points non vérifiés sont listés dans la [passe du 16 décembre 2026](validation-plan-03.md#écran-de-préparation-passe-du-16-décembre-2026). Une fonctionnalité présente dans l’application Windows demande toujours une vérification propre à la version web.
