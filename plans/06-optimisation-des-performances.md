@@ -14,8 +14,9 @@ Ces règles s’appliquent à chaque étape. Une optimisation qui en enfreint un
 2. **Mêmes choix.** Pour une même decklist et les mêmes réponses des fournisseurs, les éditions candidates, l’édition retenue, les avertissements et les tokens sont identiques à ceux d’aujourd’hui.
 3. **PDF identique.** Mêmes pages, mêmes positions, 63,5 × 88,9 mm, espacement 0,508 mm, mêmes repères. Les flux d’images intégrés restent identiques : JPEG intégrés tels quels, PNG décodés puis compressés sans perte.
 4. **Vignettes identiques à l’écran.** Mêmes pixels (même taille, même filtre LANCZOS). Seuls le moment du calcul et la mise en cache changent. Les vignettes ne servent jamais au PDF.
-5. **Fournisseurs respectés.** Les cadences actuelles sont conservées : Scryfall 0,5 s entre deux requêtes d’API, Gatherer 0,25 s entre deux départs et 5 requêtes simultanées au plus. La [documentation Scryfall](https://scryfall.com/docs/api/rate-limits) limite `/cards/search` à 2 requêtes par seconde : cette cadence ne peut pas être accélérée. Les hôtes d’images `*.scryfall.io` n’ont pas de limite.
-6. **Sécurité inchangée.** Hôtes autorisés, adresses publiques uniquement, TLS vérifié sur le nom d’hôte, limites de taille et de pixels.
+5. **Meilleure source, meilleur fichier.** Chaque carte est recherchée sur Scryfall **et** sur Gatherer, et l’original téléchargé est toujours le fichier de plus haute qualité proposé par la source (étape 0 bis).
+6. **Fournisseurs respectés.** Les cadences actuelles sont conservées : Scryfall 0,5 s entre deux requêtes d’API, Gatherer 0,25 s entre deux départs et 5 requêtes simultanées au plus. La [documentation Scryfall](https://scryfall.com/docs/api/rate-limits) limite `/cards/search` à 2 requêtes par seconde : cette cadence ne peut pas être accélérée. Les hôtes d’images `*.scryfall.io` n’ont pas de limite.
+7. **Sécurité inchangée.** Hôtes autorisés, adresses publiques uniquement, TLS vérifié sur le nom d’hôte, limites de taille et de pixels.
 
 ## Diagnostic
 
@@ -95,6 +96,30 @@ Aucun changement de comportement. Cette étape conditionne toutes les autres.
 5. **Mesure réelle de référence** sur le poste Windows : un deck public de 100 cartes, caches vides, sur le desktop puis sur le web, avec un deck différent par exécution comme dans `docs/performance.md` du desktop. Relever durée totale, première carte, temps par fournisseur et nombre de requêtes. Refaire la mesure en cache chaud.
 
 **Fin de l’étape.** Les empreintes passent sur le code actuel. Le tableau « Aujourd’hui » ci-dessus est rempli avec des valeurs mesurées.
+
+### Étape 0 bis — Garantir la meilleure qualité sur Scryfall et sur Gatherer
+
+La recherche des visuels doit interroger **les deux sources**, et retenir pour chacune **le meilleur fichier qu’elle propose**. Cette étape le vérifie avant toute optimisation, puis le verrouille par des tests que les étapes suivantes ne peuvent pas contourner.
+
+**Ce que fait le code aujourd’hui** (`backend/legacy/providers.py`, identique au desktop sur ces points) :
+
+| Source | Recherche | Fichier retenu pour l’impression |
+|---|---|---|
+| Scryfall | `scryfall_printings_for_name`, en FR et en EN, toutes les impressions (`unique=prints`, variations et extras inclus) | `png` (745 × 1 040 px, la plus haute définition publiée par Scryfall), à défaut `large`, puis `normal` (`image_formats`, `printing_image_uri`) |
+| Gatherer | `printings_for_language`, en FR et en EN : recherche, pages de détail et page d’impressions par langue | `imageUrls.default`, à défaut `medium` ; `small` ne sert jamais à l’impression (`_normalise_card`) |
+
+Les résultats des deux sources sont fusionnés dans la liste des éditions candidates. Les images absentes ou de remplacement sont écartées (`has_printable_image`).
+
+**À vérifier et à verrouiller :**
+
+1. **Les deux sources sont toujours interrogées.** Test : pour chaque carte, la préparation appelle Gatherer et Scryfall dans chaque langue demandée, y compris quand la première source a déjà répondu, quand le lot Scryfall de l’étape 2 a rempli le cache, et quand une source est en erreur (l’autre reste utilisée, avec avertissement). Le journal de préparation indique, par carte, le nombre d’éditions trouvées par source.
+2. **Le meilleur format est toujours demandé en premier.** Test sur des fiches Scryfall et Gatherer réalistes : l’adresse téléchargée est celle du `png` Scryfall ou du `default` Gatherer dès qu’elle existe. Aucune optimisation ne peut la remplacer par `large`, `normal`, `small`, `border_crop` ou une vignette.
+3. **Contrôle sur données réelles** (poste Windows, pendant la mesure de l’étape 0) : sur un deck de 100 cartes, relever pour chaque original la source, le format, les dimensions et le DPI. Attendu : 745 × 1 040 px pour chaque `png` Scryfall. Vérifier sur quelques pages Gatherer que `default` est bien le plus grand fichier proposé par le site, et qu’aucune variante plus définie n’est ignorée. Comparer édition par édition avec le desktop sur le même deck : mêmes candidates, mêmes adresses, mêmes empreintes.
+4. **Repli de format manquant sur le web.** Le desktop, quand le `png` choisi est indisponible, mesure les formats suivants et propose le meilleur comme édition supplémentaire, sans changer la sélection (`_format_fallbacks`, `_measure_format_fallbacks`). Le web se contente aujourd’hui de l’avertissement « Téléchargement de l’image impossible ». Porter ce repli, avec l’indication du format et du DPI obtenus.
+5. **Qualité visible.** Afficher pour chaque édition la source (Scryfall ou Gatherer), le format et le DPI mesuré, et signaler les fichiers Scryfall de faible définition (`image_status` à `lowres`). La recommandation de la meilleure variante sous 200 DPI reste traitée par le point 1 de la [feuille de route](feuille-de-route.md) : elle compare les éditions des deux sources.
+6. **Garde-fou pour l’étape 3.** Les images réduites de la galerie ne sont jamais enregistrées comme original ni utilisées pour mesurer le DPI. Test : après un parcours complet de la galerie, chaque fichier destiné au PDF provient de l’adresse de meilleure qualité de son édition.
+
+**Fin de l’étape.** Tests des points 1, 2 et 6 en place et réussis sur le code actuel. Relevé réel du point 3 publié, sans écart avec le desktop ou avec écarts expliqués. Repli de format disponible.
 
 ### Étape 1 — Supprimer le surcoût local
 
@@ -201,6 +226,7 @@ Chaque point a une option recommandée, appliquée par défaut.
 
 - Toutes les cibles du tableau atteintes sur le poste de référence, ou écart expliqué et accepté.
 - Empreintes des originaux, des vignettes et des PDF inchangées du début à la fin, sans régénération.
+- Recherche vérifiée sur Scryfall et sur Gatherer pour chaque carte, avec le fichier de meilleure qualité de chaque source, par tests et par relevé sur deck réel.
 - Résultats de préparation identiques entre l’ancien et le nouveau parcours sur les jeux de test, et choix identiques sur deux decks réels comparés au desktop.
 - Suite Python, Ruff, Pyright, TypeScript et Playwright réussies. Relecture indépendante de l’étape 2a.
 - Rapport de mesure publié avec la machine, le réseau, les versions et les éléments non testés.
