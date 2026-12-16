@@ -35,4 +35,10 @@ Inventaire établi par lecture du dépôt Windows `E:/MTG/git/Phyrexian-Duplicat
 
 ## État de la migration
 
-Les parcours web et les limites encore ouvertes sont détaillés dans le [bilan du plan 05](validation-plan-05.md). Pour l’écran de préparation, les tests web, les écarts assumés et les points non vérifiés sont listés dans la [passe du 16 décembre 2026](validation-plan-03.md#écran-de-préparation-passe-du-16-décembre-2026). Une fonctionnalité présente dans l’application Windows demande toujours une vérification propre à la version web.
+### Mesures du plan 06 · 16 décembre 2026
+
+Sur les deux mêmes Moxfield à cache vide, le moteur web local termine en **94,53 et 74,28 s** contre **164,86 et 135,14 s** sur Windows v1.5.6. Pour les 179 lignes hors jetons, les ensembles d’éditions et les choix par défaut correspondent. Les 189 fichiers communs ont les mêmes empreintes.
+
+Lors du plan 06, chaque deck comportait une ligne Treasure supplémentaire côté web et des choix de jetons différents. Le [plan 07](validation-plan-07.md) a corrigé ces deux écarts et confirmé les 14 et 4 choix de jetons sur les deux Moxfield. Le [rapport du plan 06](validation-plan-06.md) distingue ces écarts historiques des contrôles sur des données identiques et détaille les six PDF vérifiés.
+
+Les parcours web et les limites encore ouvertes sont détaillés dans le [bilan du plan 05](validation-plan-05.md) et le [registre du plan 07](validation-plan-07.md). Pour l’écran de préparation, les tests web, les écarts assumés et les points non vérifiés sont listés dans la [passe du 16 décembre 2026](validation-plan-03.md#écran-de-préparation-passe-du-16-décembre-2026). Une fonctionnalité présente dans l’application Windows demande toujours une vérification propre à la version web.

@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import requests
 
 from backend.app.network import pin_public_host, session_lock
+from backend.app.performance import timed
 
 Board = Literal["mainboard", "commander", "token"]
 
@@ -56,6 +57,7 @@ def _row(name: object, quantity: object, board: Board, line: int = 0) -> ImportR
     return {"input_name": name.strip(), "quantity": quantity, "board": board, "line": line}
 
 
+@timed("import.text")
 def import_text(text: str) -> list[ImportRow]:
     """Parse one card per line, treating unnumbered names as one copy."""
     result: list[ImportRow] = []
@@ -278,6 +280,7 @@ def _fetch(endpoint: str, session: requests.Session, headers: dict[str, str]) ->
     return content.decode("utf-8-sig")
 
 
+@timed("import.url")
 def import_url(url: str, client: requests.Session | None = None) -> list[ImportRow]:
     """Fetch only canonical provider endpoints and preserve explicit deck sections."""
     provider, endpoint = deck_endpoint(url)

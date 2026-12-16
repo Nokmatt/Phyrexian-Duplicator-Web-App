@@ -2,6 +2,8 @@
 
 **Usage local en développement.** Les parcours principaux fonctionnent sur des jeux de test. La validation pour diffusion reste ouverte. Les chiffres ci-dessous décrivent ce poste et ces scénarios.
 
+**Mise à jour du plan 06.** Les mesures historiques ci-dessous précèdent les optimisations. Sur le même poste, les six préparations de 100 cartes à cache vide prennent désormais entre **74,28 et 94,53 s**, l’export entre **2,47 et 3,50 s**. Les six PDF ont été contrôlés sur 667 faces. Les essais complémentaires de défilement avec des miniatures réelles atteignent 16,8 ms au 95ᵉ percentile en grille et en liste. Voir les [conditions, mesures avant/après et limites](validation-plan-06.md).
+
 | Plan | Vérifié ou disponible | À confirmer |
 |---|---|---|
 | 01 · [Fondations](../plans/01-fondations-et-parite.md) | [Recherche UX](recherche-ui-ux.md), [architecture](architecture-fondations.md), [outils](outils-agents.md), versions verrouillées, scripts Windows et tests avec outils simulés | Double-clic sur un PC Windows vierge avec les téléchargements et droits réels |
@@ -15,7 +17,7 @@ La [matrice desktop](parite-desktop.md) reste la référence. Les flèches de la
 ## Corrections et vérifications
 
 - Une reprise pouvait annoncer sa fin avant validation de la nouvelle copie. Les tests de `tests/test_finished_drafts.py` bloquent volontairement cette validation, provoquent une panne d’écriture et annulent une ouverture. Le brouillon précédent reste récupérable en cas d’échec.
-- L’ancien plafond de 16 Mio rejetait une sauvegarde manuelle alors que la reprise acceptait 32 Mio. Le même plafond de 32 Mio s’applique désormais aux deux manifestes. Le contrôle porte sur le JSON décompressé. Le ZIP et les originaux restent contrôlés. L’ouverture valide et décompresse le contenu une seule fois.
+- L’ancien plafond de 16 Mio rejetait une sauvegarde manuelle alors que la reprise acceptait 32 Mio. Le plan 05 avait aligné les deux manifestes à 32 Mio. Le [plan 06](validation-plan-06.md) porte cette limite à 160 Mio pour conserver les grandes listes bilingues. Le contrôle porte sur le JSON décompressé. Le ZIP et les originaux restent contrôlés. L’ouverture valide et décompresse le contenu une seule fois.
 - La première consultation de progression est immédiate. La suivante attend la réponse précédente. Une réponse antérieure à une demande d’arrêt ne réactive plus le bouton. Le témoin de sauvegarde peut évoluer sans redessiner une grille inchangée.
 - La galerie pouvait planter sans `IntersectionObserver`. Les tests couvrent son absence et son fonctionnement normal avec 2 100 éditions. En mode de secours, les 30 premières vignettes sont demandées, avec au plus trois chargements simultanés dans le composant.
 

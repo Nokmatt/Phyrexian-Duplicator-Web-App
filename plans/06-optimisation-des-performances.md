@@ -2,6 +2,8 @@
 
 État du 16 décembre 2026. Ce plan complète les plans 01 à 05 et la [feuille de route](feuille-de-route.md). Il ne modifie aucune fonctionnalité : il réduit les temps d’attente.
 
+**Résultats mesurés sur Windows.** Le [bilan du plan 06](../docs/validation-plan-06.md) donne les résultats sur les six decks, les contrôles d’équivalence et les objectifs secondaires restant à atteindre. Le diagnostic et les estimations ci-dessous décrivent le point de départ avant optimisation.
+
 ## Objectif
 
 Préparer un deck de 100 cartes aussi vite que la version Windows (2 minutes ou moins avec des caches vides), afficher la galerie et générer le PDF sans attente inutile, **sans rien changer aux images imprimées, aux visuels affichés ni au PDF final**.

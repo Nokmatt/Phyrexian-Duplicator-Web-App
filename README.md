@@ -40,7 +40,8 @@ La documentation interactive est disponible sur `http://127.0.0.1:8000/docs`. Le
 - **Préparation interrompue.** Au redémarrage du serveur, ouvrez **Travaux récupérables**. Cliquez sur **Reprendre** pour repartir du dernier point enregistré. Une carte ou des tokens en cours de chargement peuvent être retraités. Le même mécanisme couvre l’ajout de cartes à un deck.
 - **Deck préparé.** Les modifications validées, les choix par exemplaire et les options d’impression sont enregistrés en arrière-plan. Avant de fermer, attendez la confirmation de sauvegarde. Après redémarrage du serveur, retrouvez les brouillons dans **Travaux récupérables → Decks préparés**. Une modification encore en cours peut être perdue.
 - **Copie portable.** Enregistrez le deck en bibliothèque puis téléchargez son ZIP pour conserver une copie indépendante du PC. Les originaux référencés y sont inclus. La bibliothèque et les reprises se trouvent dans `.data/phyrexian/` par défaut, séparément du cache. La variable `PHYREXIAN_DECK_DIR` permet de changer cet emplacement.
-- **Import Windows.** Placez le JSON d’un deck desktop préparé à la racine d’un ZIP avec son éventuel dossier `<nom>_assets/`. Les originaux distants seront récupérés. Les préparations desktop interrompues et les images personnalisées multifaces ne sont pas encore prises en charge.
+- **Import Windows.** Placez le JSON d’un deck desktop préparé à la racine d’un ZIP avec son éventuel dossier `<nom>_assets/`. Les originaux distants seront récupérés. Les cartes personnalisées à deux faces conservent leurs deux images. Pour une préparation interrompue, ouvrez le deck importé avec **Reprendre**. La source est relue et les choix sont réappliqués. Si le lien a changé ou si un choix est ambigu, la reprise peut être refusée. Gardez le ZIP d’origine.
+- **Couverture et cache.** Le nom et le visuel du commandant sont proposés par défaut. Sans commandant, choisissez la couverture parmi les cartes disponibles. Dans **Gestion des decks**, **Gérer le cache des images** indique la taille récupérable et demande confirmation avant le nettoyage. Les sauvegardes, personnalisations et PDF sont conservés.
 
 Les PDF sont téléchargeables depuis l’interface et stockés temporairement dans le cache. L’API locale ne demande aucune authentification. Ne l’exposez pas sur Internet.
 
@@ -57,6 +58,8 @@ pnpm --dir frontend build
 pnpm --dir frontend exec playwright install chromium
 pnpm --dir frontend test
 ```
+
+Les [mesures de préparation](docs/validation-plan-06.md) et le [registre de parité avec Windows](docs/validation-plan-07.md) détaillent les essais sur des decks réels, la fidélité des PDF et les limites encore ouvertes.
 
 Le [bilan des cinq plans et les mesures de performance](docs/validation-plan-05.md) distinguent les vérifications réalisées des essais encore nécessaires. Les plans détaillés sont dans `plans/`. Les documents `docs/parite-desktop.md`, `docs/contrats.md`, `docs/architecture-fondations.md`, `docs/recherche-ui-ux.md` et `docs/outils-agents.md` précisent les comportements à reprendre, les contrats et les recherches. Les agents et skills sous `.codex/` et `.agents/` sont facultatifs pour contribuer.
 

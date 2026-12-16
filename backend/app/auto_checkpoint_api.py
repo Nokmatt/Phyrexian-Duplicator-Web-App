@@ -20,17 +20,24 @@ def run_with_checkpoint(
     *, supersedes: UUID | None = None,
 ) -> None:
     """Keep the last durable boundary; never advertise completed jobs as resumable."""
-    job.checkpoint_hook = lambda snapshot: store.schedule(job.id, snapshot)
-    action()
-    job.check_cancelled()
-    if job.get_checkpoint() is None:
+    job.checkpoint_writer = lambda snapshot: store.schedule_frozen(job.id, snapshot)
+    try:
+        action()
+        job.check_cancelled()
+    finally:
+        job.checkpoint_writer = None
+        blocks = store.release(job.id)
+    if job.checkpoint is None:
         return
-    store.flush_job(job.id)
     try:
         # A completed deck must be durable before its last recoverable boundary
         # is hidden; otherwise a crash between these operations loses the work.
         if job.finalize_draft_hook is not None:
-            job.finalize_draft_hook(job)
+            job.checkpoint_blocks = blocks
+            try:
+                job.finalize_draft_hook(job)
+            finally:
+                job.checkpoint_blocks = []
         # Cancellation and checkpoint retirement form one decision: once the
         # markers are durable, the API must not accept a late cancellation.
         with job.lock:

@@ -26,7 +26,7 @@ async function api(url: string, init?: RequestInit) {
   }
   return response.json();
 }
-const JSON_HEADERS = { "Content-Type": "application/json" };
+const JSON_HEADERS = { "Content-Type": "application/json", "X-Deck-Changes": "1" };
 const failure = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback;
 function pause(milliseconds: number, signal: AbortSignal) {
   return new Promise<void>(resolve => {
@@ -56,7 +56,7 @@ const BATCH_SIZE = 200;
 // Progress, autosave and form updates must not redraw an unchanged deck.
 const PreparedDeck = memo(DeckView);
 
-type Editing = { index: number; trigger: HTMLElement | null };
+type Editing = { index: number; copy?: number; trigger: HTMLElement | null };
 type Removing = { index: number; trigger: HTMLElement | null; count: number; pending: CopyChoice[] | null; fromDialog: boolean };
 
 function App() {
@@ -94,26 +94,39 @@ function App() {
     if (!job || !busy) return;
     const controller = new AbortController();
     const id = job.job_id;
+    let cursor = 0;
     const message = "Impossible de suivre la préparation. Vérifie que le serveur fonctionne.";
     let timer: number | undefined;
     async function poll() {
       try {
-        const next: Job = await api(`/api/preparations/${id}`, { signal: controller.signal });
+        const path = `/api/preparations/${id}`;
+        const next: Job = await api(path, { signal: controller.signal, headers: { "X-Deck-Since": String(cursor) } });
+        const incremental = next.cursor !== undefined;
+        const done = !["queued", "running"].includes(next.status);
+        if (incremental && done) {
+          // Fetch the compact filter/navigation index once, including late token links.
+          next.entries = await api(path + "/index", { signal: controller.signal });
+        }
         if (controller.signal.aborted) return;
+        const start = cursor;
+        cursor = next.cursor ?? 0;
         setError(previous => previous === message ? "" : previous);
         setJob(current => {
           if (current?.job_id !== id || !["queued", "running"].includes(current.status)) return current;
           // A snapshot sent before the stop request must not re-enable the button.
           if (current.cancellation_requested && !next.cancellation_requested && ["queued", "running"].includes(next.status)) return current;
-          return next;
+          if (!incremental || done) return next;
+          const entries = current.entries.length === start && !next.entries.length
+            ? current.entries : [...current.entries.slice(0, start), ...next.entries];
+          return { ...next, entries };
         });
-        if (!["queued", "running"].includes(next.status)) return;
+        if (done) return;
       } catch {
         if (controller.signal.aborted) return;
         setError(message);
       }
       // Large catalogues can take longer than the polling interval to transfer.
-      timer = window.setTimeout(poll, 900);
+      timer = window.setTimeout(poll, cursor ? 650 : 350);
     }
     void poll();
     return () => { controller.abort(); window.clearTimeout(timer); };
@@ -203,7 +216,14 @@ function App() {
   }
 
   // ------------------------------------------------------------ Deck changes
-  const accept = useCallback((updated: Job) => setJob(current => current?.job_id === updated.job_id ? updated : current), []);
+  const accept = useCallback((updated: Job) => setJob(current => {
+    if (!current || current.job_id !== updated.job_id) return current;
+    if (!updated.changed) return updated;
+    const changed = new Set(updated.changed);
+    const rows = new Map(updated.entries.map(entry => [entry.index, entry]));
+    return { ...current, entries: current.entries.flatMap(entry =>
+      changed.has(entry.index) ? (rows.get(entry.index) ?? []) : entry) };
+  }), []);
   const changeQuantity = useCallback(async (entry: DeckEntry, quantity: number) => {
     if (!preparedId) return false;
     setDeckError("");
@@ -275,7 +295,18 @@ function App() {
   const previousCard = neighbour(-1); const nextCard = neighbour(1);
   const printable = Boolean(job?.entries.some(entry => entry.quantity > 0));
   const setEditionFilters = useCallback((filters: EditionFilters) => setDeckUi(current => ({ ...current, editionFilters: filters })), []);
-  const openPrint = useCallback(() => { setShowPrint(true); setShowLibrary(false); window.scrollTo({ top: 0 }); }, []);
+  const reviewPrint = (entry?: DeckEntry, copy = 0) => {
+    setShowPrint(false);
+    if (entry) {
+      setEditing({index: entry.index, copy, trigger: null});
+    } else {
+      setDeckUi(ui => ({...ui, query: "", section: null,
+        review: { indexes: null, saved: {query: ui.query, section: ui.section} }}));
+    }
+  };
+  const openPrint = useCallback(() => {
+    setDeckUi(ui => ui.review ? {...ui, ...ui.review.saved, review: null} : ui);
+    setShowPrint(true); setShowLibrary(false); window.scrollTo({ top: 0 }); }, []);
   const finishEditing = useCallback((snapshot: Job | null, then: EditionOutcome) => {
     if (snapshot) accept(snapshot);
     const current = editingRef.current;
@@ -334,12 +365,12 @@ function App() {
   const summary = useMemo(() => job ? deckSummary(job.entries) : "", [job]);
   const draftText = settingsError || draftStatus?.error || ((settingsPending || draftStatus?.pending) ? "Sauvegarde automatique en cours…" : draftStatus?.saved ? "Deck sauvegardé automatiquement sur ce serveur." : "En attente de sauvegarde automatique…");
   const draftProblem = Boolean(settingsError || draftStatus?.error);
-  return <div className="app" data-theme={theme}>
+  return <div className="app" data-theme={theme} data-prepared={!!job && !showSettings && !showLibrary && !showPrint}>
     <header className="app-header"><div><span className="eyebrow">PHYREXIAN DUPLICATOR</span><h1>Prépare ton deck</h1><p>Choisis tes cartes et vérifie chaque visuel avant impression.</p></div><button className="secondary" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "☼ Mode clair" : "☾ Mode sombre"}</button></header>
     <nav aria-label="Étapes" className="steps"><span aria-current={!showPrint && !showLibrary ? "step" : undefined}><b>01</b> Importer et préparer</span><span aria-current={showPrint ? "step" : undefined}><b>02</b> Imprimer</span><button type="button" className="secondary" onClick={()=>{setShowLibrary(true);setShowPrint(false);}}>Gestion des decks</button></nav>
     <main>{!showLibrary && !showPrint && !job && <AutomaticRecovery onResume={(id,metadata)=>begin(waitingJob(id,"Reprise de la préparation"),savedSettings(metadata))} />}
     {showLibrary && <LibraryPanel revision={libraryRevision} onBack={()=>setShowLibrary(false)} onOpen={(id,metadata)=>begin(waitingJob(id,"Ouverture du deck"),savedSettings(metadata))} />}
-    {!showLibrary && showPrint && job && <PrintPanel jobId={job.job_id} entries={job.entries} onBack={()=>setShowPrint(false)} settings={printSettings} onSettings={setPrintSettings} />}
+    {!showLibrary && showPrint && job && <PrintPanel onReview={reviewPrint} jobId={job.job_id} entries={job.entries} onBack={()=>setShowPrint(false)} settings={printSettings} onSettings={setPrintSettings} />}
     {!showPrint && !showLibrary && <>
       <section className={`import-panel${showSettings ? "" : " is-folded"}`} aria-labelledby="import-title">
         <div className="panel-heading"><div><span className="eyebrow">TON DECK</span><h2 id="import-title">Importer les cartes</h2>
@@ -363,7 +394,7 @@ function App() {
         {requests[job.job_id] && <button className="primary" title="Même liste ; les éditions déjà choisies sont conservées." onClick={() => void resume()}>Reprendre la préparation</button>}
         <button className="secondary" disabled={addingBusy} onClick={()=>void saveCheckpoint()}>Enregistrer la préparation interrompue</button>
         {recover && <button className="secondary" onClick={() => {setJob(recover); setRecover(null);}}>Reprendre le deck précédent</button>}</p>}
-      {job && (job.entries.length > 0 || complete) && <section className="deck-panel" aria-labelledby="deck-title">
+      {job && (job.entries.length > 0 || !!job.pending?.length || complete) && <section className="deck-panel" aria-labelledby="deck-title">
         <header className="deck-header">
           <div className="deck-header-text"><span className="eyebrow">PRÉPARATION</span><h2 id="deck-title">Vos cartes</h2>
             {job.entries.length > 0 && <p className="deck-summary">{summary}</p>}</div>
@@ -382,14 +413,17 @@ function App() {
         {job.entries.length > 0 ? <PreparedDeck entries={job.entries} problems={job.problems} jobId={job.job_id} editable={complete} measured={measured}
           ui={deckUi} onUi={setDeckUi} onChoose={choose} onRemove={askRemove} onQuantity={changeQuantity} onSelections={select}
           onBatch={applyBatch} onMeasure={measure} onVisibleOrder={updateOrder} />
-          : <p className="deck-placeholder">Aucune carte préparée. Ajoute des cartes ou une carte personnalisée pour continuer.</p>}
+          : busy ? null : <p className="deck-placeholder">Aucune carte préparée. Ajoute des cartes ou une carte personnalisée pour continuer.</p>}
+        {busy && !!job.pending?.length && <ul className="deck-pending" aria-label="Cartes en attente">
+          {job.pending.map((name, i) => <li key={i + job.entries.length} title={name}>{name}</li>)}
+        </ul>}
         {complete && <div className="deck-footer">
           <p role={draftProblem ? "alert" : "status"} className={draftProblem ? "error" : "draft-status"}>{draftProblem ? draftText : <><Icon name="check" /> {draftText}</>}</p>
           <button className="primary" type="button" disabled={!printable} onClick={openPrint}>Continuer vers l’impression <span aria-hidden="true">→</span></button>
         </div>}
       </section>}
     </>}</main>
-    {job && editingEntry && <EditionDialog key={`${editingEntry.index}-${editingEntry.quantity}`} entry={editingEntry} jobId={job.job_id}
+    {job && editingEntry && <EditionDialog initialCopy={editing?.copy} key={`${editingEntry.index}-${editingEntry.quantity}`} entry={editingEntry} jobId={job.job_id}
       measured={measured} notes={[...problemsFor(job.problems, editingEntry).map(problem => problem.message), ...(editingEntry.warning ? [editingEntry.warning] : [])]}
       filters={deckUi.editionFilters} onFilters={setEditionFilters} extension={deckUi.extension}
       previousName={previousCard?.name ?? null} nextName={nextCard?.name ?? null} canPrint={printable}

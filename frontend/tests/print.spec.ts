@@ -1,5 +1,32 @@
 import { test, expect } from "./fixtures";
 
+test("l'impression suit l'indice de la face et permet de corriger la bonne copie", async ({page}) => {
+  const front={asset_id:"front",face_index:0,width_px:750,height_px:1050,dpi:300};
+  const back={asset_id:"back",face_index:1,width_px:400,height_px:560,dpi:160};
+  const card={id:"two",lang:"fr",card_faces:[{image_uris:true},{image_uris:true}]};
+  const entry={index:0,name:"Deux faces",board:"mainboard",quantity:2,candidates:[card],selected:card,
+    copy_selections:[{printing_id:"two",face_mode:"face1"},{printing_id:"two",face_mode:"face2"}],
+    selected_images:[back,front],images_by_printing:{two:[back,front]}};
+  const job={job_id:"faces",status:"complete",stage:"Terminé",completed:1,total:1,entries:[entry],problems:[],cancellation_requested:false};
+  await page.route("**/api/preparations",r=>r.fulfill({status:202,json:{job_id:job.job_id}}));
+  await page.route("**/api/preparations/faces",r=>r.fulfill({json:job}));
+  await page.route("**/images/*/thumbnail",r=>r.fulfill({status:204}));
+  await page.goto("/");
+  await page.getByLabel("Decklist",{exact:true}).fill("2 Deux faces");
+  await page.getByRole("button",{name:/Préparer les visuels/}).click();
+  await page.getByRole("button",{name:/Continuer vers l’impression/}).click();
+  await page.locator(".print-warning summary").click();
+  const choice=page.getByRole("button",{name:/Deux faces · exemplaire 2 · face 2 · 160 DPI/});
+  await expect(choice).toBeVisible();
+  await expect(page.locator(".print-warning")).not.toContainText("exemplaire 1");
+  await page.getByRole("button",{name:"Générer le PDF"}).click();
+  await expect(page.getByRole("button",{name:"Imprimer malgré la faible résolution"})).toBeVisible();
+  await choice.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.locator("#face-mode, #edition-face-mode, select:has(option[value='face2'])").first()).toHaveValue("face2");
+});
+
+
 test("export recto verso et téléchargement après succès", async ({page}) => {
  const image={asset_id:"asset",dpi:300,width_px:750,height_px:1050,face_index:0};
  const entry={index:0,name:"Savra, Queen of the Golgari",board:"commander",quantity:1,candidates:[{id:"x",lang:"fr"}],selected:{id:"x",lang:"fr"},copy_selections:[{printing_id:"x",face_mode:"both"}],selected_images:[image],images_by_printing:{x:[image]}};

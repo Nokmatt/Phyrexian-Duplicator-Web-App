@@ -175,7 +175,7 @@ const DeckCard = memo(function DeckCard({ entry, jobId, layout, wide, editable, 
   const media = <button type="button" className="deck-card-image" disabled={!editable}
     onClick={event => onChoose(entry, event.currentTarget)} {...zoomHandlers}
     aria-label={`${images.length ? "" : "Visuel indisponible · "}Choisir l’édition de ${entry.name}`}>
-    {images.length ? images.map((image, position) => <img key={`${image.asset_id}-${position}`} loading="lazy" src={thumbnail(image)}
+    {images.length ? images.map((image, position) => <img decoding="async" key={`${image.asset_id}-${position}`} loading="lazy" src={thumbnail(image)}
       width="220" height="307" alt="" />) : <span className="deck-card-missing"><Icon name="warning" size={layout === "list" ? 14 : 22} />{layout === "grid" && "Visuel indisponible"}</span>}
     {layout === "grid" && editable && <span className="deck-card-cue" aria-hidden="true"><Icon name="editions" size={14} /> Changer d’édition</span>}
   </button>;
@@ -508,7 +508,7 @@ export function DeckView({ entries, problems, jobId, editable, measured, ui, onU
     })}
 
     {zoom && <div className="deck-zoom" style={{ top: zoom.top, left: zoom.left }} aria-hidden="true">
-      {zoom.images.map((image, position) => <img key={`${image.asset_id}-${position}`} alt=""
+      {zoom.images.map((image, position) => <img decoding="async" key={`${image.asset_id}-${position}`} alt=""
         src={`/api/preparations/${encodeURIComponent(jobId)}/images/${encodeURIComponent(image.asset_id)}/thumbnail`} width="224" height="313" />)}
     </div>}
   </section>;

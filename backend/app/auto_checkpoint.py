@@ -9,6 +9,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
@@ -17,6 +18,7 @@ from uuid import UUID
 
 from PIL import Image, UnidentifiedImageError
 
+from backend.app.performance import timed
 from backend.app.storage_limits import MAX_MANIFEST
 
 MAX_IMAGE = 32 * 1024 * 1024
@@ -72,6 +74,11 @@ class AutoCheckpointStore:
         self._errors: dict[str, str] = {}
         self._writing: set[str] = set()
         self._closing = False
+        self._due: dict[str, float] = {}
+        self._forced: set[str] = set()
+        # One bounded reusable encoding per active job. No old rows are
+        # retained for a completed draft or cancelled job.
+        self._encoded: dict[str, list[tuple[Any, bytes]]] = {}
         # Used only by the single writer: avoid rereading each original for every card.
         self._source_cache: dict[tuple[str, str, int, int], str] = {}
         self._target_cache: dict[tuple[str, str], tuple[int, int]] = {}
@@ -80,13 +87,23 @@ class AutoCheckpointStore:
 
     def schedule(self, job_id: UUID, snapshot: dict[str, Any]) -> None:
         """Queue an isolated snapshot; replace older pending work for this job."""
+        self.schedule_frozen(job_id, deepcopy(snapshot))
+
+    def schedule_frozen(self, job_id: UUID, snapshot: dict[str, Any]) -> None:
+        """Caller owns the boundary and will never mutate its contents."""
         key = job_id.hex
-        isolated = deepcopy(snapshot)
         with self._condition:
             if self._closing:
                 raise CheckpointError("Le service de sauvegarde est arrêté.")
-            self._pending[key] = isolated
+            self._pending[key] = snapshot
             self._condition.notify_all()
+
+    def release(self, job_id: UUID) -> list[tuple[Any, bytes]]:
+        """Release in-memory encodings without deleting a recovery point."""
+        self.flush_job(job_id)
+        with self._condition:
+            self._due.pop(job_id.hex, None)
+            return self._encoded.pop(job_id.hex, [])
 
     def error(self, job_id: UUID) -> str | None:
         with self._condition:
@@ -99,12 +116,17 @@ class AutoCheckpointStore:
 
     def flush(self) -> None:
         with self._condition:
+            self._forced.update(self._pending)
+            self._condition.notify_all()
             while self._pending or self._writing:
                 self._condition.wait()
 
     def flush_job(self, job_id: UUID) -> None:
         key = job_id.hex
         with self._condition:
+            if key in self._pending:
+                self._forced.add(key)
+                self._condition.notify_all()
             while key in self._pending or key in self._writing:
                 self._condition.wait()
 
@@ -113,6 +135,7 @@ class AutoCheckpointStore:
         self.flush_job(job_id)
         if self.error(job_id):
             raise CheckpointError("La sauvegarde automatique a échoué.")
+        self.release(job_id)
         _atomic_write(self.root / job_id.hex / "complete", b"complete")
 
     def available(self) -> list[dict[str, Any]]:
@@ -157,7 +180,17 @@ class AutoCheckpointStore:
                     self._condition.wait()
                 if not self._pending and self._closing:
                     return
-                key, snapshot = self._pending.popitem()
+                now = time.monotonic()
+                def deadline(k: str) -> float:
+                    return 0 if self._closing or k in self._forced else self._due.get(k, 0)
+                key = min(self._pending, key=deadline)
+                delay = deadline(key) - now
+                if delay > 0:
+                    self._condition.wait(delay)
+                    continue
+                self._forced.discard(key)
+                self._due[key] = now + 1
+                snapshot = self._pending.pop(key)
                 self._writing.add(key)
             try:
                 self._save(key, snapshot)
@@ -173,6 +206,7 @@ class AutoCheckpointStore:
                     self._writing.remove(key)
                     self._condition.notify_all()
 
+    @timed("checkpoint.write")
     def _save(self, key: str, snapshot: dict[str, Any]) -> None:
         assets: Any = snapshot.get("assets")
         if not isinstance(assets, dict) or not isinstance(snapshot.get("state"), dict):
@@ -202,7 +236,21 @@ class AutoCheckpointStore:
             target = directory / "assets" / digest
             if (not target.is_file() or target.stat().st_size > MAX_IMAGE or
                     hashlib.sha256(target.read_bytes()).hexdigest() != digest):
-                _atomic_write(target, data)
+                source = Path(path)
+                # Only the app's atomic, immutable remote cache is safe to link.
+                if (source.parent.name == "originals" and source.suffix == ".img"
+                        and ASSET_ID.fullmatch(source.stem) and not source.is_symlink()
+                        and not target.exists()):
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    try:
+                        target.hardlink_to(source)
+                    except OSError:
+                        _atomic_write(target, data)
+                    else:
+                        if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                            _atomic_write(target, data)
+                else:
+                    _atomic_write(target, data)
             stored = target.stat()
             self._target_cache[(key, digest)] = (stored.st_size, stored.st_mtime_ns)
             self._source_cache[cache_key] = digest
@@ -210,13 +258,27 @@ class AutoCheckpointStore:
         manifest = {"version": 1, "state": snapshot["state"], "entries": snapshot.get("entries", []),
                     "problems": snapshot.get("problems", []), "assets": hashes}
         try:
-            data = json.dumps(manifest, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+            def encode(value: Any) -> bytes:
+                return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+            # Preserve the JSON schema. Encode each immutable row once per preparation.
+            rows = cast(list[Any], manifest.pop("entries"))
+            # A completed draft can reuse the last checkpoint's encodings.
+            # Identity, not the index alone, must still match (e.g. token producers).
+            inherited = cast(list[tuple[Any, bytes]], snapshot.get("_blocks", []))
+            previous = self._encoded.get(key, inherited)
+            blocks = [(row, previous[i][1] if i < len(previous) and previous[i][0] is row
+                       else encode(row)) for i, row in enumerate(rows)]
+            if "next_index" in snapshot["state"]:
+                self._encoded[key] = blocks
+            data = b"".join((encode(manifest)[:-1], b',"entries":[',
+                             b",".join(block for _, block in blocks), b"]}"))
         except (ValueError, TypeError) as exc:
             raise CheckpointError("Données de reprise invalides.") from exc
         if len(data) > MAX_MANIFEST:
             raise CheckpointError("Point de reprise trop volumineux.")
         _atomic_write(directory / "checkpoint.json", data)
 
+    @timed("checkpoint.read")
     def load(self, job_id: UUID) -> dict[str, Any]:
         directory = self.root / job_id.hex
         try:

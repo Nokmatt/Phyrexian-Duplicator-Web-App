@@ -1,9 +1,18 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { test, expect } from "./fixtures";
 
 // Synthetic microbenchmark: compare the same UI and deck with virtualisation on/off.
 // Run explicitly: $env:BENCH_SCROLL="1"; pnpm --dir frontend exec playwright test tests/scrollperf.spec.ts --workers 1
 const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=", "base64");
 test.skip(process.env.BENCH_SCROLL !== "1", "Microbenchmark explicite uniquement");
+// An explicit local directory enables the same offline traversal with actual
+// generated 300 x 420 thumbnails, without committing artwork or contacting a CDN.
+const dir = process.env.BENCH_THUMBNAILS;
+const thumbs = dir ? readdirSync(dir).filter(name => /^[a-f0-9]{64}\.png$/.test(name))
+  .slice(0, 250).map(name => readFileSync(join(dir, name))) : [pixel];
+if (!thumbs.length) throw new Error("Aucune miniature de référence");
+
 for (const count of [25, 100, 250]) for (const mode of ["Grille", "Liste"]) for (const virtual of [false, true]) {
   test(`${count} ${mode} virtual=${virtual}`, async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
@@ -14,7 +23,7 @@ for (const count of [25, 100, 250]) for (const mode of ["Grille", "Liste"]) for 
       return {index:i, name:card.name, board:"mainboard", quantity:1, candidates:[card], selected:card, selected_images:[image], copy_selections:[{printing_id:card.id,face_mode:"both"}], images_by_printing:{[card.id]:[image]}};
     });
     await page.route("**/api/preparations", r=>r.fulfill({status:202,json:{job_id:"bench"}}));
-    await page.route("**/api/preparations/bench/images/**", r=>r.fulfill({status:200,contentType:"image/png",body:pixel}));
+    await page.route("**/api/preparations/bench/images/**", r=>r.fulfill({status:200,contentType:"image/png",body:thumbs[Number(r.request().url().match(/img(\d+)/)?.[1] ?? 0) % thumbs.length]}));
     await page.route("**/api/preparations/bench", r=>r.fulfill({json:{job_id:"bench",status:"complete",stage:"Terminé",completed:count,total:count,entries,problems:[],cancellation_requested:false}}));
     await page.goto("/"); await page.getByLabel("Decklist", {exact:true}).fill("Forest");
     const start = Date.now();
@@ -66,6 +75,6 @@ for (const count of [25, 100, 250]) for (const mode of ["Grille", "Liste"]) for 
     await choice.click();
     await expect(page.getByRole("dialog")).toBeVisible();
     const editionMs = Date.now() - editionStart;
-    console.log(JSON.stringify({browser,count,mode,virtual,firstImageMs,searchMs,editionMs,...result}));
+    console.log(JSON.stringify({browser,count,mode,virtual,thumbnails:thumbs.length,firstImageMs,searchMs,editionMs,...result}));
   });
 }

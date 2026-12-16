@@ -5,18 +5,21 @@ export type Printing = {
   id: string; name?: string; printed_name?: string; type_line?: string; typeLine?: string; instanceType?: string;
   instanceTypeLine?: string; oracleTypeLine?: string; mana_cost?: string; manaCost?: string; set_name?: string;
   setName?: string; set?: string; collector_number?: string; lang?: string; released_at?: string; full_art?: boolean;
+  gallery_image?: boolean; file_variant?: string; image_status?: string; fallback_dpi?: number;
   fullArt?: boolean; foil?: boolean; finishes?: string[]; card_faces?: CardFace[]; source?: string; custom_asset?: string;
 };
 export type CardImage = { asset_id: string; dpi: number; width_px: number; height_px: number; face_index?: number; format?: string };
 export type FaceMode = "both" | "face1" | "face2";
 export type CopyChoice = { printing_id: string; face_mode: FaceMode };
 export type DeckEntry = {
-  index: number; name: string; quantity: number; board: string; selected: Printing | null; candidates: Printing[];
+  has_catalogue?: boolean; index: number; name: string; quantity: number; board: string; selected: Printing | null; candidates: Printing[];
   selected_images: CardImage[]; copy_selections?: CopyChoice[]; images_by_printing?: Record<string, CardImage[]>; warning?: string;
 };
 export type Problem = { code: string; message: string; entry_name: string };
 export type Job = {
   job_id: string; status: string; stage: string; completed: number; total: number | null; entries: DeckEntry[];
+  cursor?: number; published?: number; changed?: number[]; pending?: string[];
+  counters?: { gatherer: number; scryfall: number; batches: number };
   problems: Problem[]; cancellation_requested: boolean; autosave_error?: string | null;
   /** Seconds of work measured by the server, null before the work starts. */
   elapsed_seconds?: number | null;
@@ -140,7 +143,7 @@ export function editionCaption(card: Printing | null | undefined): string {
 
 export function sourceLabel(card: Printing): string {
   if (isCustom(card)) return "Personnalisé";
-  return card.source || "Scryfall";
+  return card.image_status === "gatherer" ? "Gatherer" : card.source || "Scryfall";
 }
 
 /** Extension of the deck filter: one per set and language, as on the desktop. */
@@ -171,7 +174,7 @@ export const DEFAULT_EDITION_FILTERS: EditionFilters = { fullArt: false, foil: f
 export function faceImages(images: CardImage[] | undefined, mode: FaceMode): CardImage[] {
   if (!images?.length) return [];
   const at = (face: number) => images.filter((image, position) => (image.face_index ?? position) === face);
-  return mode === "face1" ? at(0) : mode === "face2" ? at(1) : images;
+  return mode === "face1" ? at(0) : mode === "face2" ? at(1) : [...at(0), ...at(1)];
 }
 /** Lowest DPI of the faces to print, or null when one is not measured or failed. */
 export function printDpi(images: CardImage[] | undefined, mode: FaceMode = "both"): number | null {
@@ -245,16 +248,37 @@ export function uniformChoice(entry: DeckEntry): CopyChoice | null {
 
 export type Quality = { dpi: number | null; unavailable: boolean; low: boolean };
 /** Same rule as the desktop capsule: the lowest DPI over every copy and face to print. */
+export type PrintedFace = { copy: number; face: number; dpi: number | null; missing: boolean };
+
+/** Use the physical face index even if a reverse arrived before the front. */
+export function printedFaces(entry: DeckEntry): PrintedFace[] {
+  return copyChoices(entry).flatMap((choice, copy) => {
+    const images = imagesFor(entry, choice.printing_id) || [];
+    const card = entry.selected?.id === choice.printing_id ? entry.selected :
+      entry.candidates.find(p => p.id === choice.printing_id);
+    const two = hasTwoImages(card, images) || images.some(image => image.face_index === 1);
+    const indexes = choice.face_mode === "face2" ? [1] : choice.face_mode === "face1" || !two ? [0] : [0, 1];
+    return indexes.map(face => {
+      const match = faceImages(images, face === 0 ? "face1" : "face2");
+      return {copy, face, dpi: printDpi(match), missing: match.length !== 1 || !match[0].asset_id};
+    });
+  });
+}
+
+export function printWarnings(entry: DeckEntry): PrintedFace[] {
+  if (entry.quantity <= 0) return [];
+  const faces = printedFaces(entry);
+  if (!faces.length) return [{copy: 0, face: 0, dpi: null, missing: true}];
+  return faces.filter(face => face.missing || face.dpi === null || face.dpi < LOW_DPI);
+}
+
 export function entryQuality(entry: DeckEntry): Quality {
-  const copies = copyChoices(entry);
-  if (!copies.length) return { dpi: null, unavailable: true, low: false };
-  let lowest = Infinity;
-  for (const copy of copies) {
-    const dpi = printDpi(imagesFor(entry, copy.printing_id), copy.face_mode);
-    if (dpi === null) return { dpi: null, unavailable: true, low: false };
-    lowest = Math.min(lowest, dpi);
+  const faces = printedFaces(entry);
+  if (!faces.length || faces.some(face => face.dpi === null || face.missing)) {
+    return { dpi: null, unavailable: true, low: false };
   }
-  return { dpi: lowest, unavailable: false, low: lowest < LOW_DPI };
+  const dpi = Math.min(...faces.map(face => face.dpi!));
+  return { dpi, unavailable: false, low: dpi < LOW_DPI };
 }
 export const needsReview = (entry: DeckEntry) => {
   if (entry.quantity <= 0) return false;

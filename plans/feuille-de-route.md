@@ -2,6 +2,8 @@
 
 État du 16 décembre 2026. Cette feuille de route ordonne les travaux ouverts des plans 01 à 05. Elle s’appuie sur la [matrice de parité Windows v1.5.6](../docs/parite-desktop.md), les [contrats](../docs/contrats.md) et le [dernier bilan](../docs/validation-plan-05.md).
 
+**Validation du 16 décembre 2026.** Après les [mesures du plan 06](../docs/validation-plan-06.md), le [plan 07 de vérification de la parité Windows/Web](07-validation-parite-python-web.md) organise la comparaison avec la v1.5.6. Le [registre d’exécution](../docs/validation-plan-07.md) distingue les résultats obtenus pour les 49 groupes et les comparaisons restantes.
+
 ## Ce que l’utilisateur doit pouvoir faire
 
 **Partir d’une decklist ou d’un lien, choisir ses visuels dans le navigateur et imprimer des proxys Magic nets, aux bonnes dimensions, sans perdre son travail.** Une personne qui accepte les choix proposés doit pouvoir aller directement à l’impression. Une personne qui veut adapter chaque exemplaire doit pouvoir le faire sans modifier les autres.
@@ -62,10 +64,10 @@ Le bilan précédent compte 130 tests Python et 45 scénarios Chromium, dont 12 
 
 **Plans 02 et 04.** S’appuyer sur la sauvegarde automatique et les ZIP existants.
 
-- [ ] Étendre l’import desktop aux préparations interrompues et aux visuels personnalisés multifaces. Si une version ne conserve pas assez d’information, préciser ce qui manque et garder l’archive intacte.
+- [x] Étendre l’import desktop aux préparations interrompues et aux visuels personnalisés multifaces. Si une version ne conserve pas assez d’information, préciser ce qui manque et garder l’archive intacte.
 - [ ] Vérifier couverture, commandants multiples, identité couleur, recherche, titres longs, grille et liste. Mesurer l’ouverture d’une bibliothèque volumineuse et afficher une progression réelle lorsque le total est connu.
 - [ ] Tester fermeture pendant un ajout, reprise après redémarrage, copie portable sur un autre PC, disque plein, ZIP corrompu et limites de taille. Vérifier aussi les choix de dos et les visuels personnalisés.
-- [ ] Définir un nettoyage sélectif du cache avec taille récupérable et protection des originaux encore utilisés, des sauvegardes et des brouillons.
+- [x] Définir un nettoyage sélectif du cache avec taille récupérable et protection des originaux encore utilisés, des sauvegardes et des brouillons.
 
 **Validation.** Sur une copie isolée, enregistrer, fermer, nettoyer le cache jetable, rouvrir et exporter. Comparer les empreintes des originaux référencés, les quantités, les faces, les tokens et les réglages avant et après.
 

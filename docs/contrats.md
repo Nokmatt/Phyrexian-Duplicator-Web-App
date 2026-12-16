@@ -13,6 +13,20 @@ Ces contrats décrivent le comportement attendu entre interface web, service mé
 - **Image** : distinguer ressource originale distante ou personnalisée et miniature d’écran. Conserver fournisseur, format, identité de ressource, dimensions et état de validation ; les caches et traitements ne modifient pas silencieusement la source sélectionnée. L’original sélectionné, pas une miniature, alimente le PDF.
 - **Résolution** : calculée à partir de la taille effective de l’image et des dimensions d’impression. Un DPI absent, en cours de mesure ou en erreur ne doit jamais être représenté comme une valeur mesurée. La qualité insuffisante et les alternatives sont des informations, non une autorisation de changer la sélection.
 
+## Suivi incrémental et consultation des éditions
+
+Les routes suivantes sont relatives à `/api/preparations/{job_id}`. Les clients sans curseur ni en-tête de modification conservent les réponses complètes.
+
+| Appel | Réponse et usage |
+| --- | --- |
+| `GET ?since=N` ou en-tête `X-Deck-Since: N` | `N` est le nombre d’entrées déjà reçues pour ce travail. Lire `cursor` pour la prochaine demande. `published` compte les entrées publiées. Un lot contient au plus 24 nouvelles entrées, avec l’impression choisie et les images mesurées. Les compteurs, les problèmes et les noms en attente restent disponibles. |
+| `GET /index` | À la fin du travail, remplacer les entrées provisoires par cet index complet des champs nécessaires à la recherche, aux filtres, aux choix par exemplaire et à la navigation. Inclut les liens tardifs entre tokens et producteurs. |
+| `GET /entries/{index}/candidates` | Liste détaillée pour le sélecteur d’édition, avec la source, le format et la disponibilité d’un aperçu. |
+| `GET /entries/{index}/printings/{id}/thumbnail` | Aperçu officiel Scryfall, séparé du cache des originaux. Une réponse 404 indique une miniature indisponible. Les éditions sans miniature indépendante empruntent le parcours d’origine. |
+| Modifications avec `X-Deck-Changes: 1` | Quantité, sélection et retrait renvoient les identifiants modifiés dans `changed` et leurs entrées actualisées dans `entries`. Le reste du deck reste en place. |
+
+Le curseur ne passe jamais d’un travail à un autre. Une réponse tardive de l’ancien travail ne doit pas écraser le nouveau. Les lignes publiées restent immuables pendant le calcul. Le serveur réunit les références des tokens dans l’ordre du deck. Quand il complète une entrée de token, il remplace la ligne entière. Les originaux et leurs URI restent côté serveur pour la mesure et l’export. Le navigateur ne déduit aucun DPI d’une image réduite.
+
 ## Import et préparation
 
 L’interface soumet une seule source (texte, fichier ou URL supportée), les langues et l’option tokens. L’import renvoie les entrées ordonnées et des erreurs exploitables à la ligne ou à la source. Une opération de préparation fournit un identifiant et des événements corrélés à cette opération : étape, état, unité et compteurs lorsque le total est connu. Les étapes peuvent produire progressivement les cartes et leurs variantes ; les erreurs par carte restent visibles.
