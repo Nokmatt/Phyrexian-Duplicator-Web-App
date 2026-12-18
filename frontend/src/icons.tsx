@@ -1,5 +1,7 @@
 /** Small stroke icons drawn inline, so they follow the text colour of both themes. */
 const paths = {
+  expand: "M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6",
+  collapse: "M10 4v6H4M20 10h-6V4M14 20v-6h6M4 14h6v6",
   previous: "M15 18l-6-6 6-6",
   next: "M9 18l6-6-6-6",
   minus: "M5 12h14",

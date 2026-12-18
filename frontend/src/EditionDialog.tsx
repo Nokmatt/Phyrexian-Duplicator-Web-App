@@ -37,8 +37,9 @@ const pageOf = (id: string | undefined, list: Printing[]) => {
   return at >= 0 ? Math.floor(at / PAGE_SIZE) : 0;
 };
 /** Thumbnail on standard screens, the original on high-density ones: the preview stays sharp. */
-function previewSources(base: string, image: CardImage) {
+function previewSources(base: string, image: CardImage, enlarged: boolean) {
   const original = `${base}/images/${encodeURIComponent(image.asset_id)}`;
+  if (enlarged) return { src: original };
   return { src: `${original}/thumbnail`, srcSet: `${original}/thumbnail 300w, ${original} ${Math.max(301, image.width_px)}w`, sizes: "300px" };
 }
 
@@ -143,6 +144,13 @@ export function EditionDialog({ initialCopy = 0, entry, jobId, measured, notes, 
   const [loadingIds, setLoadingIds] = useState<Set<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [zoom, setZoom] = useState<"normal" | "large" | "actual">("normal");
+  const enlarged = zoom !== "normal";
+  useLayoutEffect(() => {
+    // When the preview moves above the copies, bring it into view even on mobile.
+    dialog.current?.querySelector(".edition-card")?.scrollTo(0, 0);
+    dialog.current?.querySelector(".edition-body")?.scrollTo(0, 0);
+  }, [enlarged]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const loader = useRef<Loader>({ active: 0, waiting: [], pending: new Map() });
@@ -283,6 +291,12 @@ export function EditionDialog({ initialCopy = 0, entry, jobId, measured, notes, 
     const next = offeredPrintings(all, filters, key, images);
     if (next.length && selected && !next.some(card => card.id === selected.printing_id)) choose(next[0].id);
   }
+  function applyToAll() {
+    if (!selectedPrinting || !selected) return;
+    // Keep this a draft until the user confirms, just like individual choices.
+    setPreviewId(null);
+    setChoices(current => current.map(() => ({ ...selected })));
+  }
   function randomize(every: boolean) {
     const pool = filtered.filter(card => !isCustom(card));
     const list = pool.length ? pool : filtered;
@@ -383,14 +397,24 @@ export function EditionDialog({ initialCopy = 0, entry, jobId, measured, notes, 
     : isCustom(card) ? "Visuel personnalisé" : `${setName(card)}${card.collector_number ? ` #${card.collector_number}` : ""} · ${(card.lang || "?").toUpperCase()}`;
   const several = entry.quantity > 1;
   const busy = saving || uploading;
-  return <dialog ref={dialog} className="edition-dialog" aria-labelledby={titleId} aria-describedby={hintId}
+  return <dialog ref={dialog} className="edition-dialog" data-zoom={zoom} aria-labelledby={titleId} aria-describedby={hintId}
     onCancel={event => { event.preventDefault(); if (!saving) onDone(null, "close"); }} onKeyDown={onKeyDown}>
     <header className="edition-header">
       <div><p className="edition-overline">CHOIX DU VISUEL</p>
         <h2 id={titleId}>{several ? "Éditions par exemplaire" : "Choisir l’édition"} — {entry.name}</h2>
         <p id={hintId} className="edition-subtitle">{several ? `${entry.quantity} exemplaires : chacun peut avoir sa propre édition.` : "Choisis l’édition à imprimer."} Entrée applique, Échap annule.</p>
       </div>
-      <button type="button" className="edition-close icon-button" onClick={() => onDone(null, "close")} disabled={saving} aria-label="Fermer" title="Fermer sans appliquer"><Icon name="close" size={20} /></button>
+      <div className="edition-window-actions">
+        {enlarged && <button type="button" className="secondary small" aria-pressed={zoom === "actual"}
+          aria-label="Afficher à 100 %" title="Afficher à 100 % · un pixel de l’image par pixel CSS"
+          onClick={() => setZoom(zoom === "actual" ? "large" : "actual")}>100 %</button>}
+        <button type="button" className="secondary small" aria-pressed={enlarged}
+          aria-label={enlarged ? "Réduire l’aperçu" : "Agrandir l’aperçu"}
+          onClick={() => setZoom(enlarged ? "normal" : "large")}>
+          <Icon name={enlarged ? "collapse" : "expand"} /><span>{enlarged ? "Réduire" : "Agrandir"}</span>
+        </button>
+        <button type="button" className="edition-close icon-button" onClick={() => onDone(null, "close")} disabled={saving} aria-label="Fermer" title="Fermer sans appliquer"><Icon name="close" size={20} /></button>
+      </div>
     </header>
     <div className="edition-body">
       <section className="edition-card" aria-label="Exemplaire sélectionné">
@@ -402,9 +426,9 @@ export function EditionDialog({ initialCopy = 0, entry, jobId, measured, notes, 
             <DpiCapsule images={choice.printing_id ? images[choice.printing_id] : undefined} mode={choice.face_mode} loading={loadingIds.has(choice.printing_id)} />
           </button>;
         })}</nav>}
-        <div className="edition-preview" aria-live="polite">
+        <div className="edition-preview" aria-live="polite" tabIndex={zoom === "actual" ? 0 : undefined}>
           {previewFaces.length ? previewFaces.map((face, position) => <Visual decoding="async" key={`${face.asset_id}-${position}`}
-            {...previewSources(base, face)} width="300" height="420"
+            {...previewSources(base, face, enlarged)} width="300" height="420"
             alt={`${previewFaces.length > 1 ? `Face ${position + 1} de ` : ""}${entry.name}`} />)
             : <span>{shownId && loadingIds.has(shownId) ? <Activity>Chargement du visuel…</Activity> : shownId ? "Aperçu indisponible" : "Aucune édition choisie"}</span>}
           {hovering && <span className="edition-preview-tag">Aperçu</span>}
@@ -416,6 +440,10 @@ export function EditionDialog({ initialCopy = 0, entry, jobId, measured, notes, 
             <button type="button" className="secondary small" onClick={() => step(-1)} disabled={!previousEdition}><Icon name="previous" /> Édition précédente</button>
             <button type="button" className="secondary small" onClick={() => step(1)} disabled={!nextEdition}>Édition suivante <Icon name="next" /></button>
           </div>
+          {several && <button type="button" className="secondary small" onClick={applyToAll}
+            disabled={busy || !selectedPrinting} title="Reprendre le visuel et les faces de cet exemplaire pour toute la carte">
+            <Icon name="editions" /> Appliquer à tous
+          </button>}
           {twoFaces && selected && <div className="edition-faces"><label htmlFor={faceId}>Faces à imprimer</label>
             <select id={faceId} value={selected.face_mode} onChange={event => { const mode = event.target.value as FaceMode; setChoices(current => current.map((choice, position) => position === active ? { ...choice, face_mode: mode } : choice)); }}>
               <option value="both">Les deux faces</option><option value="face1">Face 1 uniquement</option><option value="face2">Face 2 uniquement</option>

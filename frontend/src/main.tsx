@@ -14,6 +14,36 @@ import {
 } from "./deckModel";
 import "./app.css";
 
+const tabs = [
+  { id: "prepare", label: "Préparation", icon: "editions" },
+  { id: "print", label: "Impression", icon: "printer" },
+  { id: "library", label: "Gestion des decks", icon: "grid" },
+] as const;
+type Screen = typeof tabs[number]["id"];
+
+function WorkspaceTabs({ screen, canPrint, onSelect }: {
+  screen: Screen; canPrint: boolean; onSelect: (tab: Screen) => void;
+}) {
+  function navigate(event: React.KeyboardEvent<HTMLDivElement>) {
+    const enabled = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:enabled'));
+    const current = enabled.indexOf(event.target as HTMLButtonElement);
+    if (current < 0) return;
+    const target = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: enabled.length - 1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    const next = enabled[(target + enabled.length) % enabled.length];
+    next.focus();
+    next.click();
+  }
+  return <div role="tablist" aria-label="Espace de travail" className="steps" onKeyDown={navigate}>
+    {tabs.map(({ id, label, icon }) => <button key={id} type="button" role="tab" id={`tab-${id}`}
+      aria-selected={screen === id} aria-controls={`panel-${id}`} tabIndex={screen === id ? 0 : -1}
+      disabled={id === "print" && !canPrint}
+      title={id === "print" && !canPrint ? "Prépare au moins une carte pour imprimer" : undefined}
+      onClick={() => onSelect(id)}><Icon name={icon} size={18} />{label}</button>)}
+  </div>;
+}
+
 class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly retryAfter: number | null) { super(message); }
 }
@@ -66,8 +96,14 @@ function App() {
   const [fr, setFr] = useState(true); const [en, setEn] = useState(true); const [tokens, setTokens] = useState(true);
   const [job, setJob] = useState<Job | null>(null); const [error, setError] = useState("");
   const [printSettings, setPrintSettings] = useState<PrintSettings>({duplex:false,back_mode:"official"});
-  const [showLibrary, setShowLibrary] = useState(false); const [libraryRevision, setLibraryRevision] = useState(0);
-  const [showPrint, setShowPrint] = useState(false);
+  const [screen, setScreen] = useState<Screen>("prepare");
+  // Keep the PDF filename, download and progress while switching tabs.
+  // A changed deck invalidates the previous export.
+  const [printSession, setPrintSession] = useState<Job | null>(null);
+  useEffect(() => {
+    setPrintSession(current => screen === "print" || current === job ? job : null);
+  }, [screen, job]);
+  const [libraryRevision, setLibraryRevision] = useState(0);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [pendingAction, setPendingAction] = useState("");
   const file = useRef<HTMLInputElement>(null);
@@ -156,7 +192,7 @@ function App() {
 
   function begin(next: Job, settings: PrintSettings = {duplex:false,back_mode:"official"}) {
     primeCompletionSound();
-    setRecover(null); setShowPrint(false); setShowLibrary(false); setPrintSettings(settings);
+    setRecover(null); setScreen("prepare"); setPrintSettings(settings);
     setSettingsOpen(false); setAdding(false); setCustomOpen(false);
     setJob(next);
   }
@@ -221,7 +257,7 @@ function App() {
   }
   async function saveCheckpoint() {
     if (!job) return; setError("");setAddingBusy(true);
-    try { await api(`/api/preparations/${job.job_id}/save-checkpoint`,{method:"POST",headers:JSON_HEADERS,body:JSON.stringify({name:"Préparation interrompue"})});setLibraryRevision(v=>v+1);setShowLibrary(true); }
+    try { await api(`/api/preparations/${job.job_id}/save-checkpoint`,{method:"POST",headers:JSON_HEADERS,body:JSON.stringify({name:"Préparation interrompue"})});setLibraryRevision(v=>v+1);setScreen("library"); }
     catch(e) {setError(failure(e,"Enregistrement impossible."));} finally {setAddingBusy(false);}
   }
   async function stop() {
@@ -316,7 +352,7 @@ function App() {
   const printable = Boolean(job?.entries.some(entry => entry.quantity > 0));
   const setEditionFilters = useCallback((filters: EditionFilters) => setDeckUi(current => ({ ...current, editionFilters: filters })), []);
   const reviewPrint = (entry?: DeckEntry, copy = 0) => {
-    setShowPrint(false);
+    setScreen("prepare");
     if (entry) {
       setEditing({index: entry.index, copy, trigger: null});
     } else {
@@ -326,7 +362,7 @@ function App() {
   };
   const openPrint = useCallback(() => {
     setDeckUi(ui => ui.review ? {...ui, ...ui.review.saved, review: null} : ui);
-    setShowPrint(true); setShowLibrary(false); window.scrollTo({ top: 0 }); }, []);
+    setScreen("print"); window.scrollTo({ top: 0 }); }, []);
   const finishEditing = useCallback((snapshot: Job | null, then: EditionOutcome) => {
     if (snapshot) accept(snapshot);
     const current = editingRef.current;
@@ -385,13 +421,14 @@ function App() {
   const summary = useMemo(() => job ? deckSummary(job.entries) : "", [job]);
   const draftText = settingsError || draftStatus?.error || ((settingsPending || draftStatus?.pending) ? "Sauvegarde automatique en cours…" : draftStatus?.saved ? "Deck sauvegardé automatiquement sur ce serveur." : "En attente de sauvegarde automatique…");
   const draftProblem = Boolean(settingsError || draftStatus?.error);
-  return <div className="app" data-theme={theme} data-prepared={!!job && !showSettings && !showLibrary && !showPrint}>
+  return <div className="app" data-theme={theme} data-prepared={!!job && !showSettings && screen === "prepare"}>
     <header className="app-header"><div><span className="eyebrow">PHYREXIAN DUPLICATOR</span><h1>Prépare ton deck</h1><p>Choisis tes cartes et vérifie chaque visuel avant impression.</p></div><button className="secondary" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "☼ Mode clair" : "☾ Mode sombre"}</button></header>
-    <nav aria-label="Étapes" className="steps"><span aria-current={!showPrint && !showLibrary ? "step" : undefined}><b>01</b> Importer et préparer</span><span aria-current={showPrint ? "step" : undefined}><b>02</b> Imprimer</span><button type="button" className="secondary" onClick={()=>{setShowLibrary(true);setShowPrint(false);}}>Gestion des decks</button></nav>
-    <main>{!showLibrary && !showPrint && !job && <AutomaticRecovery onResume={(id,metadata)=>begin(waitingJob(id,"Reprise de la préparation"),savedSettings(metadata))} />}
-    {showLibrary && <LibraryPanel revision={libraryRevision} onBack={()=>setShowLibrary(false)} onOpen={(id,metadata)=>begin(waitingJob(id,"Ouverture du deck"),savedSettings(metadata))} />}
-    {!showLibrary && showPrint && job && <PrintPanel onReview={reviewPrint} jobId={job.job_id} entries={job.entries} onBack={()=>setShowPrint(false)} settings={printSettings} onSettings={setPrintSettings} />}
-    {!showPrint && !showLibrary && <>
+    <main>
+    <WorkspaceTabs screen={screen} canPrint={complete && printable}
+      onSelect={tab => tab === "print" ? openPrint() : setScreen(tab)} />
+    <div id="panel-prepare" role="tabpanel" aria-labelledby="tab-prepare" hidden={screen !== "prepare"}>
+    {screen === "prepare" && !job && <AutomaticRecovery onResume={(id,metadata)=>begin(waitingJob(id,"Reprise de la préparation"),savedSettings(metadata))} />}
+    {screen === "prepare" && <>
       <section className={`import-panel${showSettings ? "" : " is-folded"}`} aria-labelledby="import-title">
         <div className="panel-heading"><div><span className="eyebrow">TON DECK</span><h2 id="import-title">Importer les cartes</h2>
           {!showSettings && <p className="settings-summary">{settingsSummary}</p>}</div>
@@ -444,7 +481,17 @@ function App() {
           <button className="primary" type="button" disabled={!printable} onClick={openPrint}>Continuer vers l’impression <span aria-hidden="true">→</span></button>
         </div>}
       </section>}
-    </>}</main>
+    </>}
+    </div>
+    <div id="panel-print" role="tabpanel" aria-labelledby="tab-print" hidden={screen !== "print"}>
+      {job && (screen === "print" || printSession === job) && <PrintPanel onReview={reviewPrint} jobId={job.job_id} entries={job.entries}
+        onBack={() => setScreen("prepare")} settings={printSettings} onSettings={setPrintSettings} />}
+    </div>
+    <div id="panel-library" role="tabpanel" aria-labelledby="tab-library" hidden={screen !== "library"}>
+      {screen === "library" && <LibraryPanel revision={libraryRevision} onBack={() => setScreen("prepare")}
+        onOpen={(id,metadata)=>begin(waitingJob(id,"Ouverture du deck"),savedSettings(metadata))} />}
+    </div>
+    </main>
     {job && editingEntry && <EditionDialog initialCopy={editing?.copy} key={`${editingEntry.index}-${editingEntry.quantity}`} entry={editingEntry} jobId={job.job_id}
       measured={measured} notes={[...problemsFor(job.problems, editingEntry).map(problem => problem.message), ...(editingEntry.warning ? [editingEntry.warning] : [])]}
       filters={deckUi.editionFilters} onFilters={setEditionFilters} extension={deckUi.extension}
