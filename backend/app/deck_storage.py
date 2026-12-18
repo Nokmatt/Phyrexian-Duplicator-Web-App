@@ -18,6 +18,7 @@ from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from PIL import Image, UnidentifiedImageError
 
+from backend.app.print_surfaces import shares_printed_side
 from backend.app.storage_limits import MAX_MANIFEST
 
 MAX_ARCHIVE = 256 * 1024 * 1024
@@ -117,6 +118,47 @@ def _validate_entries(entries: Any) -> None:
                 not isinstance(selected.get("id"), str) or
                 selected.get("id") not in candidate_ids):
             raise DeckStorageError("L’édition affichée est absente du deck.")
+
+
+def restore_print_surfaces(entries: Any) -> None:
+    """Repair legacy panel images in memory without changing archives or original files."""
+    if not isinstance(entries, list):
+        return
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("candidates"), list):
+            continue
+        selected = entry.get("selected")
+        shared: set[str] = set()
+        for card in [*entry["candidates"], selected]:
+            if not isinstance(card, dict) or not isinstance(card.get("id"), str) or not shares_printed_side(card):
+                continue
+            shared.add(card["id"])
+            # Full API snapshots expose the original fields, including panel names.
+            if card.get("image_uris") and isinstance(card.get("card_faces"), list):
+                for panel in card["card_faces"]:
+                    if isinstance(panel, dict):
+                        panel.pop("image_uris", None)
+        if not shared:
+            continue
+        groups = entry.get("images_by_printing") or {}
+        for key in shared:
+            if key in groups:
+                groups[key] = _front_only(groups[key])
+        if isinstance(selected, dict) and selected.get("id") in shared:
+            entry["face_mode"] = "both"
+            if "selected_images" in entry:
+                entry["selected_images"] = _front_only(entry["selected_images"])
+        for choice in entry.get("copy_selections") or []:
+            if isinstance(choice, dict) and choice.get("printing_id") in shared:
+                choice["face_mode"] = "both"
+
+
+def _front_only(images: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    # Indexed images can be stored in reverse order. Never promote a back to index 0.
+    for index, image in enumerate(images):
+        if isinstance(image, dict) and image.get("face_index", index) == 0:
+            return [image]
+    return []
 
 
 def _asset_refs(value: Any) -> set[str]:
@@ -306,6 +348,7 @@ class DeckStorage:
                 if temporary:
                     temporary.unlink(missing_ok=True)
             result[key] = str(target)
+        restore_print_surfaces(manifest["entries"])
         return manifest, result
 
     def cover(self, deck_id: str) -> bytes | None:
