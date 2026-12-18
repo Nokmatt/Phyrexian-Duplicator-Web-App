@@ -95,3 +95,21 @@ test("une carte retirée ne produit pas d’alerte et peut être réajoutée", a
   expect(body).toEqual({quantity:1});
   await expect(page.getByRole("button", {name:"Voir les visuels à vérifier (1)"})).toBeVisible();
 });
+
+
+test("la vue liste propose deux ou trois colonnes et reste utilisable sur petit écran", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await mountDeck(page, Array.from({ length: 6 }, (_, i) => entry(i, `Card ${i}`, 300)));
+  await page.getByRole("button", { name: "Liste", exact: true }).click();
+  const group = page.getByRole("group", { name: "Colonnes de la liste" });
+  const list = page.locator(".deck-cards.list").first();
+  await expect(group.getByRole("button", { name: "2 colonnes" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => list.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(2);
+  await group.getByRole("button", { name: "3 colonnes" }).click();
+  await expect.poll(() => list.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(3);
+  await expect(page.getByRole("button", { name: "Choisir l’édition de Card 0", exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => list.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(1);
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await expect.poll(() => list.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(3);
+});

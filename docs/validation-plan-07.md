@@ -13,6 +13,19 @@
 | Suite du projet web | 168 tests Python et 64 scénarios Chromium réussis, aucun ignoré. Ruff, Pyright, TypeScript et compilation Vite réussis |
 | Tag Windows isolé | 528/532 tests réussis, 4 écarts d’empreintes des flux PDF. Aucun écart du rendu enregistré dans ces quatre cas |
 
+## Reprise du 18 décembre 2026 · liste, attentes et export
+
+Base web locale `34c022c` avec modifications en cours. Les mesures du 16 décembre ci-dessus restent historiques. Cette passe hors ligne complète les preuves sans modifier le verdict global des 49 groupes.
+
+| Cas | Contrôle effectué | Résultat et limites |
+| --- | --- | --- |
+| F04 · liste | [Parcours Chromium](../frontend/tests/preparation.spec.ts) avec un nom long, quatre symboles, une alerte et deux exemplaires. Survol du texte, flèche, quantité, ouverture, retour du focus et retrait. | 48 px par ligne à 1 440 px en deux et trois colonnes. 73 px à 390 px en une colonne. La référence Windows impose 42 à 52 px sur ordinateur. Le presse-papiers externe reste à comparer. |
+| F02, I04 · attente | [Réponses retardées](../frontend/tests/foundation.spec.ts), [reprise](../frontend/tests/library.spec.ts), changement d’édition, puis [soumission du PDF](../frontend/tests/print.spec.ts). | Vérification du message en attente et du retour des commandes après erreur. L’essai couvre la reprise et l’envoi en erreur, puis l’édition et l’export réussis. Son du PDF non évalué à l’oreille. |
+| I05, J01, J03 · impression | [Migration hors ligne](../tools/browser_migration.py) sur la compilation Vite avec le module de session Windows v1.5.6. Contraste du lien de téléchargement contrôlé par axe dans les deux thèmes. | Deux processus locaux, deux ZIP intacts. Pour chaque export, 10 faces avec dos en miroir sur 4 pages conformes au rendu attendu à 300 DPI. Aucun tirage papier. |
+| K02 · fluidité | [Microbenchmark](../frontend/tests/scrollperf.spec.ts) à 1 440 × 900, une série synthétique, deux workers, Chromium 160.0.8195.19. Inversion du sens aux limites pour conserver plus de 1 000 px de mouvement sur les listes courtes. | En liste avec virtualisation, médiane / p95 / max en ms pour 100 cartes = 16,7 / 16,8 / 33,4 et pour 250 cartes = 16,7 / 33,4 / 66,7. Aucun saut en sens inverse signalé. Ces données ne remplacent pas trois essais isolés avec de vraies images. |
+
+Contrôles du projet web réussis sur le poste de développement, avec 168 tests Python, 71 scénarios Chromium dont les 12 mesures de défilement, Ruff, Pyright et compilation TypeScript/Vite. Dans une archive temporaire du tag Windows, le module `test_list_view.py` a donné 27 succès et un test ignoré. Les quatre cas de largeur de grille ont ensuite réussi lors d’un lancement ciblé. Les autres modules Windows, les fournisseurs en direct et les contrôles matériels ne font pas partie de cette passe.
+
 ## Référence et portée
 
 - [Windows v1.5.6](https://github.com/Nokmatt/Phyrexian-Duplicator/releases/tag/v1.5.6), tag extrait par `git archive` au commit `faa00fee06eacee7ddc82bedbb01c5ed51842dfc`. Aucune modification du dépôt bureau. SHA-256 de l’exécutable vérifié avant l’appel de son générateur : `5bcca527f149dc923a33ca00a973d4c8909ce758786f6f4012ff0f7c703a84f8`.

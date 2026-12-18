@@ -80,3 +80,13 @@ test("récupère un deck préparé et ses options après fermeture", async ({pag
  await expect(page.getByLabel("Dos personnalisé",{exact:true})).toBeChecked();
  await expect.poll(()=>savedSettings).toEqual({duplex:true,back_mode:"custom",back_asset_id:"saved-back"});
 });
+
+
+test("la reprise ne propose que la sauvegarde automatique la plus récente", async ({page}) => {
+ await page.route("**/api/automatic-checkpoints", r => r.fulfill({json:[{job_id:"old",completed:1,total:10,saved_at:10},{job_id:"new",completed:3,total:10,saved_at:30}]}));
+ await page.route("**/api/finished-drafts", r => r.fulfill({json:[{draft_id:"draft",name:"Ancien deck",count:100,saved_at:20}]}));
+ await page.goto("/");
+ await expect(page.getByText("Cartes préparées : 3 / 10")).toBeVisible();
+ await expect(page.getByText("Cartes préparées : 1 / 10")).toHaveCount(0);
+ await expect(page.getByText("Ancien deck")).toHaveCount(0);
+});

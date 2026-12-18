@@ -1,3 +1,4 @@
+import { Activity, Visual } from "./Activity";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./edition.css";
 import { Icon } from "./icons";
@@ -79,8 +80,8 @@ function EditionTile({ printing, images, base, index, selected, tabbable, best, 
     data-printing-id={printing.id} tabIndex={tabbable ? 0 : -1}
     onClick={() => onChoose(printing.id)} onMouseEnter={() => onPreview(printing.id)} onMouseLeave={() => onPreview(null)}
     onFocus={() => { onVisible(printing.id); onPreview(printing.id); }} onBlur={() => onPreview(null)}>
-    <span className="edition-tile-image">{first ? <img decoding="async" loading="lazy" src={`${base}/images/${encodeURIComponent(first.asset_id)}/thumbnail`} width="120" height="168" alt="" />
-      : printing.gallery_image ? <img decoding="async" loading="lazy" src={`${base}/entries/${index}/printings/${encodeURIComponent(printing.id)}/thumbnail`} width="120" height="168" alt=""
+    <span className="edition-tile-image">{first ? <Visual decoding="async" loading="lazy" src={`${base}/images/${encodeURIComponent(first.asset_id)}/thumbnail`} width="120" height="168" alt="" />
+      : printing.gallery_image ? <Visual decoding="async" loading="lazy" src={`${base}/entries/${index}/printings/${encodeURIComponent(printing.id)}/thumbnail`} width="120" height="168" alt=""
         onError={() => { if (!images) onVisible(printing.id); }} />
       : <span aria-hidden="true">{images ? "Aperçu indisponible" : "Aperçu…"}</span>}
       {selected && <span className="edition-tile-check" aria-hidden="true"><Icon name="check" size={14} /></span>}</span>
@@ -182,10 +183,11 @@ export function EditionDialog({ initialCopy = 0, entry, jobId, measured, notes, 
     const state = loader.current;
     const pending = state.pending.get(id);
     if (pending) return pending;
+    if (!closed.current) setLoadingIds(current => new Set(current).add(id));
     const request = new Promise<CardImage[]>((resolve, reject) => {
       const run = () => {
         state.active++;
-        if (!closed.current) setLoadingIds(current => new Set(current).add(id));
+
         fetch(`${base}/entries/${entry.index}/printings/${encodeURIComponent(id)}/images`, { method: "POST" })
           .then(async response => {
             if (!response.ok) throw new Error("Impossible de charger ce visuel. Réessaie plus tard.");
@@ -328,7 +330,7 @@ export function EditionDialog({ initialCopy = 0, entry, jobId, measured, notes, 
     finally { setUploading(false); }
   }
   async function finish(then: EditionOutcome, list: CopyChoice[] = choices) {
-    if (saving) return;
+    if (saving || uploading) return;
     if (!differs(list)) { onDone(null, then); return; }
     if (!filled(list)) { setError("Choisis une édition pour chaque exemplaire avant d’appliquer."); return; }
     setSaving(true); setError("");
@@ -401,10 +403,10 @@ export function EditionDialog({ initialCopy = 0, entry, jobId, measured, notes, 
           </button>;
         })}</nav>}
         <div className="edition-preview" aria-live="polite">
-          {previewFaces.length ? previewFaces.map((face, position) => <img decoding="async" key={`${face.asset_id}-${position}`}
+          {previewFaces.length ? previewFaces.map((face, position) => <Visual decoding="async" key={`${face.asset_id}-${position}`}
             {...previewSources(base, face)} width="300" height="420"
             alt={`${previewFaces.length > 1 ? `Face ${position + 1} de ` : ""}${entry.name}`} />)
-            : <span>{shownId && loadingIds.has(shownId) ? "Chargement du visuel…" : shownId ? "Aperçu indisponible" : "Aucune édition choisie"}</span>}
+            : <span>{shownId && loadingIds.has(shownId) ? <Activity>Chargement du visuel…</Activity> : shownId ? "Aperçu indisponible" : "Aucune édition choisie"}</span>}
           {hovering && <span className="edition-preview-tag">Aperçu</span>}
         </div>
         <p className="edition-current"><strong>{several ? `Exemplaire ${active + 1} · ` : ""}{caption(selectedPrinting)}</strong>
@@ -443,14 +445,14 @@ export function EditionDialog({ initialCopy = 0, entry, jobId, measured, notes, 
         <div className="edition-summary">
           <p>{filtered.length.toLocaleString("fr-FR")} édition{filtered.length > 1 ? "s" : ""} disponible{filtered.length > 1 ? "s" : ""}</p>
           <div className="edition-actions">
-            <button type="button" className="secondary small" onClick={() => imageInput.current?.click()} disabled={busy}><Icon name="upload" /> {uploading ? "Import…" : "+ Visuel personnalisé"}</button>
+            <button type="button" className="secondary small" onClick={() => imageInput.current?.click()} disabled={busy}><Icon name="upload" /> {uploading ? <Activity>Import…</Activity> : "+ Visuel personnalisé"}</button>
             <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void addCustom(file); event.target.value = ""; }} />
             <button type="button" className="secondary small" onClick={() => randomize(false)} disabled={!filtered.length}><Icon name="shuffle" /> Aléatoire</button>
             {several && <button type="button" className="secondary small" onClick={() => randomize(true)} disabled={!filtered.length}>Aléatoire pour tous</button>}
           </div>
         </div>
         <p className="edition-hint">Image conseillée : 750 × 1 050 px minimum · 300 DPI · format vertical.</p>
-        {pending && <p role="status">Chargement des éditions…</p>}
+        {pending && <Activity>Chargement des éditions…</Activity>}
         {detailError && <p role="alert">Détails des formats indisponibles. Les éditions restent accessibles.</p>}
         <div ref={gallery} className="edition-options" role="group" aria-label="Choisir une édition" onKeyDown={onGalleryKey}>
           {!pending && pageCards.map(card => <EditionTile index={entry.index} key={card.id} printing={card} images={images[card.id]} base={base}
@@ -475,7 +477,7 @@ export function EditionDialog({ initialCopy = 0, entry, jobId, measured, notes, 
       </div>
       <div className="edition-footer-end">
         <button type="button" className="secondary" onClick={() => onDone(null, "close")} disabled={saving}>Annuler</button>
-        <button type="button" className="primary edition-apply" onClick={() => void finish("close")} disabled={busy || !complete}>{saving ? "Application…" : "Appliquer les choix"}</button>
+        <button type="button" className="primary edition-apply" onClick={() => void finish("close")} disabled={busy || !complete}>{saving ? <Activity>Application…</Activity> : "Appliquer les choix"}</button>
         {nextName !== null
           ? <button type="button" className="secondary" onClick={() => void finish("next")} disabled={busy || (changed && !complete)}
             title={`Ctrl+Entrée · carte suivante : ${nextName}`}>Appliquer et passer à la carte suivante <Icon name="next" /></button>

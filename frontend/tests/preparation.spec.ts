@@ -466,3 +466,44 @@ test("enregistrer un deck sans commandant demande une couverture", async ({page}
   await cover.selectOption({label: "Island"});
   await expect(cover).toHaveValue("a-image");
 });
+
+for (const width of [1440, 390]) test(`liste compacte à ${width}px : survol, édition et quantité`, async ({page}) => {
+  await page.setViewportSize({width, height: 900});
+  const name = "Sauron, Lord of the Rings";
+  const first = card("one", name, "Commander Legends: Battle for Baldur’s Gate");
+  Object.assign(first, {mana_cost: "{5}{U}{B}{R}"});
+  await serve(page, [entry(0, name, [first, card("two", name, "LTC")], {one: 160, two: 300}, 2)]);
+  await page.getByRole("button", {name:"Liste", exact:true}).click();
+  const row = page.locator(".deck-card.is-row");
+  for (const count of width === 1440 ? [2, 3] : [1]) {
+    if (count > 1) await page.getByRole("button", {name:`${count} colonnes`}).click();
+    await expect(row.locator(".deck-row-alert")).toBeVisible();
+    const box = await row.evaluate(el => ({height: el.clientHeight + 1, overflow: el.scrollWidth - el.clientWidth}));
+    console.log(`Liste ${width}px, ${count} colonnes : ${box.height}px`);
+    expect(box.height).toBeLessThanOrEqual(count === 1 ? 84 : 52);
+    expect(box.overflow).toBeLessThanOrEqual(1);
+  }
+  const title = row.getByRole("button", {name:/^Sauron/});
+  await title.hover();
+  await expect(page.locator(".deck-zoom")).toBeVisible();
+  const next = row.getByRole("button", {name:/Édition suivante/});
+  await next.hover();
+  await expect(page.locator(".deck-zoom")).toHaveCount(0);
+  let release!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/entries/0/selections", async route => { await paused; await route.fallback(); });
+  await next.click();
+  await expect(row.getByText("Mise à jour…")).toBeVisible();
+  await expect(next).toBeDisabled();
+  release();
+  await expect(title).toContainText("Extension LTC");
+  await expect(row.locator(".deck-row-alert")).toHaveCount(0);
+  await row.getByRole("button", {name:/Ajouter un exemplaire/}).click();
+  await expect(row.getByRole("spinbutton")).toHaveValue("3");
+  await title.click();
+  await expect(page.getByRole("dialog")).toContainText("3 exemplaires");
+  await page.keyboard.press("Escape");
+  await expect(title).toBeFocused();
+  await row.getByRole("button", {name:/de l’impression/}).click();
+  await expect(page.getByRole("dialog", {name:"Retirer des exemplaires"})).toBeVisible();
+});

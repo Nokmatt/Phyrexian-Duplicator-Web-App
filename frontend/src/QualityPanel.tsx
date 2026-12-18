@@ -115,7 +115,7 @@ export function QualityPanel({ entries, measured, editable, reviewing, onMeasure
               {!proposal && remaining > 0 && <button type="button" className="secondary small" disabled={running}
                 onClick={() => void scan(entry, minimum)}>{state && !running ? "Mesurer d’autres variantes" : "Mesurer les variantes"}</button>}
               {proposal && <button type="button" className="primary small" disabled={!editable || busy === entry.index}
-                onClick={() => void useVariant(entry, proposal.card)}>Utiliser cette variante</button>}
+                onClick={() => void useVariant(entry, proposal.card)}>{busy === entry.index ? "Application…" : "Utiliser cette variante"}</button>}
               <button type="button" className="secondary small" onClick={() => onReview([entry.index])}>Voir la carte</button>
               <button type="button" className="secondary small" disabled={!editable} onClick={event => onChoose(entry, event.currentTarget)}>Choisir l’édition</button>
             </div></td>

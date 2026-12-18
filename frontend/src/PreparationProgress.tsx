@@ -22,7 +22,7 @@ export function primeCompletionSound() {
   } catch { audio = null; }
 }
 /** Two soft notes, the web counterpart of the desktop's end-of-preparation sound. */
-function playCompletionSound() {
+export function playCompletionSound() {
   const context = audio;
   if (!context || context.state !== "running") return;
   const start = context.currentTime + 0.02;

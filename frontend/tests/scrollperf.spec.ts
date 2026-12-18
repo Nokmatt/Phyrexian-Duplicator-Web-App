@@ -42,19 +42,21 @@ for (const count of [25, 100, 250]) for (const mode of ["Grille", "Liste"]) for 
       await new Promise<void>(resolve => setTimeout(resolve,200));
       let peakCards = document.querySelectorAll(".deck-card").length;
       let peakElements = document.querySelectorAll("*").length;
-      let startY = window.scrollY, maxY = window.scrollY;
-      // Short decks must scroll throughout the run instead of spending most frames idle.
-      const step = Math.min(80, Math.floor((document.documentElement.scrollHeight - window.innerHeight) / 120));
+      let scrollDistance = 0, direction = 1;
+      // Compact lists can be shorter than 1,000px of travel. Reverse at the
+      // edges and count actual movement, keeping the same 120-frame workload.
+      const step = Math.max(12, Math.min(80, Math.floor((document.documentElement.scrollHeight - window.innerHeight) / 120)));
       const intervals: number[] = [];
-      let previous = 0; let lastPosition = 0; let backwardJumps = 0; let biggestBackwardJump = 0;
+      let previous = 0; let lastPosition = window.scrollY; let backwardJumps = 0; let biggestBackwardJump = 0;
       const samples = await new Promise<number[]>(resolve => {
         let n=0;
         function frame(now: number) {
-          if(previous) { intervals.push(now - previous); const displacement = window.scrollY - lastPosition; if (displacement < -2) { backwardJumps++; biggestBackwardJump = Math.max(biggestBackwardJump, -displacement); } }
+          if(previous) { intervals.push(now - previous); const displacement = direction * (window.scrollY - lastPosition); scrollDistance += Math.max(0, displacement); if (displacement < -2) { backwardJumps++; biggestBackwardJump = Math.max(biggestBackwardJump, -displacement); } }
           previous=now;
           lastPosition = window.scrollY;
-          window.scrollBy(0, step);
-          maxY = Math.max(maxY, window.scrollY);
+          if (direction > 0 && lastPosition + step >= document.documentElement.scrollHeight - window.innerHeight) direction = -1;
+          else if (direction < 0 && lastPosition <= step) direction = 1;
+          window.scrollBy(0, direction * step);
           peakCards = Math.max(peakCards, document.querySelectorAll(".deck-card").length);
           peakElements = Math.max(peakElements, document.querySelectorAll("*").length);
           if(++n < 120) requestAnimationFrame(frame); else resolve(intervals);
@@ -62,7 +64,7 @@ for (const count of [25, 100, 250]) for (const mode of ["Grille", "Liste"]) for 
         requestAnimationFrame(frame);
       });
       samples.sort((a,b) => a-b);
-      return {median: samples[Math.floor(samples.length*0.5)],p95:samples[Math.floor(samples.length*0.95)],max:samples[samples.length-1],peakCards,peakElements,backwardJumps,biggestBackwardJump,scrollDistance:maxY-startY, heapBytes:(performance as Performance & {memory?: {usedJSHeapSize:number}}).memory?.usedJSHeapSize ?? null};
+      return {median: samples[Math.floor(samples.length*0.5)],p95:samples[Math.floor(samples.length*0.95)],max:samples[samples.length-1],peakCards,peakElements,backwardJumps,biggestBackwardJump,scrollDistance, heapBytes:(performance as Performance & {memory?: {usedJSHeapSize:number}}).memory?.usedJSHeapSize ?? null};
     });
     expect(result.scrollDistance).toBeGreaterThan(1000);
     const searchStart = Date.now();

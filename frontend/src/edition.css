@@ -1,3 +1,7 @@
+/* Keep the underlying deck fixed while this modal is open. */
+html:has(.edition-dialog[open]) { overflow: hidden; }
+.edition-options, .edition-card, .edition-copies, .edition-body { overscroll-behavior: contain; }
+
 /* Edition window: the copy and its preview on the left, the filtered gallery on the right. Theme tokens come from app.css. */
 .edition-dialog { width: min(96vw, 1320px); max-width: none; height: min(92vh, 940px); max-height: none; padding: 0; overflow: hidden; color: var(--text); background: var(--panel); border: 1px solid var(--edge-strong); border-radius: 14px; box-shadow: 0 25px 80px var(--shadow); }
 .edition-dialog[open] { display: flex; flex-direction: column; }
@@ -13,7 +17,7 @@
 .edition-subtitle { color: var(--muted); font-size: 13px; }
 .edition-header .edition-close { flex: none; min-width: 40px; min-height: 40px; border-color: var(--edge); }
 
-.edition-body { display: grid; flex: 1; grid-template-columns: minmax(290px, 380px) minmax(0, 1fr); min-height: 0; }
+.edition-body { display: grid; flex: 1; grid-template-columns: minmax(320px, 430px) minmax(0, 1fr); min-height: 0; }
 .edition-card { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 16px 20px; overflow: auto; border-right: 1px solid var(--edge); }
 /* Nothing in the column shrinks except the preview: when space runs out, the column scrolls. */
 .edition-card > * { flex-shrink: 0; }
@@ -27,8 +31,8 @@
 .edition-copy-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The preview takes the height left by the copies and the controls, so that they all stay in view together. */
-.edition-preview { position: relative; display: flex; flex: 1 1 300px; align-items: center; justify-content: center; gap: 8px; min-height: 240px; max-height: 460px; padding: 10px; background: var(--bg); border-radius: 10px; }
-.edition-preview img { display: block; width: auto; height: 100%; max-width: 100%; max-height: 420px; aspect-ratio: 63.5 / 88.9; object-fit: contain; border-radius: 4.75% / 3.4%; }
+.edition-preview { position: relative; display: flex; flex: 1 1 440px; align-items: center; justify-content: center; gap: 8px; min-height: 340px; max-height: 580px; padding: 10px; background: var(--bg); border-radius: 10px; }
+.edition-preview img { display: block; width: auto; height: 100%; max-width: 100%; max-height: 540px; aspect-ratio: 63.5 / 88.9; object-fit: contain; border-radius: 4.75% / 3.4%; }
 .edition-preview img:has(+ img), .edition-preview img + img { width: calc(50% - 4px); height: auto; max-height: 100%; }
 .edition-preview > span:not(.edition-preview-tag) { color: var(--muted); }
 .edition-preview-tag { position: absolute; top: 16px; left: 16px; padding: 3px 9px; color: var(--overlay-text); background: var(--overlay); border-radius: 999px; font-size: 12px; font-weight: 700; }

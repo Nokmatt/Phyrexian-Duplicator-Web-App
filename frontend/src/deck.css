@@ -131,27 +131,35 @@
   .deck-actions > .icon-button { min-width: 26px; min-height: 28px; padding: 0; }
 }
 
-/* Compact list: one row per card; the hover zoom shows the visual at a readable size. */
-.deck-cards.list { display: flex; flex-direction: column; gap: 6px; }
-.deck-card.is-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px 14px; padding: 6px 10px; }
-.is-row .deck-card-image { width: auto; border-radius: 4px; }
-.is-row .deck-card-image img { width: 44px; border-radius: 3px; }
-.is-row .deck-card-missing { width: 44px; padding: 0; border-radius: 4px; }
-.deck-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.is-row .deck-card-title { flex-wrap: nowrap; justify-content: flex-start; align-items: center; }
-.is-row .deck-card-title h4 { display: block; flex: 0 1 auto; min-height: 0; overflow: hidden; font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
-.is-row .deck-card-title .mana-cost { margin-left: 0; }
-.deck-row-count { color: var(--muted); font-size: 13px; font-weight: 700; }
-.is-row .deck-edition { justify-content: flex-start; }
-.is-row .deck-edition-caption { flex: 0 1 auto; text-align: left; }
-.deck-row-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
-.is-row .deck-actions { flex-wrap: nowrap; margin: 0; }
-.is-row .deck-actions .deck-choose { margin-left: 0; padding: 0 10px; font-size: 13px; font-weight: 600; }
-@media (max-width: 700px) {
-  .deck-card.is-row { grid-template-columns: auto minmax(0, 1fr); }
-  .deck-card.is-row > .deck-card-image { grid-row: span 3; align-self: start; }
-  .is-row .deck-row-meta { justify-content: flex-start; }
-  .is-row .deck-actions { flex-wrap: wrap; }
+/* Match the desktop's 48px list rhythm, including virtualized blocks. */
+.is-list .deck-virtual-chunk { margin-bottom: 0; }
+.deck-cards.list { display: grid; grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); column-gap: 12px; container-type: inline-size; }
+.deck-card.is-row { flex-direction: row; align-items: center; gap: 6px; min-height: 48px; padding: 4px; background: transparent; border: 0; border-bottom: 1px solid var(--edge); border-radius: 0; }
+.deck-card.is-row:hover, .deck-card.is-row:focus-within { background: var(--panel2); }
+.deck-row-art { position: relative; flex: none; }
+.is-row .deck-card-image { gap: 2px; width: auto; border-radius: 3px; }
+.is-row .deck-card-image img, .is-row .deck-card-missing { width: 28px; height: 39px; padding: 0; border-radius: 3px; }
+.deck-row-alert { position: absolute; right: -3px; bottom: -1px; display: flex; padding: 2px; color: var(--warn-text); background: var(--warn-bg); border-radius: 50%; pointer-events: none; }
+.deck-row-main { flex: 1; min-width: 0; }
+.deck-row-main h4 { margin: 0; font-size: 13px; line-height: 17px; }
+.deck-row-title { display: block; width: 100%; padding: 0; text-align: left; color: inherit; background: none; border: none; user-select: text; }
+.deck-row-title span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deck-row-title:hover:not(:disabled) { color: var(--link); }
+.deck-row-title .deck-edition-caption { text-align: left; font-size: 12px; font-weight: 400; }
+.is-row .mana-cost { max-width: 23%; min-width: 0; }
+.is-row .mana-symbol { width: 15px; height: 15px; }
+.is-row .mana-fallback { white-space: normal; overflow-wrap: anywhere; }
+.is-row .deck-edition, .is-row .deck-actions { flex: none; flex-wrap: nowrap; gap: 1px; margin: 0; min-height: 0; }
+.is-row .icon-button { min-width: 26px; min-height: 28px; padding: 0; }
+.is-row .deck-quantity { border: 0; background: transparent; }
+.is-row .deck-quantity input { width: 30px; min-height: 28px; font-size: 13px; }
+.is-row .deck-remove { margin-left: 4px; }
+@container (width < 380px) {
+  .deck-card.is-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 6px; }
+  .is-row .deck-row-art { grid-row: span 2; align-self: start; }
+  .is-row .mana-cost { grid-area: 1 / 3; max-width: 30cqw; }
+  .is-row .deck-edition { grid-area: 2 / 2; }
+  .is-row .deck-actions { grid-area: 2 / 3; justify-self: end; }
 }
 
 .deck-zoom { position: fixed; z-index: 40; display: flex; gap: 6px; padding: 6px; background: var(--panel); border: 1px solid var(--edge-strong); border-radius: 12px; box-shadow: 0 18px 50px var(--shadow); pointer-events: none; }

@@ -1,3 +1,4 @@
+import { Activity } from "./Activity";
 import { useState } from "react";
 
 type Usage = { bytes: number; files: number; failed: number };
@@ -28,6 +29,6 @@ export function ImageCleanup() {
       <button type="button" className="secondary" disabled={pending || !usage.files} onClick={() => void check(true)}>Vider le cache des images</button>
       <button type="button" className="secondary" disabled={pending} onClick={() => setUsage(null)}>Annuler</button>
     </> : <button type="button" className="secondary" disabled={pending} onClick={() => void check(false)}>Gérer le cache des images</button>}
-    <span role="status">{pending ? "Analyse du cache…" : message}</span>
+    {pending ? <Activity>{usage ? "Nettoyage du cache…" : "Analyse du cache…"}</Activity> : <span role="status">{message}</span>}
   </section>;
 }
