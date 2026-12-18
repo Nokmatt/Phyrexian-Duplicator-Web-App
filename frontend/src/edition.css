@@ -90,3 +90,36 @@ html:has(.edition-dialog[open]) { overflow: hidden; }
   .edition-footer-start, .edition-footer-end { flex: 1 1 100%; }
   .edition-footer-start > *, .edition-footer-end .primary { flex: 1 1 auto; }
 }
+
+.edition-window-actions { display: flex; flex: none; align-items: center; gap: 8px; }
+.edition-window-actions [aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+.edition-dialog:not([data-zoom=normal]) {
+  width: 100vw; height: 100dvh; border-radius: 0;
+  .edition-body { grid-template-columns: minmax(0, 56%) minmax(0, 1fr); }
+  .edition-card { padding: 8px 12px 16px; }
+  .edition-preview {
+    order: -1; flex: none; height: max(360px, 100dvh - 200px);
+    min-height: 0; max-height: none; padding: 4px;
+  }
+  .edition-preview img { width: auto; height: 100%; max-height: 100%; }
+  .edition-preview img:has(+ img), .edition-preview img + img { max-width: calc(50% - 4px); }
+  .edition-list { overflow: auto; overscroll-behavior: contain; }
+  .edition-options { min-height: 160px; }
+}
+.edition-dialog[data-zoom=actual] .edition-card .edition-preview {
+  overflow: auto; overscroll-behavior: contain; align-items: flex-start; justify-content: flex-start;
+  img { flex: none; margin: auto; max-width: none; max-height: none; width: auto; height: auto; aspect-ratio: auto; border-radius: 0; }
+}
+@media (max-width: 900px) {
+  .edition-window-actions button span { display: none; }
+  .edition-window-actions .small { min-width: 40px; min-height: 40px; }
+  .edition-dialog:not([data-zoom=normal]) .edition-list { overflow: visible; }
+  .edition-dialog:not([data-zoom=normal]) .edition-preview { height: min(132vw, 75dvh); }
+}
+@media (max-width: 600px), (max-height: 610px) {
+  .edition-header { padding: 10px 12px; align-items: center; gap: 6px; }
+  .edition-header h2 { font-size: 15px; max-height: 3.8em; overflow: auto; }
+  .edition-header .edition-subtitle, .edition-overline { display: none; }
+  .edition-window-actions { gap: 4px; }
+  .edition-footer { max-height: 32dvh; overflow: auto; }
+}

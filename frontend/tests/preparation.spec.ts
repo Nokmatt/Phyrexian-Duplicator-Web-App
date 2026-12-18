@@ -507,3 +507,62 @@ for (const width of [1440, 390]) test(`liste compacte à ${width}px : survol, é
   await row.getByRole("button", {name:/de l’impression/}).click();
   await expect(page.getByRole("dialog", {name:"Retirer des exemplaires"})).toBeVisible();
 });
+
+test("les onglets gardent le deck et la navigation clavier", async ({ page }) => {
+  await page.route("**/api/decks", route => route.fulfill({ json: [] }));
+  await serve(page, [entry(0, "Island", [card("a", "Island", "M10")], { a: 300 })]);
+  const tabs = page.getByRole("tab");
+  await expect(tabs).toHaveText(["Préparation", "Impression", "Gestion des decks"]);
+  await tabs.nth(0).press("ArrowRight");
+  await expect(page.getByRole("tabpanel", { name: "Impression" })).toBeVisible();
+  await page.getByLabel("Nom du fichier PDF").fill("Mon deck.pdf");
+  await tabs.nth(1).press("End");
+  await expect(page.getByRole("tabpanel", { name: "Gestion des decks" })).toBeVisible();
+  await tabs.nth(2).press("ArrowLeft");
+  await expect(page.getByLabel("Nom du fichier PDF")).toHaveValue("Mon deck.pdf");
+  await tabs.nth(1).press("Home");
+  await expect(page.getByRole("button", { name: "Choisir l’édition de Island", exact: true })).toBeVisible();
+});
+
+test("appliquer à tous reprend l’exemplaire actif, permet l’annulation et ne touche pas aux autres cartes", async ({page}) => {
+  const calls = await serve(page, [
+    entry(0, "Island", [card("a", "Island", "M10"), card("b", "Island", "LTR")], {a: 300, b: 297}, 3),
+    entry(1, "Forest", [card("c", "Forest", "M10")], { c: 300 }),
+  ]);
+  const dialog = page.getByRole("dialog");
+  const copies = dialog.getByRole("navigation", {name: "Exemplaires"}).getByRole("button");
+  for (const confirm of [false, true]) {
+    await page.getByRole("button", {name: "Choisir l’édition de Island", exact: true}).click();
+    await expect(copies.first()).toContainText("M10");
+    await copies.nth(2).click();
+    await dialog.locator('[data-printing-id="b"]').click();
+    await dialog.getByRole("button", {name: "Appliquer à tous", exact: true}).click();
+    await expect(copies).toHaveText([/LTR/, /LTR/, /LTR/]);
+    await expect(copies.nth(2)).toHaveAttribute("aria-pressed", "true");
+    await dialog.getByRole("button", { name: confirm ? "Appliquer les choix" : "Annuler", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+  expect(calls.filter(call => call.method === "PUT")).toEqual([{ method: "PUT", path: "/entries/0/selections",
+    body: Array(3).fill({ printing_id: "b", face_mode: "both" }) }]);
+});
+
+for (const mobile of [false, true]) test(`aperçu original agrandi et taille réelle (${mobile ? "mobile" : "bureau"})`, async ({page}) => {
+  await page.setViewportSize(mobile ? {width: 390, height: 844} : {width: 1500, height: 960});
+  await serve(page, [entry(0, "Island", [card("a", "Island", "M10")], {a: 300})]);
+  await page.route("**/images/a-image", route => route.fulfill({ contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="750" height="1050"><rect width="750" height="1050"/></svg>' }));
+  await page.getByRole("button", {name: "Choisir l’édition de Island", exact: true}).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", {name: "Appliquer à tous"})).toHaveCount(0);
+  const image = dialog.locator(".edition-preview img");
+  await expect(image).toBeVisible();
+  const before = await image.evaluate(img => img.clientWidth);
+  await dialog.getByRole("button", {name: "Agrandir l’aperçu"}).click();
+  await expect.poll(() => image.evaluate(img => (img as HTMLImageElement).currentSrc)).toMatch(/images\/a-image$/);
+  await expect.poll(() => image.evaluate(img => img.clientWidth)).toBeGreaterThan(before);
+  await dialog.getByRole("button", {name: "Afficher à 100 %"}).click();
+  await expect(image).toHaveCSS("width", "750px");
+  await expect(image).toHaveCSS("height", "1050px");
+  await dialog.getByRole("button", {name: "Réduire l’aperçu"}).click();
+  await expect(dialog).toHaveAttribute("data-zoom", "normal");
+});

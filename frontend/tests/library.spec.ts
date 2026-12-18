@@ -15,7 +15,7 @@ test("enregistrer puis rouvrir un deck de la bibliothèque", async ({page}) => {
  await expect(page.getByLabel("Nom du deck")).toHaveValue("Savra");
  await page.getByRole("button",{name:"Enregistrer",exact:true}).click();
  expect(saved).toEqual({name:"Savra",duplex:false,back_mode:"official"});
- await page.getByRole("button",{name:"Gestion des decks"}).click();
+ await page.getByRole("tab",{name:"Gestion des decks"}).click();
  await expect(page.getByRole("heading",{name:"Savra"})).toBeVisible();
  await page.getByRole("button",{name:"Ouvrir",exact:true}).click();
  await expect(page.getByText("Préparation terminée.")).toBeVisible();
@@ -26,7 +26,7 @@ test("importe une archive desktop depuis la bibliothèque", async ({page}) => {
  await page.route("**/api/decks",r=>r.fulfill({json:[]}));
  let received=false;
  await page.route("**/api/decks/import-desktop",r=>{received=true;return r.fulfill({status:201,json:{id:"desktop",name:"Ancien deck",metadata:{}}});});
- await page.goto("/"); await page.getByRole("button",{name:"Gestion des decks"}).click();
+ await page.goto("/"); await page.getByRole("tab",{name:"Gestion des decks"}).click();
  const label=page.getByText("Importer un deck desktop (.zip)");
  await label.locator("input").setInputFiles({name:"deck.zip",mimeType:"application/zip",buffer:Buffer.from("test")});
  await expect(page.getByRole("heading",{name:"Ancien deck"})).toBeVisible();
@@ -89,4 +89,13 @@ test("la reprise ne propose que la sauvegarde automatique la plus récente", asy
  await expect(page.getByText("Cartes préparées : 3 / 10")).toBeVisible();
  await expect(page.getByText("Cartes préparées : 1 / 10")).toHaveCount(0);
  await expect(page.getByText("Ancien deck")).toHaveCount(0);
+});
+
+test("sans deck, le clavier saute l’onglet Impression indisponible", async ({page}) => {
+  await page.route("**/api/decks", route => route.fulfill({ json: [] }));
+  await page.goto("/");
+  await expect(page.getByRole("tab", {name:"Impression"})).toBeDisabled();
+  await page.getByRole("tab", {name:"Préparation"}).press("ArrowRight");
+  await expect(page.getByRole("tab", {name:"Gestion des decks"})).toBeFocused();
+  await expect(page.getByRole("tabpanel", {name:"Gestion des decks"})).toBeVisible();
 });
