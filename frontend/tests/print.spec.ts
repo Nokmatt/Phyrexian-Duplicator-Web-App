@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "./fixtures";
 
 test("l'impression suit l'indice de la face et permet de corriger la bonne copie", async ({page}) => {
@@ -34,8 +35,10 @@ test("export recto verso et téléchargement après succès", async ({page}) => 
  await page.route("**/api/preparations",r=>r.fulfill({status:202,json:{job_id:"job"}}));
  await page.route("**/api/preparations/job",r=>r.fulfill({json:job}));
  await page.route("**/images/*/thumbnail",r=>r.fulfill({status:204}));
+ let release!: () => void;
+ const pending = new Promise<void>(resolve => { release = resolve; });
  let sent:unknown;
- await page.route("**/api/preparations/job/exports",async r=>{sent=r.request().postDataJSON();await r.fulfill({status:202,json:{job_id:"export"}});});
+ await page.route("**/api/preparations/job/exports",async r=>{sent=r.request().postDataJSON();await pending;await r.fulfill({status:202,json:{job_id:"export"}});});
  await page.route("**/api/exports/export",r=>r.fulfill({json:{job_id:"export",status:"complete",stage:"Terminé",completed:1,total:1,problems:[],cancellation_requested:false}}));
  await page.goto("/"); await page.getByLabel("Decklist",{exact:true}).fill("Savra");
  await page.getByRole("button",{name:/Préparer les visuels/}).click();
@@ -44,7 +47,22 @@ test("export recto verso et téléchargement après succès", async ({page}) => 
  await page.getByLabel("Imprimer en recto verso").check();
  await expect(page.getByLabel("Dos Magic classique")).toBeChecked();
  await page.getByRole("button",{name:"Générer le PDF"}).click();
+ await expect(page.getByText("Préparation du PDF…")).toBeVisible();
+ await expect(page.getByRole("button",{name:"Générer le PDF"})).toBeDisabled();
+ release();
+ await expect(page.getByRole("progressbar", { name: "Progression de génération" })).toBeVisible();
  await expect(page.getByRole("link",{name:"Télécharger le PDF"})).toHaveAttribute("href","/api/exports/export/download");
+ // The download is a link styled as a primary action in both palettes.
+ const download = page.getByRole("link", {name:"Télécharger le PDF"});
+ for (const theme of ["dark", "light"]) {
+   if (theme === "light") await page.getByRole("button", {name:/Mode clair/}).click();
+   await page.mouse.move(0, 0);
+   const colors = (el: Element) => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor];
+   expect(await download.evaluate(colors)).toEqual(await page.locator(".print-panel form .primary").evaluate(colors));
+   const contrast = await new AxeBuilder({page}).include(".print-download").withRules(["color-contrast"]).analyze();
+   expect(contrast.violations).toEqual([]);
+   expect(contrast.incomplete).toEqual([]);
+ }
  expect(sent).toEqual({filename:"Deck-savraqueenofthegolgari.pdf",duplex:true,back_mode:"official"});
 });
 

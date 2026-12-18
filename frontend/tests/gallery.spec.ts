@@ -77,3 +77,29 @@ test("la sélection de face est transmise à l’application", async ({page}) =>
   await dialog.getByRole("button",{name:"Appliquer les choix"}).click();
   expect(saved).toEqual([{printing_id:"one",face_mode:"face2"}]);
 });
+
+for (const mobile of [false, true]) test(`défilement isolé (${mobile ? "mobile" : "bureau"})`, async ({ page }) => {
+  await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1200, height: 800 });
+  const candidates = Array.from({ length: 30 }, (_, i) => ({ id: `scroll-${i}`, name: "Island", lang: "en", set_name: `Set ${i}` }));
+  const snapshot = { job_id: "scroll", status: "complete", stage: "Terminé", completed: 1, total: 1, problems: [], entries: [{ index: 0, name: "Island", quantity: 1, board: "mainboard", candidates, selected: candidates[0], selected_images: [], copy_selections: [{ printing_id: candidates[0].id, face_mode: "both" }] }] };
+  await page.route("**/api/preparations", r => r.fulfill({ status: 202, json: { job_id: "scroll" } }));
+  await page.route("**/api/preparations/scroll", r => r.fulfill({ json: snapshot }));
+  await page.route("**/printings/*/images", r => r.fulfill({ json: { images: [] } }));
+  await page.goto("/");
+  await page.getByLabel("Decklist", { exact: true }).fill("Island");
+  await page.getByRole("button", { name: /Préparer les visuels/ }).click();
+  await page.getByRole("button", { name: "Choisir l’édition", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const scroller = dialog.locator(mobile ? ".edition-body" : ".edition-options");
+  const before = await page.evaluate(() => window.scrollY);
+  await scroller.hover();
+  await page.mouse.wheel(0, 550);
+  await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await scroller.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await page.mouse.wheel(0, 1000);
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  await expect(page.locator("html")).toHaveCSS("overflow", "hidden");
+  await dialog.getByRole("button", { name: "Fermer", exact: true }).click();
+  await expect(page.locator("html")).not.toHaveCSS("overflow", "hidden");
+});

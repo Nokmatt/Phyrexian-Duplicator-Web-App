@@ -1,3 +1,4 @@
+import { Activity } from "./Activity";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { DEFAULT_DECK_UI, DeckView, type BatchResult, type DeckUiState, type SelectionChange } from "./DeckView";
@@ -68,6 +69,7 @@ function App() {
   const [showLibrary, setShowLibrary] = useState(false); const [libraryRevision, setLibraryRevision] = useState(0);
   const [showPrint, setShowPrint] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [pendingAction, setPendingAction] = useState("");
   const file = useRef<HTMLInputElement>(null);
   const [recover, setRecover] = useState<Job | null>(null);
   // The request of each preparation started here, so that a stopped one can resume with the same list.
@@ -158,10 +160,23 @@ function App() {
     setSettingsOpen(false); setAdding(false); setCustomOpen(false);
     setJob(next);
   }
+  async function readDeck(input: HTMLInputElement) {
+    const selected = input.files?.[0];
+    if (!selected) return;
+    setPendingAction("Lecture de la liste de cartes…");
+    setError("");
+    try {
+      setSource(await selected.text());
+      setKind("text");
+      setSettingsOpen(true);
+    } catch { setError("Lecture de la liste impossible."); }
+    finally { input.value = ""; setPendingAction(""); }
+  }
   async function start(event: React.FormEvent) {
     event.preventDefault(); setError("");
     if (!fr && !en) { setError("Choisis au moins une langue pour la recherche."); return; }
     primeCompletionSound();
+    setPendingAction("Envoi du deck…");
     const request: StartRequest = { kind, source, languages: [...(fr ? ["fr"] : []), ...(en ? ["en"] : [])], include_tokens: tokens };
     try {
       const result = await api("/api/preparations", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(request) });
@@ -169,18 +184,21 @@ function App() {
       begin(waitingJob(result.job_id, "En attente"));
     }
     catch (e) { setError(failure(e, "Préparation impossible.")); }
+    finally { setPendingAction(""); }
   }
   /** Start the stopped preparation again: the server keeps the editions already chosen. */
   async function resume() {
     const request = job && requests[job.job_id];
     if (!job || !request) return;
     setError(""); primeCompletionSound();
+    setPendingAction("Reprise de la préparation…");
     try {
       const result = await api("/api/preparations", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ...request, resume_from: job.job_id }) });
       setRequests(current => ({ ...current, [result.job_id]: request }));
       begin(waitingJob(result.job_id, "En attente"));
     }
     catch (e) { setError(failure(e, "Reprise impossible.")); }
+    finally { setPendingAction(""); }
   }
   async function addCards(event: React.FormEvent) {
     event.preventDefault(); if (!job || !addition.trim()) return;
@@ -207,12 +225,14 @@ function App() {
     catch(e) {setError(failure(e,"Enregistrement impossible."));} finally {setAddingBusy(false);}
   }
   async function stop() {
-    if (!job) return;
+    if (!job || pendingAction) return;
+    setPendingAction("Demande d’arrêt…");
     try {
       const result: Job = await api(`/api/preparations/${job.job_id}/cancel`, { method: "POST" });
       setJob(current => current?.job_id === job.job_id && ["queued", "running"].includes(current.status)
         ? result : current);
     } catch (e) { setError(failure(e, "Arrêt impossible.")); }
+    finally { setPendingAction(""); }
   }
 
   // ------------------------------------------------------------ Deck changes
@@ -376,23 +396,24 @@ function App() {
         <div className="panel-heading"><div><span className="eyebrow">TON DECK</span><h2 id="import-title">Importer les cartes</h2>
           {!showSettings && <p className="settings-summary">{settingsSummary}</p>}</div>
           <div className="panel-actions">
-            {showSettings && <button className="secondary" type="button" onClick={() => file.current?.click()}>Importer un fichier</button>}
+            {showSettings && <button className="secondary" type="button" disabled={!!pendingAction} onClick={() => file.current?.click()}>Importer un fichier</button>}
             {job && <button className="secondary" type="button" aria-expanded={showSettings} aria-controls="import-settings" onClick={() => setSettingsOpen(!showSettings)}>
               {showSettings ? "Masquer les paramètres" : "Afficher les paramètres"} <Icon name={showSettings ? "chevronUp" : "chevronDown"} /></button>}
           </div>
-          <input ref={file} type="file" accept=".txt,text/plain" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) { setSource(await f.text()); setKind("text"); setSettingsOpen(true); } e.target.value = ""; }} />
+          <input ref={file} type="file" accept=".txt,text/plain" hidden onChange={e => void readDeck(e.currentTarget)} />
         </div>
         {showSettings && <form id="import-settings" onSubmit={start}><fieldset className="mode"><legend>Source du deck</legend><label><input type="radio" checked={kind === "text"} onChange={() => setKind("text")} /> Decklist à coller</label><label><input type="radio" checked={kind === "url"} onChange={() => setKind("url")} /> Lien public</label></fieldset>
           <label className="field-label" htmlFor="source">{kind === "text" ? "Decklist" : "URL Moxfield, Archidekt ou EDHREC"}</label>{kind === "text" ? <textarea id="source" value={source} onChange={e => setSource(e.target.value)} placeholder={'1 Sol Ring\n1 Forest\n//Commander\n1 Nom du commandant'} rows={5} required /> : <input id="source" type="url" value={source} onChange={e => setSource(e.target.value)} placeholder="https://…" required />}
-          <div className="form-footer"><fieldset className="options"><legend>Recherche</legend><label><input type="checkbox" checked={fr} onChange={e => setFr(e.target.checked)} /> Français</label><label><input type="checkbox" checked={en} onChange={e => setEn(e.target.checked)} /> Anglais</label><label><input type="checkbox" checked={tokens} onChange={e => setTokens(e.target.checked)} /> Tokens associés</label></fieldset><button className="primary" disabled={!!busy}>{job ? "Préparer un nouveau deck" : "Préparer les visuels"} <span aria-hidden="true">→</span></button></div>
+          <div className="form-footer"><fieldset className="options"><legend>Recherche</legend><label><input type="checkbox" checked={fr} onChange={e => setFr(e.target.checked)} /> Français</label><label><input type="checkbox" checked={en} onChange={e => setEn(e.target.checked)} /> Anglais</label><label><input type="checkbox" checked={tokens} onChange={e => setTokens(e.target.checked)} /> Tokens associés</label></fieldset><button className="primary" disabled={!!busy || !!pendingAction}>{job ? "Préparer un nouveau deck" : "Préparer les visuels"} <span aria-hidden="true">→</span></button></div>
           {job && <p className="form-note">Une nouvelle préparation remplace le deck affiché. Il reste récupérable dans la gestion des decks s’il a été enregistré.</p>}
         </form>}
+        {pendingAction && <Activity>{pendingAction}</Activity>}
         {error && !adding && !customOpen && <p role="alert" className="error">{error}</p>}
       </section>
       {job && <PreparationProgress job={job} onStop={() => void stop()} />}
       {job && ["cancelled", "failed"].includes(job.status) && <p className="recovery-actions">
-        {requests[job.job_id] && <button className="primary" title="Même liste ; les éditions déjà choisies sont conservées." onClick={() => void resume()}>Reprendre la préparation</button>}
-        <button className="secondary" disabled={addingBusy} onClick={()=>void saveCheckpoint()}>Enregistrer la préparation interrompue</button>
+        {requests[job.job_id] && <button className="primary" disabled={!!pendingAction || addingBusy} title="Même liste ; les éditions déjà choisies sont conservées." onClick={() => void resume()}>Reprendre la préparation</button>}
+        <button className="secondary" disabled={addingBusy || !!pendingAction} onClick={()=>void saveCheckpoint()}>{addingBusy ? <Activity>Enregistrement…</Activity> : "Enregistrer la préparation interrompue"}</button>
         {recover && <button className="secondary" onClick={() => {setJob(recover); setRecover(null);}}>Reprendre le deck précédent</button>}</p>}
       {job && (job.entries.length > 0 || !!job.pending?.length || complete) && <section className="deck-panel" aria-labelledby="deck-title">
         <header className="deck-header">
@@ -406,8 +427,8 @@ function App() {
         </header>
         {complete && (adding || customOpen) && <div className="add-cards">
           {error && <p role="alert" className="error">{error}</p>}
-          {customOpen && <form onSubmit={addCustom} aria-label="Carte personnalisée"><div className="add-grid"><div><label htmlFor="custom-name">Nom de la carte</label><input id="custom-name" value={customName} onChange={event => setCustomName(event.target.value)} required maxLength={200} /></div><div><label htmlFor="custom-type">Type</label><select id="custom-type" value={customType} onChange={event => setCustomType(event.target.value)}>{["Créature","Planeswalker","Bataille","Éphémère","Rituel","Artefact","Enchantement","Terrain","Parenté","Plan","Phénomène","Stratagème","Conspiration","Donjon","Avant-garde","Token"].map(type => <option key={type}>{type}</option>)}</select></div><div><label htmlFor="custom-quantity">Quantité</label><input id="custom-quantity" type="number" min="1" max="500" required value={customQuantity} onChange={event => setCustomQuantity(Number(event.target.value))} /></div></div><label htmlFor="custom-image">Image personnalisée</label><input id="custom-image" type="file" accept="image/png,image/jpeg,image/webp" required onChange={event => setCustomImage(event.target.files?.[0] || null)} /><p>Image conseillée : 750 × 1 050 px minimum · 300 DPI · format vertical.</p><div className="add-actions"><button type="button" className="secondary" onClick={() => setCustomOpen(false)}>Annuler</button><button type="submit" className="primary" disabled={addingBusy}>Ajouter la carte</button></div></form>}
-          {adding && <form onSubmit={addCards} aria-label="Ajouter des cartes"><label htmlFor="addition">Cartes à ajouter</label><textarea id="addition" value={addition} onChange={event => setAddition(event.target.value)} rows={4} required placeholder="1 Sol Ring" /><p>Une carte par ligne. Le deck déjà préparé reste disponible en cas d’arrêt.</p><div className="add-actions"><button type="button" className="secondary" onClick={() => setAdding(false)}>Annuler</button><button type="submit" className="primary" disabled={addingBusy || (!fr && !en)}>{addingBusy ? "Ajout…" : "Préparer ces cartes"}</button></div></form>}
+          {customOpen && <form onSubmit={addCustom} aria-label="Carte personnalisée"><div className="add-grid"><div><label htmlFor="custom-name">Nom de la carte</label><input id="custom-name" value={customName} onChange={event => setCustomName(event.target.value)} required maxLength={200} /></div><div><label htmlFor="custom-type">Type</label><select id="custom-type" value={customType} onChange={event => setCustomType(event.target.value)}>{["Créature","Planeswalker","Bataille","Éphémère","Rituel","Artefact","Enchantement","Terrain","Parenté","Plan","Phénomène","Stratagème","Conspiration","Donjon","Avant-garde","Token"].map(type => <option key={type}>{type}</option>)}</select></div><div><label htmlFor="custom-quantity">Quantité</label><input id="custom-quantity" type="number" min="1" max="500" required value={customQuantity} onChange={event => setCustomQuantity(Number(event.target.value))} /></div></div><label htmlFor="custom-image">Image personnalisée</label><input id="custom-image" type="file" accept="image/png,image/jpeg,image/webp" required onChange={event => setCustomImage(event.target.files?.[0] || null)} /><p>Image conseillée : 750 × 1 050 px minimum · 300 DPI · format vertical.</p><div className="add-actions"><button type="button" className="secondary" onClick={() => setCustomOpen(false)}>Annuler</button><button type="submit" className="primary" disabled={addingBusy}>{addingBusy ? <Activity>Ajout de la carte…</Activity> : "Ajouter la carte"}</button></div></form>}
+          {adding && <form onSubmit={addCards} aria-label="Ajouter des cartes"><label htmlFor="addition">Cartes à ajouter</label><textarea id="addition" value={addition} onChange={event => setAddition(event.target.value)} rows={4} required placeholder="1 Sol Ring" /><p>Une carte par ligne. Le deck déjà préparé reste disponible en cas d’arrêt.</p><div className="add-actions"><button type="button" className="secondary" onClick={() => setAdding(false)}>Annuler</button><button type="submit" className="primary" disabled={addingBusy || (!fr && !en)}>{addingBusy ? <Activity>Ajout…</Activity> : "Préparer ces cartes"}</button></div></form>}
         </div>}
         {deckError && <p role="alert" className="error deck-error">{deckError}<button type="button" className="icon-button" aria-label="Masquer ce message" onClick={() => setDeckError("")}><Icon name="close" /></button></p>}
         {job.entries.length > 0 ? <PreparedDeck entries={job.entries} problems={job.problems} jobId={job.job_id} editable={complete} measured={measured}
@@ -418,7 +439,8 @@ function App() {
           {job.pending.map((name, i) => <li key={i + job.entries.length} title={name}>{name}</li>)}
         </ul>}
         {complete && <div className="deck-footer">
-          <p role={draftProblem ? "alert" : "status"} className={draftProblem ? "error" : "draft-status"}>{draftProblem ? draftText : <><Icon name="check" /> {draftText}</>}</p>
+          <p role={draftProblem ? "alert" : "status"} className={draftProblem ? "error" : "draft-status"}>{!draftProblem && (settingsPending || draftStatus?.pending || !draftStatus?.saved
+            ? <span className="spinner" aria-hidden="true" /> : <Icon name="check" />)}{draftText}</p>
           <button className="primary" type="button" disabled={!printable} onClick={openPrint}>Continuer vers l’impression <span aria-hidden="true">→</span></button>
         </div>}
       </section>}

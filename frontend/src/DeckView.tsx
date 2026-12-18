@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Activity, Visual } from "./Activity";
 import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import "./deck.css";
 import { ManaCost } from "./ManaCost";
@@ -16,12 +17,12 @@ export type { CardImage, DeckEntry, Printing } from "./deckModel";
 
 export type ReviewState = { indexes: number[] | null; saved: { query: string; section: SectionKey | null } };
 export type DeckUiState = {
-  query: string; section: SectionKey | null; layout: "grid" | "list"; columns: number; hoverZoom: boolean;
+  query: string; section: SectionKey | null; layout: "grid" | "list"; columns: number; listColumns: number; hoverZoom: boolean;
   filtersOpen: boolean; editionFilters: EditionFilters; extension: string; review: ReviewState | null;
 };
 /** Desktop defaults: grid of six cards per row, hover zoom in the list. */
 export const DEFAULT_DECK_UI: DeckUiState = {
-  query: "", section: null, layout: "grid", columns: 6, hoverZoom: true, filtersOpen: false,
+  query: "", section: null, layout: "grid", columns: 6, listColumns: 2, hoverZoom: true, filtersOpen: false,
   editionFilters: DEFAULT_EDITION_FILTERS, extension: "", review: null,
 };
 export type SelectionChange = { index: number; choices: CopyChoice[] };
@@ -44,6 +45,8 @@ const COLUMN_CHOICES = [3, 4, 5, 6, 7, 8];
 const TILE_MIN_WIDTH = 150;
 const GAP = 12;
 const CHUNK_SIZE = 24;
+const LIST_ROW_HEIGHT = 48;
+const LIST_MIN_WIDTH = 380;
 const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
 
 /** Faces shown for the card: the common choice, or the first copy's when the copies differ. */
@@ -142,7 +145,7 @@ const DeckCard = memo(function DeckCard({ entry, jobId, layout, wide, editable, 
   const next = stepping ? neighbourPrinting(entry, uniform!.printing_id, 1, offered) : null;
   const twoFaces = uniform !== null && hasTwoImages(shown, allImages);
   const mana = manaCost(entry);
-  const caption = uniform || copies.length <= 1 ? editionCaption(shown) : `Éditions par exemplaire (${copies.length})`;
+  const caption = busy ? "Mise à jour…" : uniform || copies.length <= 1 ? editionCaption(shown) : `Éditions par exemplaire (${copies.length})`;
   const thumbnail = (image: CardImage) => `/api/preparations/${encodeURIComponent(jobId)}/images/${encodeURIComponent(image.asset_id)}/thumbnail`;
 
   async function run(task: () => Promise<unknown>) {
@@ -172,17 +175,17 @@ const DeckCard = memo(function DeckCard({ entry, jobId, layout, wide, editable, 
     onMouseEnter: (event: React.MouseEvent<HTMLElement>) => onZoom(images, event.currentTarget),
     onMouseLeave: onZoomEnd, onFocus: (event: React.FocusEvent<HTMLElement>) => onZoom(images, event.currentTarget), onBlur: onZoomEnd,
   } : {};
-  const media = <button type="button" className="deck-card-image" disabled={!editable}
+  const media = <button type="button" className="deck-card-image" disabled={!editable || busy}
     onClick={event => onChoose(entry, event.currentTarget)} {...zoomHandlers}
     aria-label={`${images.length ? "" : "Visuel indisponible · "}Choisir l’édition de ${entry.name}`}>
-    {images.length ? images.map((image, position) => <img decoding="async" key={`${image.asset_id}-${position}`} loading="lazy" src={thumbnail(image)}
+    {images.length ? images.map((image, position) => <Visual decoding="async" key={`${image.asset_id}-${position}`} loading="lazy" src={thumbnail(image)}
       width="220" height="307" alt="" />) : <span className="deck-card-missing"><Icon name="warning" size={layout === "list" ? 14 : 22} />{layout === "grid" && "Visuel indisponible"}</span>}
     {layout === "grid" && editable && <span className="deck-card-cue" aria-hidden="true"><Icon name="editions" size={14} /> Changer d’édition</span>}
   </button>;
   const editionStepper = <div className="deck-edition">
     {stepping && <button type="button" className="icon-button" aria-label={`Édition précédente de ${entry.name}`} title="Édition précédente"
       disabled={!previous || busy} onClick={() => step(previous)}><Icon name="previous" /></button>}
-    <span className="deck-edition-caption" title={caption}>{caption}</span>
+    {layout === "grid" && <span className="deck-edition-caption" title={caption}>{caption}</span>}
     {stepping && <button type="button" className="icon-button" aria-label={`Édition suivante de ${entry.name}`} title="Édition suivante"
       disabled={!next || busy} onClick={() => step(next)}><Icon name="next" /></button>}
   </div>;
@@ -205,9 +208,9 @@ const DeckCard = memo(function DeckCard({ entry, jobId, layout, wide, editable, 
       <button type="button" className="icon-button" aria-label={`Ajouter un exemplaire de ${entry.name}`} title="Ajouter un exemplaire"
         disabled={!editable || busy || entry.quantity >= 500} onClick={() => void run(() => onQuantity(entry, entry.quantity + 1))}><Icon name="plus" /></button>
     </div>
-    <button type="button" className="icon-button deck-choose" aria-label="Choisir l’édition" disabled={!editable}
+    {layout === "grid" && <button type="button" className="icon-button deck-choose" aria-label="Choisir l’édition" disabled={!editable || busy}
       title={entry.quantity > 1 ? `Choisir l’édition par exemplaire (${entry.quantity})` : "Choisir l’édition"}
-      onClick={event => onChoose(entry, event.currentTarget)}><Icon name="editions" />{layout === "list" && <span>Choisir l’édition</span>}</button>
+      onClick={event => onChoose(entry, event.currentTarget)}><Icon name="editions" /></button>}
     <button type="button" className="icon-button deck-remove" aria-label={`Retirer ${entry.name} de l’impression`} title="Retirer de l’impression…"
       disabled={!editable || busy} onClick={event => onRemove(entry, event.currentTarget)}><Icon name="trash" /></button>
   </div>;
@@ -217,13 +220,27 @@ const DeckCard = memo(function DeckCard({ entry, jobId, layout, wide, editable, 
     </select></label>;
   if (layout === "list") return <article className={`deck-card is-row${busy ? " is-busy" : ""}`} id={`deck-card-${entry.index}`}
     data-entry-index={entry.index} aria-labelledby={titleId} aria-busy={busy || undefined}>
-    {media}
-    <div className="deck-row-main">
-      <div className="deck-card-title"><h4 id={titleId} title={entry.name}>{entry.name}</h4>{mana && <ManaCost cost={mana} />}
-        {entry.quantity > 1 && <span className="deck-row-count">×{entry.quantity}</span>}</div>
-      {editionStepper}
+    <div className="deck-row-art">
+      {media}
+      {(quality.low || quality.unavailable) && <span className="deck-row-alert" aria-hidden="true"><Icon name="warning" size={12} /></span>}
     </div>
-    <div className="deck-row-meta">{meta}</div>
+    <div className="deck-row-main">
+      <h4 id={titleId}>
+        <button type="button" className="deck-row-title" disabled={!editable || busy} {...zoomHandlers}
+          title={`${entry.name} — ${caption} · ${quality.dpi === null ? "DPI ?" : Math.round(quality.dpi) + " DPI"}`}
+          onClick={event => {
+            const selection = window.getSelection();
+            if (event.detail && selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return;
+            onChoose(entry, event.currentTarget);
+          }}>
+          <span>{entry.name}</span>
+          <span className="deck-edition-caption">{caption}</span>
+        </button>
+      </h4>
+      <span className="sr-only">{meta}</span>
+    </div>
+    {mana && <ManaCost cost={mana} />}
+    {stepping && (previous || next) && editionStepper}
     {actions}
   </article>;
   return <article className={`deck-card${wide ? " is-wide" : ""}${busy ? " is-busy" : ""}`} id={`deck-card-${entry.index}`}
@@ -249,6 +266,11 @@ export function DeckView({ entries, problems, jobId, editable, measured, ui, onU
   const searchId = useId(); const panelId = useId(); const extensionId = useId();
   const [width, setWidth] = useState(1200);
   const [notice, setNotice] = useState<{ text: string; undo?: SelectionChange[] } | null>(null);
+  const [restoring, setRestoring] = useState<number | null>(null);
+  async function restore(entry: DeckEntry) {
+    setRestoring(entry.index);
+    try { await onQuantity(entry, 1); } finally { setRestoring(null); }
+  }
   const [applying, setApplying] = useState(false);
   const [zoom, setZoom] = useState<{ images: CardImage[]; top: number; left: number } | null>(null);
   const deferredQuery = useDeferredValue(ui.query);
@@ -270,7 +292,8 @@ export function DeckView({ entries, problems, jobId, editable, measured, ui, onU
 
   // A tile never gets narrower than TILE_MIN_WIDTH: only the counts that fit are offered.
   const fitting = Math.max(1, Math.floor((width + GAP) / (TILE_MIN_WIDTH + GAP)));
-  const columns = ui.layout === "grid" ? Math.min(ui.columns, fitting) : 1;
+  const listFitting = Math.max(1, Math.floor((width + GAP) / (LIST_MIN_WIDTH + GAP)));
+  const columns = ui.layout === "grid" ? Math.min(ui.columns, fitting) : Math.min(ui.listColumns, listFitting);
   const columnChoices = COLUMN_CHOICES.filter(count => count <= fitting);
   const active = useMemo(() => entries.filter(entry => entry.quantity > 0), [entries]);
   const removed = useMemo(() => entries.filter(entry => entry.quantity <= 0), [entries]);
@@ -426,8 +449,12 @@ export function DeckView({ entries, problems, jobId, editable, measured, ui, onU
             <span className="segmented-label" aria-hidden="true">Par ligne</span>
             {columnChoices.map(count => <button key={count} type="button" aria-pressed={columns === count}
               aria-label={`${count} cartes par ligne`} onClick={() => update({ columns: count })}>{count}</button>)}
-          </div> : <label className="deck-zoom-toggle"><input type="checkbox" checked={ui.hoverZoom}
-            onChange={event => update({ hoverZoom: event.target.checked })} /> Agrandir au survol</label>}
+          </div> : <><div className="segmented deck-columns" role="group" aria-label="Colonnes de la liste">
+            <span className="segmented-label" aria-hidden="true">Colonnes</span>
+            {[2, 3].map(count => <button key={count} type="button" disabled={count > listFitting} aria-pressed={columns === count}
+              aria-label={`${count} colonnes`} onClick={() => update({ listColumns: count })}>{count}</button>)}
+          </div><label className="deck-zoom-toggle"><input type="checkbox" checked={ui.hoverZoom}
+            onChange={event => update({ hoverZoom: event.target.checked })} /> Agrandir au survol</label></>}
         </div>
       </div>
       {!ui.filtersOpen && filterLabels.length > 0 && <p className="deck-filter-summary">Éditions proposées : {filterLabels.join(" · ")}</p>}
@@ -450,7 +477,7 @@ export function DeckView({ entries, problems, jobId, editable, measured, ui, onU
             {extensions.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
           </select>
           <button type="button" className="secondary small" disabled={!ui.extension || !editable || applying} onClick={() => void applyExtension()}>
-            {applying ? "Application…" : "Appliquer à tout le deck"}</button>
+            {applying ? <Activity>Application…</Activity> : "Appliquer à tout le deck"}</button>
         </div>
         <p className="deck-filter-help">Ces filtres règlent les éditions proposées par les flèches ‹ › et par la fenêtre d’édition, sans modifier vos choix. « Appliquer à tout le deck » remplace l’édition des cartes disponibles dans l’extension choisie. Le filtre DPI garde les éditions pas encore mesurées. Aucune langue cochée propose toutes les langues.</p>
         {filterLabels.length > 0 && <button type="button" className="secondary small" onClick={() => update({ editionFilters: DEFAULT_EDITION_FILTERS, extension: "" })}>Réinitialiser les filtres</button>}
@@ -478,7 +505,7 @@ export function DeckView({ entries, problems, jobId, editable, measured, ui, onU
 
     {removed.length > 0 && <details className="deck-removed"><summary id="deck-removed-summary">Cartes retirées de l’impression ({removed.length})</summary>
       <ul>{removed.map(entry => <li key={entry.index}><span>{entry.name}</span>
-        <button type="button" className="secondary small" disabled={!editable} onClick={() => void onQuantity(entry, 1)}>Réajouter {entry.name}</button></li>)}</ul>
+        <button type="button" className="secondary small" onClick={() => void restore(entry)} disabled={restoring !== null || !editable}>{restoring === entry.index ? <Activity>Restauration…</Activity> : `Réajouter ${entry.name}`}</button></li>)}</ul>
     </details>}
 
     {groups.length === 0 && <div className="deck-empty">
@@ -495,7 +522,7 @@ export function DeckView({ entries, problems, jobId, editable, measured, ui, onU
           const chunk = group.entries.slice(chunkIndex * CHUNK_SIZE, (chunkIndex + 1) * CHUNK_SIZE);
           const wide = new Set(ui.layout === "grid" && columns >= 2 ? chunk.filter(entry => shownImages(entry, measured).length > 1).map(entry => entry.index) : []);
           const units = chunk.length + wide.size;
-          const estimate = ui.layout === "list" ? chunk.length * 78 : Math.ceil(units / columns) * (tileWidth * 88.9 / 63.5 + 150 + GAP);
+          const estimate = ui.layout === "list" ? Math.ceil(chunk.length / columns) * (tileWidth < LIST_MIN_WIDTH ? 74 : LIST_ROW_HEIGHT) : Math.ceil(units / columns) * (tileWidth * 88.9 / 63.5 + 150 + GAP);
           return <VirtualChunk key={`${ui.layout}-${chunkIndex}`} count={chunk.length} mode={ui.layout} estimate={Math.round(estimate)}
             indexes={chunk.map(entry => entry.index).join(" ")}>
             {chunk.map(entry => <DeckCard key={`${entry.board}-${entry.index}`} entry={entry} jobId={jobId} layout={ui.layout}
@@ -508,7 +535,7 @@ export function DeckView({ entries, problems, jobId, editable, measured, ui, onU
     })}
 
     {zoom && <div className="deck-zoom" style={{ top: zoom.top, left: zoom.left }} aria-hidden="true">
-      {zoom.images.map((image, position) => <img decoding="async" key={`${image.asset_id}-${position}`} alt=""
+      {zoom.images.map((image, position) => <Visual decoding="async" key={`${image.asset_id}-${position}`} alt=""
         src={`/api/preparations/${encodeURIComponent(jobId)}/images/${encodeURIComponent(image.asset_id)}/thumbnail`} width="224" height="313" />)}
     </div>}
   </section>;

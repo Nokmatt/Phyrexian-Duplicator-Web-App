@@ -151,3 +151,34 @@ test("un suivi lent ne se chevauche pas et ne réactive pas la commande d’arr�
   await expect(page.getByRole("button", { name: "Enregistrer la préparation interrompue" })).toBeVisible();
   expect(calls).toBe(2);
 });
+
+test("les attentes de reprise et d’envoi sont visibles et se terminent aussi après une erreur", async ({page}) => {
+  let release!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/automatic-checkpoints", async r => {
+    await paused;
+    await r.fulfill({ json: [{job_id:"last", completed:5, total:10, saved_at:10}] });
+  });
+  await page.goto("/");
+  await expect(page.getByText("Recherche du dernier deck…")).toBeVisible();
+  release();
+  for (const [url, button, status] of [
+    ["automatic-checkpoints/last/resume", "Reprendre", "Reprise du dernier deck…"],
+    ["preparations", "Préparer les visuels", "Envoi du deck…"],
+  ]) {
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/" + url, async r => {
+      await hold;
+      await r.fulfill({ status: 422, json: {detail: "Échec de " + button} });
+    });
+    await page.getByLabel("Decklist", {exact:true}).fill("Island");
+    const trigger = page.getByRole("button", {name:button, exact:true});
+    await trigger.click();
+    await expect(trigger).toBeDisabled();
+    await expect(page.getByText(status)).toBeVisible();
+    release();
+    await expect(page.getByText("Échec de " + button)).toBeVisible();
+    await expect(page.getByText(status)).toHaveCount(0);
+    await expect(trigger).toBeEnabled();
+  }
+});

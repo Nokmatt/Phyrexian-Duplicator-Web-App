@@ -1,11 +1,62 @@
-import {useEffect, useState} from "react";
+import { useEffect, useState } from "react";
+import { Activity } from "./Activity";
 
-type Point = {job_id:string;completed:number;total:number};
-type Draft = {draft_id:string;name:string;count:number;saved_at:number};
-export function AutomaticRecovery({onResume}:{onResume:(jobId:string, metadata?:unknown)=>void}) {
- const [items,setItems]=useState<Point[]>([]);const [drafts,setDrafts]=useState<Draft[]>([]);const [error,setError]=useState("");const [busy,setBusy]=useState(false);
- useEffect(()=>{const controller=new AbortController(); async function load(){try{const [points,decks]=await Promise.all([fetch("/api/automatic-checkpoints",{signal:controller.signal}),fetch("/api/finished-drafts",{signal:controller.signal})]);if(!points.ok||!decks.ok)throw new Error();setItems(await points.json());setDrafts(await decks.json());}catch(e){if(e instanceof Error&&e.name!=="AbortError")setError("Impossible de vérifier les sauvegardes automatiques.");}} void load();return()=>controller.abort();},[]);
- async function open(path:string){setBusy(true);setError("");try{const response=await fetch(path,{method:"POST"});if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(typeof body.detail==="string"?body.detail:"Reprise impossible.");}const body=await response.json();onResume(body.job_id,body.metadata);}catch(e){setError(e instanceof Error?e.message:"Reprise impossible.");}finally{setBusy(false);}}
- if(!items.length&&!drafts.length&&!error)return null;
- return <section className="progress-panel" aria-labelledby="automatic-title"><h2 id="automatic-title">Travaux récupérables</h2><p>La dernière sauvegarde effectivement écrite est conservée. Les modifications encore en cours peuvent devoir être refaites. Une sauvegarde téléchargée reste recommandée.</p>{error&&<p role="alert" className="error">{error}</p>}{items.length>0&&<><h3>Préparations interrompues</h3><ul>{items.map(item=><li key={item.job_id}>Cartes préparées : {item.completed} / {item.total} <button type="button" className="secondary" disabled={busy} onClick={()=>void open(`/api/automatic-checkpoints/${item.job_id}/resume`)}>Reprendre</button></li>)}</ul></>}{drafts.length>0&&<><h3>Decks préparés</h3><ul>{drafts.map(draft=><li key={draft.draft_id}>{draft.name} · {draft.count} cartes <button type="button" className="secondary" disabled={busy} onClick={()=>void open(`/api/finished-drafts/${draft.draft_id}/open`)}>Ouvrir {draft.name}</button></li>)}</ul></>}</section>;
+type Point = { job_id: string; completed: number; total: number; saved_at: number };
+type Draft = { draft_id: string; name: string; count: number; saved_at: number };
+
+export function AutomaticRecovery({ onResume }: { onResume: (jobId: string, metadata?: unknown) => void }) {
+  const [latest, setLatest] = useState<Point | Draft | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function read<T>(url: string): Promise<T[]> {
+      const response = await fetch(url, { signal });
+      if (!response.ok) throw new Error();
+      return response.json();
+    }
+    Promise.all([read<Point>("/api/automatic-checkpoints"), read<Draft>("/api/finished-drafts")])
+      .then(([points, drafts]) => {
+        if (signal.aborted) return;
+        const latest = [...points, ...drafts].reduce<Point | Draft | null>((best, item) =>
+          !best || (item.saved_at ?? 0) > (best.saved_at ?? 0) ? item : best, null);
+        setLatest(latest);
+      })
+      .catch(() => { if (!signal.aborted) setError("Impossible de vérifier les sauvegardes automatiques."); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
+
+  async function open(path: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(path, { method: "POST" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(typeof body.detail === "string" ? body.detail : "Reprise impossible.");
+      }
+      const body = await response.json();
+      onResume(body.job_id, body.metadata);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Reprise impossible.");
+    } finally { setBusy(false); }
+  }
+
+  if (loading) return <Activity>Recherche du dernier deck…</Activity>;
+  if (!latest && !error) return null;
+  return <section className="progress-panel" aria-labelledby="automatic-title">
+    <h2 id="automatic-title">Travaux récupérables</h2>
+    <p>La dernière sauvegarde effectivement écrite est conservée. Les modifications encore en cours peuvent devoir être refaites. Une sauvegarde téléchargée reste recommandée.</p>
+    {error && <p role="alert" className="error">{error}</p>}
+    {latest && ("job_id" in latest
+      ? <p>Cartes préparées : {latest.completed} / {latest.total} <button type="button" className="secondary" disabled={busy}
+          onClick={() => void open(`/api/automatic-checkpoints/${latest.job_id}/resume`)}>Reprendre</button></p>
+      : <p>{latest.name} · {latest.count} cartes <button type="button" className="secondary" disabled={busy}
+          onClick={() => void open(`/api/finished-drafts/${latest.draft_id}/open`)}>Ouvrir {latest.name}</button></p>)}
+    {busy && <Activity>Reprise du dernier deck…</Activity>}
+  </section>;
 }

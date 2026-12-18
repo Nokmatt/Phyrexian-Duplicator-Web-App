@@ -163,7 +163,7 @@ class AutoCheckpointStore:
                 next_index: Any = state.get("next_index")
                 if not isinstance(rows, list) or type(next_index) is not int or not 0 <= next_index <= len(cast(list[Any], rows)):
                     continue
-                result.append({"job_id": str(key), "completed": next_index, "total": len(cast(list[Any], rows))})
+                result.append({"job_id": str(key), "completed": next_index, "total": len(cast(list[Any], rows)), "saved_at": path.stat().st_mtime})
             except (OSError, ValueError, TypeError):
                 continue
         return result
