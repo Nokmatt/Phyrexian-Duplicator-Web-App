@@ -16,6 +16,7 @@ from zipfile import BadZipFile, ZipFile
 
 from backend.app.image_cache import MAX_BYTES, ImageCache, ImageCacheError
 from backend.app.jobs import Job
+from backend.app.print_surfaces import shares_printed_side
 from backend.legacy import providers
 
 _MAX_JSON = 16 * 1024 * 1024
@@ -187,9 +188,6 @@ def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache:
         return value
 
     def validate_faces(card: dict[str, Any]) -> None:
-        # Windows used to store two copies of a single Adventure surface.
-        if providers.is_adventure(card) and card.get("image_uris"):
-            card.pop("card_faces", None)
         faces = card.get("card_faces")
         if faces is None:
             return
@@ -197,6 +195,8 @@ def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache:
             raise DesktopImportError("Faces desktop invalides.")
         for face in faces:
             face.pop("custom_asset", None)
+            if card.get("image_uris") and shares_printed_side(card):
+                face.pop("image_uris", None)
         # Split cards can have face metadata and one shared image. A partial
         # series of face images, however, must never shift the reverse to slot 0.
         count = sum(bool(f.get("image_uris")) for f in faces)
@@ -275,7 +275,11 @@ def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache:
         if quantity == 0 and selected_id and selected_id not in retained_ids:
             retained_ids.append(selected_id)
         image_sets = {card_id: print_faces(by_id[card_id]) for card_id in dict.fromkeys(retained_ids)}
-        if face_mode == "face2" and any(len(faces) < 2 for faces in image_sets.values()):
+        # Legacy desktop saves applied one face selector to the whole row.
+        if retained_ids and all(shares_printed_side(by_id[key]) for key in retained_ids):
+            face_mode = "both"
+        if face_mode == "face2" and any(len(faces) < 2 and not shares_printed_side(by_id[key])
+                                        for key, faces in image_sets.items()):
             raise DesktopImportError("Deuxième face sélectionnée introuvable.")
         board = "token" if index >= len(cards) else item.get("board") or rows[index].get("board") or "mainboard"
         if isinstance(board, str):
@@ -287,7 +291,9 @@ def convert_desktop(payload: bytes, uploaded_assets: Mapping[str, bytes], cache:
         entries.append({"index": index, "name": item["name"], "board": board, "quantity": quantity,
                         "candidates": candidates, "selected": first, "face_mode": face_mode, "warning": item.get("warning", ""),
                         "copy_printing_ids": copy_ids,
-                        "copy_selections": [{"printing_id": card_id, "face_mode": face_mode} for card_id in copy_ids],
+                        "copy_selections": [{"printing_id": card_id,
+                                             "face_mode": "both" if shares_printed_side(by_id[card_id]) else face_mode}
+                                            for card_id in copy_ids],
                         "selected_images": image_sets.get(first["id"], []) if first else [],
                         "images_by_printing": image_sets})
         if board == "token":

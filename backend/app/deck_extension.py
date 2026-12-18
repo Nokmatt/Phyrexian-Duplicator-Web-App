@@ -5,7 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, cast
 
-from backend.app.deck_storage import _asset_refs, _validate_entries  # pyright: ignore[reportPrivateUsage]  # Enforce shared archive invariants.
+from backend.app.deck_storage import _asset_refs, _validate_entries, restore_print_surfaces  # pyright: ignore[reportPrivateUsage]  # Enforce shared archive invariants.
 from backend.app.image_cache import ImageCache
 from backend.app.jobs import Job
 
@@ -86,6 +86,7 @@ def prepare_extension(
             raise ValueError("Originaux du point de reprise manquants.")
         with target.lock:
             target.entries = deepcopy(cast(list[dict[str, Any]], raw_entries))
+            restore_print_surfaces(target.entries)
             target.assets = dict(restored_assets)
             target.problems = deepcopy(cast(list[dict[str, str]], raw_problems))
     with target.lock:

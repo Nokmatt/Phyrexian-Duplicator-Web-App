@@ -18,6 +18,7 @@ from uuid import UUID
 
 from PIL import Image, UnidentifiedImageError
 
+from backend.app.deck_storage import restore_print_surfaces
 from backend.app.performance import timed
 from backend.app.storage_limits import MAX_MANIFEST
 
@@ -306,6 +307,7 @@ class AutoCheckpointStore:
                 if hashlib.sha256(data).hexdigest() != digest:
                     raise CheckpointError("Original de reprise corrompu.")
                 restored[key] = str(path)
+            restore_print_surfaces(manifest["entries"])
             return {"state": manifest["state"], "entries": manifest["entries"],
                     "problems": manifest.get("problems", []), "assets": restored}
         except (OSError, KeyError, ValueError, TypeError) as exc:

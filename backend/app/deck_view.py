@@ -4,6 +4,8 @@ from __future__ import annotations
 from typing import Any, cast
 from urllib.parse import urlsplit
 
+from backend.app.print_surfaces import shares_printed_side
+
 # Fields used by deck-wide queries (type, search, mana, extension, faces, finishes).
 _INDEX = ("id", "name", "printed_name", "lang", "set", "set_name", "setName",
           "type_line", "typeLine", "instanceType", "instanceTypeLine", "oracleTypeLine",
@@ -16,7 +18,7 @@ def _faces(card: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _uris(card: dict[str, Any]) -> dict[str, Any]:
-    faces = [f for f in _faces(card) if f.get("image_uris")]
+    faces = [] if shares_printed_side(card) else [f for f in _faces(card) if f.get("image_uris")]
     source = faces[0] if len(faces) > 1 or (faces and not card.get("image_uris")) else card
     value = source.get("image_uris")
     return cast(dict[str, Any], value) if isinstance(value, dict) else {}
@@ -40,9 +42,10 @@ def printing(card: dict[str, Any], *, detail: bool = False) -> dict[str, Any]:
     if gatherer:
         result["source"] = "Gatherer"
     if card.get("card_faces"):
+        shared = shares_printed_side(card)
         result["card_faces"] = [
             {**{k: f[k] for k in ("name", "printed_name", "type_line", "mana_cost") if k in f},
-             "image_uris": bool(f.get("image_uris"))} for f in _faces(card)]
+             "image_uris": not shared and bool(f.get("image_uris"))} for f in _faces(card)]
     if detail:
         uris = _uris(card)
         overrides = card.get("image_formats_by_face")

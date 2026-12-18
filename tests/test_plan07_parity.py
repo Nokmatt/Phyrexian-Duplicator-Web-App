@@ -11,7 +11,9 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app import preparation
+from backend.app.auto_checkpoint import AutoCheckpointStore
 from backend.app.deck_storage import DeckStorage
+from backend.app.deck_view import entry_view
 from backend.app.desktop_import import convert_desktop
 from backend.app.export_api import _copies_locked  # pyright: ignore[reportPrivateUsage]  # Verify the same locked snapshot as export.
 from backend.app.image_cache import CachedImage, ImageCache
@@ -54,7 +56,10 @@ def test_one_token_per_oracle_preserves_first_source_print_and_max_quantity(
     assert [p["id"] for p in job.entries[0]["candidates"]] == ["two", "one", "tied"]
 
 
-@pytest.mark.parametrize(("layout", "expected"), [("Adventure", 1), ("Transform", 2)])
+@pytest.mark.parametrize(("layout", "expected"), [
+    ("Adventure", 1), ("Split", 1), ("Room", 1), ("Aftermath", 1), ("Flip", 1),
+    ("Transform", 2), ("Doublefaced", 2),
+])
 def test_composite_rules_are_based_on_print_layout(layout: str, expected: int) -> None:
     # Gatherer also provides a composite record for spells sharing a single surface.
     card: dict[str, Any] = cast(Any, providers)._normalise_card({
@@ -185,16 +190,58 @@ def test_desktop_rejects_lone_back_even_when_not_selected(tmp_path: Path, select
         convert_desktop(json.dumps(raw).encode(), {key: data}, ImageCache(tmp_path))
 
 
-def test_imported_adventure_occupies_one_pdf_slot(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("layout", "mode"), [("Adventure", "both"), ("Split", "face2")])
+def test_imported_shared_side_occupies_one_pdf_slot(tmp_path: Path, layout: str, mode: str) -> None:
     data = picture()
     key = hashlib.sha256(data).hexdigest()+".png"
     face = {"image_uris": {"png": "custom-asset:"+key}}
-    old = {"id": "old", **face, "compositeCard": {"compositeType": "Adventure"},
+    old = {"id": "old", **face, "compositeCard": {"compositeType": layout},
            "card_faces": [face, face]}
-    item: dict[str, Any] = {"name": "Adventure", "quantity": 1, "candidates": [old], "selected": old}
+    item: dict[str, Any] = {"name": "Left // Right", "quantity": 1, "candidates": [old], "selected": old, "face_mode": mode}
     raw: dict[str, Any] = {"version": 1, "deck": {"cards": [item], "rows": [{}], "tokens": []}}
     entries, files, _ = convert_desktop(json.dumps(raw).encode(), {key: data}, ImageCache(tmp_path))
+    assert entries[0]["copy_selections"][0]["face_mode"] == "both"
+    assert not any(face.get("image_uris") for face in entries[0]["selected"]["card_faces"])
     assert len(_copies_locked(entries, files)[0].faces) == 1
+
+
+@pytest.mark.parametrize("auto", [False, True])
+def test_old_split_save_repairs_images_before_picker_and_export(tmp_path: Path, auto: bool) -> None:
+    # Old versions treated the second panel as a back. Keep real reverses in the same deck.
+    front, back = "a" * 64, "b" * 64
+    path = tmp_path / "front.png"
+    path.write_bytes(picture())
+    files = {front: str(path), back: str(path)}
+    images = [{"asset_id": back, "face_index": 1}, {"asset_id": front, "face_index": 0}]
+    panels = [{"name": name, "image_uris": {"png": name}} for name in ("left", "right")]
+    split = {"id": "shared", "layout": "split", "image_uris": {"png": "front"}, "card_faces": panels}
+    double = {"id": "real", "layout": "transform", "card_faces": panels}
+    entry: dict[str, Any] = {
+        "index": 0, "name": "Left // Right", "quantity": 2, "candidates": [split, double],
+        "selected": split, "selected_images": images, "face_mode": "face2",
+        "images_by_printing": {"shared": images, "real": images},
+        "copy_selections": [{"printing_id": key, "face_mode": "face2"} for key in ("shared", "real")],
+    }
+    if auto:
+        store = AutoCheckpointStore(tmp_path / "auto")
+        job_id = uuid4()
+        try:
+            store.schedule(job_id, {"entries": [entry], "assets": files, "state": {"version": 1}})
+            store.flush()
+            manifest = store.load(job_id)
+            assets = manifest["assets"]
+        finally:
+            store.close()
+    else:
+        library = DeckStorage(tmp_path / "library")
+        manifest, assets = library.load(library.save("test", [entry], files)["id"])
+    row = manifest["entries"][0]
+    view = entry_view(row, index=True)
+    assert view["selected_images"] == view["images_by_printing"]["shared"] == [images[1]]
+    assert view["face_mode"] == "both"
+    assert [choice["face_mode"] for choice in row["copy_selections"]] == ["both", "face2"]
+    assert [sum(f["image_uris"] for f in p["card_faces"]) for p in view["candidates"]] == [0, 2]
+    assert [copy.faces for copy in _copies_locked([row], assets)] == [(Path(assets[front]),), (Path(assets[back]),)]
 
 
 def test_replay_preserves_quantities_and_anonymous_token_search_name(tmp_path: Path) -> None:

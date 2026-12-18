@@ -26,6 +26,7 @@ from PIL import Image
 
 from backend.app.network import pin_public_host, session_lock
 from backend.app.performance import timed
+from backend.app.print_surfaces import shares_printed_side
 
 BASE = "https://gatherer.wizards.com"
 
@@ -316,11 +317,6 @@ def _card_objects(html: str) -> list[dict]:
         unique[card["resourceId"]] = card
     return list(unique.values())
 
-def is_adventure(card: dict) -> bool:
-    composite = card.get("compositeCard")
-    return isinstance(composite, dict) and str(composite.get("compositeType")).casefold() == "adventure"
-
-
 def _normalise_card(card: dict) -> dict:
     def face_image_uris(face: dict) -> dict[str, str]:
         existing = face.get("image_uris")
@@ -350,9 +346,8 @@ def _normalise_card(card: dict) -> dict:
             if isinstance(face, dict) and isinstance(face.get("image_uris"), dict):
                 face["image_uris"].pop("normal", None)
     composite = card.get("compositeCard")
-    # An adventure is an inset spell on the same printed surface. Older
-    # cached records can already contain two fabricated faces.
-    if is_adventure(card):
+    # Old cache records may already contain a fabricated reverse.
+    if shares_printed_side(card):
         card.pop("card_faces", None)
         composite = None
     # Gatherer stores the reverse face in compositeCard instead of Scryfall's
@@ -1023,6 +1018,13 @@ def image_candidates(card: dict):
             return {k: v for k, v in uris.items() if k in ("png", "large")}
         return uris
     faces = card.get("card_faces") or []
+    if shares_printed_side(card):
+        front = card.get("image_uris")
+        if not front and isinstance(faces, list) and faces and isinstance(faces[0], dict):
+            front = faces[0].get("image_uris")
+        if front:
+            yield printable(front)
+        return
     face_uris = [
         printable(face["image_uris"])
         for face in faces

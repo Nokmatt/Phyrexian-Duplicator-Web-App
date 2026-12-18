@@ -49,6 +49,20 @@ test("la galerie reste utilisable au format mobile", async ({page}) => {
   await expect(page.getByRole("dialog").getByRole("button", {name:"Appliquer les choix"})).toBeVisible();
 });
 
+test("deux panneaux sur un recto ne proposent pas de verso", async ({page}) => {
+  const p={id:"one",name:"Left // Right",card_faces:[{name:"Left",image_uris:false},{name:"Right",image_uris:false}],lang:"en",set_name:"Test"};
+  const snapshot={job_id:"faces",status:"complete",stage:"Terminé",completed:1,total:1,problems:[],entries:[{index:0,name:"Card",quantity:1,board:"mainboard",candidates:[p],selected:p,selected_images:[],copy_selections:[{printing_id:"one",face_mode:"both"}]}]};
+  await page.route("**/api/preparations", r => r.fulfill({status:202,json:{job_id:"faces"}}));
+  await page.route("**/api/preparations/faces", r => r.fulfill({json:snapshot}));
+  await page.route("**/printings/*/images", r => r.fulfill({json:{images:[{asset_id:"a",dpi:300,width_px:750,height_px:1050}]}}));
+  await page.route("**/images/*/thumbnail",r => r.fulfill({status:204}));
+  await page.goto("/"); await page.getByLabel("Decklist",{exact:true}).fill("Card"); await page.getByRole("button",{name:/Préparer les visuels/}).click();
+  await page.getByRole("button",{name:"Choisir l’édition",exact:true}).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator(".edition-preview img")).toHaveCount(1);
+  await expect(dialog.getByLabel("Faces à imprimer")).toHaveCount(0);
+});
+
 test("la sélection de face est transmise à l’application", async ({page}) => {
   const p={id:"one",name:"Card",lang:"en",set_name:"Test"};
   const snapshot={job_id:"faces",status:"complete",stage:"Terminé",completed:1,total:1,problems:[],entries:[{index:0,name:"Card",quantity:1,board:"mainboard",candidates:[p],selected:p,selected_images:[],copy_selections:[{printing_id:"one",face_mode:"both"}]}]};
