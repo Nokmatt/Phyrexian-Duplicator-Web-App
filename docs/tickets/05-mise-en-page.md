@@ -37,6 +37,13 @@ export function cutMarks(profile: PrintProfile): Segment[];
 ```
 Pour `cutMarks` : chaque bord vertical et horizontal de carte est prolongé dans la marge. Le trait commence à 3 mm du bord de la feuille et s'arrête à 1 mm de la grille. Avec le profil massicot, deux bords au même endroit donnent un seul trait.
 
+Ordre de travail, une petite fonction à la fois, `pnpm typecheck` après chacune :
+
+1. `GAP_MM` et les types.
+2. `listSurfaces` : deux boucles (exemplaires, puis faces).
+3. `layoutPages` : `cardPosition(index % CARDS_PER_PAGE, GAP_MM[profile])` ; nouvelle page tous les 9.
+4. `cutMarks` : fonction privée `edges(size, card, gap)` qui rend les bords arrondis à 6 décimales, sans doublon (`new Set`). Puis deux traits par bord vertical (haut et bas) et deux par bord horizontal (gauche et droite). 3 mm = `3 * POINTS_PER_MM`.
+
 ## Critères d'acceptation
 
 Chaque exigence E a une preuve : un test nommé, ou une commande avec son résultat.

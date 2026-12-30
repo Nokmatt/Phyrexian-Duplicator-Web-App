@@ -38,6 +38,15 @@ export function buildPdf(input: PdfInput): Promise<Uint8Array>;
 - Une image manquante arrête tout. Jamais de PDF incomplet.
 - Traits de coupe : noir, épaisseur 0,25 point.
 
+Ordre de travail, un fichier à la fois, `pnpm typecheck` après chacun :
+
+1. `build-pdf.ts` : `embed(pdf, bytes)` choisit `embedPng` si les octets commencent par `89 50 4E 47`, `embedJpg` si `FF D8 FF`, sinon lève une erreur.
+2. Dans `buildPdf` : une `Map<string, PDFImage>` par adresse, remplie dans l'ordre avant de dessiner. `total` = nombre d'adresses différentes ; appeler `onProgress` après chacune.
+3. Pour chaque page : `addPage`, `drawImage` avec `width: CARD.width` et `height: CARD.height`, puis `drawLine` pour chaque trait. Finir par `save()`.
+4. Tests de `build-pdf.ts`, sans réseau ni navigateur.
+5. `pdf.worker.ts` : un écouteur `message`, un `try/catch`, trois formes de réponse. Aucune logique de page ici.
+6. `pdf-client.ts` : `new Worker(new URL("../workers/pdf.worker.ts", import.meta.url), { type: "module" })`, et une seule fonction `finish()` qui appelle `terminate()`.
+
 ## Critères d'acceptation
 
 Chaque exigence E a une preuve : un test nommé, ou une commande avec son résultat.
