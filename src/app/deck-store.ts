@@ -1,0 +1,39 @@
+import { create } from "zustand";
+import { findCards } from "../adapters/scryfall.ts";
+import type { Card } from "../domain/card.ts";
+import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
+
+export type DeckEntry = { line: DeckLine; card: Card | null };
+export type DeckStatus = "idle" | "loading" | "ready" | "error";
+type DeckState = {
+  status: DeckStatus;
+  entries: DeckEntry[];
+  problems: DeckProblem[];
+  prepare: (text: string) => Promise<void>;
+};
+
+/** Préparation en cours. Une nouvelle préparation annule la précédente. */
+let current: AbortController | null = null;
+
+export const useDeckStore = create<DeckState>((set) => ({
+  status: "idle",
+  entries: [],
+  problems: [],
+  prepare: async (text) => {
+    current?.abort();
+    current = new AbortController();
+    const { signal } = current;
+
+    const { entries: lines, problems } = parseDecklist(text);
+    set({ status: "loading", problems, entries: lines.map((line) => ({ line, card: null })) });
+    try {
+      const names = lines.map((line) => line.name);
+      const { found } = await findCards(names, { signal });
+      if (signal.aborted) return;
+      const entries = lines.map((line) => ({ line, card: found.get(line.name) ?? null }));
+      set({ status: "ready", entries });
+    } catch {
+      if (!signal.aborted) set({ status: "error", entries: [] });
+    }
+  },
+}));
