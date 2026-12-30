@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+
+import { parseDecklist } from "../src/domain/decklist.ts";
+
+describe("parseDecklist", () => {
+  it("normal: 5 entries with various quantity forms and section change", () => {
+    const text = `4 Sol Ring\n4x Sol Ring\nSol Ring\nCommander:\n1 Delver of Secrets // Insectile Aberration\n2x Island`;
+    const { entries, problems } = parseDecklist(text);
+    expect(problems).toHaveLength(0);
+    expect(entries).toHaveLength(5);
+    expect(entries[0]).toEqual({ line: 1, quantity: 4, name: "Sol Ring", section: "main" });
+    expect(entries[1]).toEqual({ line: 2, quantity: 4, name: "Sol Ring", section: "main" });
+    expect(entries[2]).toEqual({ line: 3, quantity: 1, name: "Sol Ring", section: "main" });
+    expect(entries[3]).toEqual({
+      line: 5,
+      quantity: 1,
+      name: "Delver of Secrets // Insectile Aberration",
+      section: "commander",
+    });
+    expect(entries[4]).toEqual({ line: 6, quantity: 2, name: "Island", section: "commander" });
+  });
+
+  it("quantity limits", () => {
+    const text = `0 Sol Ring\n1 Sol Ring\n500 Sol Ring\n501 Sol Ring`;
+    const { entries, problems } = parseDecklist(text);
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toEqual({ line: 2, quantity: 1, name: "Sol Ring", section: "main" });
+    expect(entries[1]).toEqual({ line: 3, quantity: 500, name: "Sol Ring", section: "main" });
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toMatchObject({ line: 1, reason: "quantity" });
+    expect(problems[1]).toMatchObject({ line: 4, reason: "quantity" });
+  });
+
+  it("missing name after quantity", () => {
+    const text = `4x`;
+    const { entries, problems } = parseDecklist(text);
+    expect(entries).toHaveLength(0);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({ line: 1, reason: "name" });
+  });
+
+  it("empty text gives empty arrays", () => {
+    const { entries, problems } = parseDecklist("");
+    expect(entries).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+
+  it("removes CMM tags and handles BOM and NBSP", () => {
+    const bom = "\uFEFF";
+    const nbsp = "\u00A0";
+    const text = `${bom}4 Sol Ring${nbsp}\n4x Sol Ring (CMM) 123 *F*\n\n// comment`;
+    const { entries, problems } = parseDecklist(text);
+    expect(problems).toHaveLength(0);
+    expect(entries).toHaveLength(2);
+    expect(entries[0]?.name).toBe("Sol Ring");
+    expect(entries[1]?.name).toBe("Sol Ring");
+  });
+
+  // New tests for comprehensive coverage
+
+  it("section keywords with various casings and optional colon", () => {
+    const text = `Commander\nmain:\nSideboard:\nRéserve:\n`;
+    const { entries, problems } = parseDecklist(text);
+    expect(problems).toHaveLength(0);
+    expect(entries).toHaveLength(0);
+  });
+
+  it("section keywords with different forms and case, and entries after", () => {
+    const text = `Commander:\n1 Alpha\nMain:\n2 Beta\nSideboard:\n3 Gamma\nRéserve:\n4 Delta`;
+    const { entries, problems } = parseDecklist(text);
+    expect(problems).toHaveLength(0);
+    expect(entries).toHaveLength(4);
+    expect(entries[0]).toEqual({ line: 2, quantity: 1, name: "Alpha", section: "commander" });
+    expect(entries[1]).toEqual({ line: 4, quantity: 2, name: "Beta", section: "main" });
+    expect(entries[2]).toEqual({ line: 6, quantity: 3, name: "Gamma", section: "sideboard" });
+    expect(entries[3]).toEqual({ line: 8, quantity: 4, name: "Delta", section: "sideboard" });
+  });
+
+  it("ignores lines starting with # and comments, handles CRLF", () => {
+    const text = `# This is a comment\r\n// another comment\r\n1 Card A\r\n2 Card B`;
+    const { entries, problems } = parseDecklist(text);
+    expect(problems).toHaveLength(0);
+    expect(entries).toHaveLength(2);
+    expect(entries[0]!.line).toBe(3);
+    expect(entries[1]!.line).toBe(4);
+  });
+
+  it("removes suffix without *F* and preserves name with //", () => {
+    const text = `1 Sol Ring (ABC) 45\n1 Sol Ring (XYZ) 67 *F*\n1 Sol Ring`;
+    const { entries, problems } = parseDecklist(text);
+    expect(problems).toHaveLength(0);
+    expect(entries).toHaveLength(3);
+    expect(entries[0]!.name).toBe("Sol Ring");
+    expect(entries[1]!.name).toBe("Sol Ring");
+    expect(entries[2]!.name).toBe("Sol Ring");
+  });
+
+  it("negative quantity results in quantity problem", () => {
+    const text = `-1 Sol Ring`;
+    const { entries, problems } = parseDecklist(text);
+    expect(entries).toHaveLength(0);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]!.reason).toBe("quantity");
+  });
+
+  it("duplicate entries preserved and order kept", () => {
+    const text = `1 Card X\n2 Card Y\n1 Card X`;
+    const { entries } = parseDecklist(text);
+    expect(entries).toHaveLength(3);
+    expect(entries[0]!.name).toBe("Card X");
+    expect(entries[1]!.name).toBe("Card Y");
+    expect(entries[2]!.name).toBe("Card X");
+    expect(entries[0]!.line).toBe(1);
+    expect(entries[1]!.line).toBe(2);
+    expect(entries[2]!.line).toBe(3);
+  });
+
+  it("section keywords Commandant and Deck change section appropriately", () => {
+    const text = `Commandant:\n1 Alpha\nDECK:\n2 Beta\nSideboard:\n3 Gamma\nRéserve:\n4 Delta`;
+    const { entries, problems } = parseDecklist(text);
+    expect(problems).toHaveLength(0);
+    expect(entries).toHaveLength(4);
+    expect(entries[0]).toEqual({ line: 2, quantity: 1, name: "Alpha", section: "commander" });
+    expect(entries[1]).toEqual({ line: 4, quantity: 2, name: "Beta", section: "main" });
+    expect(entries[2]).toEqual({ line: 6, quantity: 3, name: "Gamma", section: "sideboard" });
+    expect(entries[3]).toEqual({ line: 8, quantity: 4, name: "Delta", section: "sideboard" });
+  });
+
+  it.each([
+    ["COMMANDER", "commander"],
+    ["COMMANDANT", "commander"],
+    ["deck", "main"],
+    ["MAIN", "main"],
+    ["sideboard", "sideboard"],
+    ["RÉSERVE", "sideboard"],
+  ] as const)("section keyword %s without colon applies to the next card", (keyword, section) => {
+    // La ligne précédente place toujours la liste dans une autre section.
+    const other = section === "main" ? "Sideboard" : "Main";
+    const { entries, problems } = parseDecklist(`${other}\n${keyword}\n1 Alpha`);
+    expect(problems).toEqual([]);
+    expect(entries).toEqual([{ line: 3, quantity: 1, name: "Alpha", section }]);
+  });
+});
