@@ -156,6 +156,7 @@ export const en: Texts = {
     progress: (done: number, total: number) => `${plural(done, "image", "images")} of ${total}`,
     done: "PDF ready. Print it at 100%, without adjustment.",
     stopped: "Creation stopped.",
+    changed: "The list changed during creation: create the PDF again.",
     failed: "The PDF could not be created. The list is kept: try again in a moment.",
   },
 };

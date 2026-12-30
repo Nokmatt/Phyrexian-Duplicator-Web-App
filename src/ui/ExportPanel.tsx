@@ -9,9 +9,11 @@ const PROFILES: PrintProfile[] = ["massicot", "historique"];
 const FILE_NAME = "phyrexian-foundry.pdf";
 /** Délai laissé au navigateur pour lire le fichier avant de libérer sa mémoire. */
 const RELEASE_DELAY_MS = 10_000;
+/** Raison d'arrêt : la liste n'est plus celle du PDF en cours. */
+const LIST_CHANGED = "list-changed";
 
 type Job =
-  | { state: "idle" | "done" | "stopped" | "failed" }
+  | { state: "idle" | "done" | "stopped" | "changed" | "failed" }
   | { state: "running"; done: number; total: number };
 type Props = { entries: { quantity: number; faces: CardFace[] }[]; missingCount: number };
 
@@ -30,11 +32,12 @@ export function ExportPanel({ entries, missingCount }: Props) {
   const controller = useRef<AbortController | null>(null);
   // Une nouvelle liste retire ce panneau : l'export en cours s'arrête avec lui.
   useEffect(() => () => controller.current?.abort(), []);
-  // Un changement de quantité rend un PDF « prêt » périmé : on le réinitialise.
+  // Un changement de liste rend périmés un PDF « prêt » et un PDF en cours de création.
   const fingerprint = entries
     .map(({ quantity, faces }) => `${quantity}:${faces.map((face) => face.originalUrl).join(",")}`)
     .join("|");
   useEffect(() => {
+    controller.current?.abort(LIST_CHANGED);
     setJob((current) => (current.state === "done" ? { state: "idle" } : current));
   }, [fingerprint]);
 
@@ -64,7 +67,9 @@ export function ExportPanel({ entries, missingCount }: Props) {
       download(pdf);
       setJob({ state: "done" });
     } catch {
-      setJob({ state: signal.aborted ? "stopped" : "failed" });
+      setJob({
+        state: !signal.aborted ? "failed" : signal.reason === LIST_CHANGED ? "changed" : "stopped",
+      });
     } finally {
       controller.current = null;
     }
@@ -75,6 +80,7 @@ export function ExportPanel({ entries, missingCount }: Props) {
     running: texts.running,
     done: texts.done,
     stopped: texts.stopped,
+    changed: texts.changed,
     failed: "",
   };
 

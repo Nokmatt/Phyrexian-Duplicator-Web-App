@@ -75,6 +75,31 @@ test("plan 1, parcours complet : 10 Sol Ring donnent un PDF de 2 pages", async (
   expect(network.originals).toBe(1);
 });
 
+test("une quantité changée pendant la création arrête l'ancien PDF", async ({ page }) => {
+  const network = await mockScryfall(page);
+  network.imageDelay = 1500;
+  const downloads = recordDownloads(page);
+  await prepare(page, "4 Sol Ring");
+  await create(page).click();
+  await expect(stop(page)).toBeVisible();
+  await page
+    .getByRole("spinbutton")
+    .or(page.locator('input[inputmode="numeric"]'))
+    .first()
+    .fill("7");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText("La liste a changé pendant la création : relance le PDF."),
+  ).toBeVisible();
+  await page.waitForTimeout(2000);
+  expect(downloads).toHaveLength(0);
+
+  network.imageDelay = 0;
+  await create(page).click();
+  await expect(page.getByText(READY)).toBeVisible();
+  expect(downloads).toHaveLength(1);
+});
+
 test("A2: « PDF prêt » disparaît dès qu'une quantité change", async ({ page }) => {
   await mockScryfall(page);
   await prepare(page, "1 Sol Ring");

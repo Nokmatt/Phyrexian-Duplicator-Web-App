@@ -129,6 +129,7 @@ export type Texts = {
     progress: (done: number, total: number) => string;
     done: string;
     stopped: string;
+    changed: string;
     failed: string;
   };
 };
@@ -291,6 +292,7 @@ export const fr = {
     progress: (done: number, total: number) => `${plural(done, "image", "images")} sur ${total}`,
     done: "PDF prêt. Imprime-le à 100 %, sans ajustement.",
     stopped: "Création arrêtée.",
+    changed: "La liste a changé pendant la création : relance le PDF.",
     failed: "Le PDF n'a pas pu être créé. La liste est conservée : réessaie dans un instant.",
   },
 } as const;
