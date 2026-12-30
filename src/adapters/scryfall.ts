@@ -232,6 +232,26 @@ export async function findCards(
   }
   const pending = [...unique.values()].filter((entry) => keyOf(entry.request.name) !== "");
 
+  /** Tous les tirages français imprimables qui répondent à la recherche, page après page. */
+  const searchFrench = async (query: string): Promise<ValidCard[]> => {
+    const params = new URLSearchParams({
+      unique: "prints",
+      include_multilingual: "true",
+      q: `(${query}) lang:fr`,
+    });
+    const found: ValidCard[] = [];
+    let url: string | undefined = `${API}/search?${params}`;
+    while (url) {
+      const page: Awaited<ReturnType<typeof request>> = await request(url);
+      for (const raw of page.data) {
+        const valid = toCard(raw);
+        if (valid?.oracleId && valid.card.lang === "fr") found.push(valid);
+      }
+      url = page.nextPage;
+    }
+    return found;
+  };
+
   const apply = (entry: Request, valid: ValidCard) => {
     entry.card = valid.card;
     entry.oracleId = valid.oracleId;
@@ -292,28 +312,14 @@ export async function findCards(
   );
   const frenchByOracle = new Map<string, ValidCard>();
   for (let start = 0; start < frenchable.length; start += FRENCH_BATCH_SIZE) {
-    const group = frenchable.slice(start, start + FRENCH_BATCH_SIZE);
-    const query = `(${group
+    const query = frenchable
+      .slice(start, start + FRENCH_BATCH_SIZE)
       .map((entry) => `oracle_id:"${entry.oracleId as string}"`)
-      .join(" or ")}) lang:fr`;
-    const params = new URLSearchParams({
-      unique: "prints",
-      include_multilingual: "true",
-      q: query,
-    });
-    let url = `${API}/search?${params}`;
-    for (;;) {
-      const { data, nextPage } = await request(url);
-      for (const raw of data) {
-        const valid = toCard(raw);
-        if (!valid?.oracleId || valid.card.lang !== "fr") continue;
-        const current = frenchByOracle.get(valid.oracleId);
-        if (!current || isBetterFrench(valid, current)) {
-          frenchByOracle.set(valid.oracleId, valid);
-        }
-      }
-      if (!nextPage) break;
-      url = nextPage;
+      .join(" or ");
+    for (const valid of await searchFrench(query)) {
+      const oracleId = valid.oracleId as string;
+      const current = frenchByOracle.get(oracleId);
+      if (!current || isBetterFrench(valid, current)) frenchByOracle.set(oracleId, valid);
     }
   }
   for (const entry of frenchable) {
@@ -365,6 +371,37 @@ export async function findCards(
         }
       }
       if (french) entry.card = french.card;
+    }
+  }
+
+  // Édition demandée et trouvée en anglais : prendre le même tirage en français s'il existe.
+  const sameEdition = pending.filter(
+    (entry) =>
+      entry.requested &&
+      !entry.fallback &&
+      entry.oracleId !== undefined &&
+      entry.card !== null &&
+      entry.card.lang !== "fr",
+  );
+  for (let start = 0; start < sameEdition.length; start += FRENCH_BATCH_SIZE) {
+    const group = sameEdition.slice(start, start + FRENCH_BATCH_SIZE);
+    const query = group
+      .map((entry) => `(oracle_id:"${entry.oracleId as string}" set:${entry.card?.set})`)
+      .join(" or ");
+    const french = await searchFrench(query);
+    for (const entry of group) {
+      const same = french.filter(
+        (valid) =>
+          valid.oracleId === entry.oracleId &&
+          valid.card.set === entry.card?.set &&
+          (!entry.request.number || valid.card.number === entry.card?.number),
+      );
+      const [first, ...others] = same;
+      if (!first) continue;
+      entry.card = others.reduce(
+        (best, valid) => (isBetterFrench(valid, best) ? valid : best),
+        first,
+      ).card;
     }
   }
 

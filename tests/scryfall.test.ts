@@ -444,7 +444,7 @@ describe("findCards", () => {
     expect(results.map((r) => r.card?.name)).toEqual(["Heart of Kiran", "Carte en français"]);
   });
 
-  it("nom français avec extension et numéro : le tirage demandé est gardé, sans requête de plus", async () => {
+  it("nom français avec extension et numéro : le tirage demandé est gardé, avec une seule recherche de sa version française", async () => {
     const asked = rawCard("Sol Ring", {
       oracle_id: "o1",
       collector_number: "703",
@@ -457,7 +457,7 @@ describe("findCards", () => {
       printed_name: "Anneau solaire",
       image_uris: images("trc"),
     });
-    const api = fakeScryfall(list(asked), list(found));
+    const api = fakeScryfall(list(asked), list(found), status(404));
     const { results } = await findCards(
       [{ name: "Anneau solaire", set: "cmm", number: "703" }],
       api,
@@ -465,7 +465,7 @@ describe("findCards", () => {
 
     expect(results[0]?.card?.faces[0]?.previewUrl).toBe(images("cmm-703").normal);
     expect(results[0]?.fallback).toBe(false);
-    expect(api.fetch).toHaveBeenCalledTimes(2);
+    expect(api.fetch).toHaveBeenCalledTimes(3);
   });
 
   it("repli : une carte dont seule la deuxième face porte le nom passe après la vraie carte", async () => {
@@ -480,6 +480,33 @@ describe("findCards", () => {
 
     const alone = fakeScryfall(list(), list(emeritus));
     expect((await findCards([request], alone)).results[0]?.card?.name).toBe(emeritus.name);
+  });
+
+  it("édition demandée : le même tirage en français est préféré, jamais un autre numéro", async () => {
+    const print = (id: string, number: string, lang: string) =>
+      rawCard("Sol Ring", {
+        id,
+        set: "c21",
+        collector_number: number,
+        lang,
+        oracle_id: "o-sol",
+        image_status: "lowres",
+        image_uris: images(id),
+      });
+    const api = fakeScryfall(
+      list(print("en-263", "263", "en")),
+      list(print("fr-300", "300", "fr"), print("fr-263", "263", "fr")),
+    );
+    const { results } = await findCards([{ name: "Sol Ring", set: "c21", number: "263" }], api);
+    expect(results[0]).toMatchObject({ card: { id: "fr-263", lang: "fr" }, fallback: false });
+    expect(api.url(1).searchParams.get("q")).toBe('((oracle_id:"o-sol" set:c21)) lang:fr');
+  });
+
+  it("édition demandée sans version française : l'anglaise est gardée", async () => {
+    const english = rawCard("Sol Ring", { oracle_id: "o-sol", image_uris: images("en") });
+    const api = fakeScryfall(list(english), status(404));
+    const { results } = await findCards([{ name: "Sol Ring", set: "cmm", number: "396" }], api);
+    expect(results[0]).toMatchObject({ card: { lang: "en" }, fallback: false });
   });
 
   it("C4 : parmi les tirages français, la haute qualité d'abord puis le plus récent", async () => {
