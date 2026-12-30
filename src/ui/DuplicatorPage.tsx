@@ -1,8 +1,10 @@
 import type { FormEvent } from "react";
+import { useEffect } from "react";
 import { type DeckEntry, useDeckStore } from "../app/deck-store.ts";
-import type { Card } from "../domain/card.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
+import { totalQuantity } from "../domain/quantity.ts";
 import { useTexts } from "../i18n/language.ts";
+import { CardTile } from "./CardTile.tsx";
 import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
 
@@ -50,17 +52,34 @@ function DeckForm() {
 
 function Results() {
   const texts = useTexts().duplicator;
-  const { status, entries, problems } = useDeckStore();
-  const ready = entries.flatMap(({ line, card }) => (card ? [{ line, card }] : []));
+  const exportTexts = useTexts().export;
+  const { status, entries, problems, pendingFocusLine, clearPendingFocus } = useDeckStore();
+  const found = entries.filter(({ card }) => card !== null);
+  const ready = found.filter(({ line }) => line.quantity > 0);
+  const removed = found.filter(({ line }) => line.quantity === 0);
   const missing = status === "ready" ? entries.filter(({ card }) => !card) : [];
   const fallbacks =
     status === "ready" ? entries.filter(({ card, fallback }) => card && fallback) : [];
-  const count = ready.reduce((total, { line }) => total + line.quantity, 0);
+  const count = totalQuantity(found.map(({ line }) => line.quantity));
+  const allZero = status === "ready" && found.length > 0 && count === 0;
+
+  // Une carte passée à 0 change de section : le focus suit son bouton de réintégration,
+  // et une réintégration rend le focus au bouton + de la tuile.
+  useEffect(() => {
+    if (pendingFocusLine === null) return;
+    const target = document.querySelector<HTMLElement>(`[data-focus-line="${pendingFocusLine}"]`);
+    target?.focus();
+    clearPendingFocus();
+  }, [pendingFocusLine, clearPendingFocus, found]);
 
   const messages = {
     idle: texts.empty,
     loading: texts.loading,
-    ready: entries.length > 0 ? texts.ready(count) : texts.nothingToPrepare,
+    ready: allZero
+      ? texts.noCardsToPrint
+      : entries.length > 0
+        ? texts.ready(count)
+        : texts.nothingToPrepare,
     error: "",
   };
 
@@ -84,9 +103,20 @@ function Results() {
       />
       {status === "ready" && ready.length > 0 && (
         <ExportPanel
-          entries={ready.map(({ line, card }) => ({ quantity: line.quantity, faces: card.faces }))}
+          entries={ready.map(({ line, card }) => ({
+            quantity: line.quantity,
+            faces: (card as NonNullable<typeof card>).faces,
+          }))}
           missingCount={missing.reduce((total, { line }) => total + line.quantity, 0)}
         />
+      )}
+      {allZero && (
+        <div className={styles.panel}>
+          <h2>{exportTexts.title}</h2>
+          <button data-variant="primary" disabled type="button">
+            {exportTexts.create}
+          </button>
+        </div>
       )}
       {status === "loading" && (
         <ul className={styles.grid} aria-hidden="true">
@@ -98,38 +128,41 @@ function Results() {
       {ready.length > 0 && (
         <ul className={styles.grid}>
           {ready.map(({ line, card }) => (
-            <CardTile card={card} key={line.line} quantity={line.quantity} />
+            <CardTile
+              card={card as NonNullable<typeof card>}
+              key={line.line}
+              line={line.line}
+              quantity={line.quantity}
+            />
           ))}
         </ul>
       )}
+      {removed.length > 0 && <RemovedList removed={removed} />}
     </section>
   );
 }
 
-function CardTile({ card, quantity }: { card: Card; quantity: number }) {
+function RemovedList({ removed }: { removed: DeckEntry[] }) {
   const texts = useTexts().duplicator;
+  const restoreQuantity = useDeckStore((state) => state.restoreQuantity);
   return (
-    <li className={styles.tile} data-faces={card.faces.length}>
-      <div className={styles.faces}>
-        {card.faces.map((face) => (
-          <img
-            alt={face.name}
-            height={680}
-            key={face.previewUrl}
-            loading="lazy"
-            src={face.previewUrl}
-            width={488}
-          />
+    <div className={styles.problems}>
+      <h2>{texts.removedTitle}</h2>
+      <ul>
+        {removed.map(({ line }) => (
+          <li key={line.line}>
+            <span>{line.name}</span>{" "}
+            <button
+              data-focus-line={line.line}
+              onClick={() => restoreQuantity(line.line)}
+              type="button"
+            >
+              {texts.restore(line.name)}
+            </button>
+          </li>
         ))}
-      </div>
-      <p className={styles.caption}>
-        <span>{card.name}</span>
-        <span className={styles.quantity}>
-          <span className={styles.srOnly}>{texts.quantity} </span>
-          {quantity}
-        </span>
-      </p>
-    </li>
+      </ul>
+    </div>
   );
 }
 

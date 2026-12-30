@@ -48,6 +48,13 @@ export type Texts = {
     line: (line: number, text: string) => string;
     reasons: { quantity: string; name: string };
     quantity: string;
+    quantityLabel: (name: string) => string;
+    decrease: (name: string) => string;
+    increase: (name: string) => string;
+    quantityInvalid: string;
+    removedTitle: string;
+    restore: (name: string) => string;
+    noCardsToPrint: string;
   };
   export: {
     title: string;
@@ -115,8 +122,16 @@ export const fr = {
     fallbackNote: "carte trouvée par son nom",
     problemsTitle: "Lignes non comprises",
     line: (line: number, text: string) => `Ligne ${line} : ${text}`,
-    reasons: { quantity: "quantité entre 1 et 500", name: "nom absent" },
+    reasons: { quantity: "quantité entre 0 et 500", name: "nom absent" },
     quantity: "Quantité :",
+    quantityLabel: (name: string) => `Quantité de ${name}`,
+    decrease: (name: string) => `Diminuer la quantité de ${name}`,
+    increase: (name: string) => `Augmenter la quantité de ${name}`,
+    quantityInvalid: "Quantité refusée : choisis un nombre entier entre 0 et 500.",
+    removedTitle: "Cartes retirées de l'impression",
+    restore: (name: string) => `Réintégrer ${name}`,
+    noCardsToPrint:
+      "Aucune carte à imprimer : toutes les quantités sont à 0. Réintègre une carte pour créer le PDF.",
   },
   export: {
     title: "Créer le PDF",

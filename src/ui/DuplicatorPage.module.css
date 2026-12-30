@@ -45,6 +45,68 @@
   color: var(--danger);
 }
 
+.controls {
+  /* Une seule ligne, même sur une carte étroite : − quantité +. */
+  display: flex;
+  margin-top: var(--space-3);
+}
+
+.controls button {
+  flex: 0 0 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.controls button:first-of-type {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.controls button:last-of-type {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.controls input {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-inline-width: 0;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+
+.controls button:focus-visible,
+.controls input:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+.controls input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.problems button {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
 .problems {
   padding: var(--space-3);
   border: 1px solid var(--border);
@@ -77,8 +139,6 @@
 }
 
 .tile {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 16rem;
   padding: var(--space-2);
   border-radius: var(--radius);
   background: var(--surface);
