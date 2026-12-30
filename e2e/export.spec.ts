@@ -75,6 +75,18 @@ test("plan 1, parcours complet : 10 Sol Ring donnent un PDF de 2 pages", async (
   expect(network.originals).toBe(1);
 });
 
+test("A2: « PDF prêt » disparaît dès qu'une quantité change", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring");
+  const waiting = page.waitForEvent("download");
+  await create(page).click();
+  await waiting;
+  await expect(page.getByText(READY)).toBeVisible();
+  await page.getByRole("button", { name: "Augmenter la quantité de Sol Ring" }).click();
+  await expect(page.getByText(READY)).toHaveCount(0);
+  await expect(create(page)).toBeVisible();
+});
+
 test("le réglage massicot change le PDF", async ({ page }) => {
   await mockScryfall(page);
   await prepare(page, "9 Sol Ring");

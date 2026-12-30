@@ -64,7 +64,8 @@ test("plan 1, normal : l'image, le nom et la quantité s'affichent", async ({ pa
   await prepare(page, "4 Sol Ring");
   await expect(status(page)).toHaveText("4 cartes prêtes");
   await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
-  await expect(page.getByRole("listitem")).toHaveText(/Sol Ring\s*Quantité : 4/);
+  await expect(page.getByRole("listitem")).toContainText("Sol Ring");
+  await expect(page.getByRole("textbox", { name: "Quantité de Sol Ring" })).toHaveValue("4");
 });
 
 test("une carte à deux faces montre ses deux images", async ({ page }) => {
@@ -189,4 +190,103 @@ test("E4 : édition inconnue, la carte est trouvée par son nom et l'écran le d
   await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Édition demandée introuvable" })).toBeVisible();
   await expect(page.getByRole("listitem").first()).toContainText("carte trouvée par son nom");
+});
+
+const FULL = "Deck\n1 Sol Ring\n\nSideboard\n2 Negate\n\nMaybeboard\n3 Opt\n\nTokens\n4 Treasure";
+const also = (page: Page, group: string) =>
+  page.getByRole("checkbox", { name: `Imprimer aussi : ${group}` });
+
+test("E5: réserve, maybeboard et jetons suivent leur case, dans le compteur et le PDF", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, FULL);
+  // Au départ : le deck et les jetons écrits, sans la réserve ni le maybeboard.
+  await expect(status(page)).toHaveText("5 cartes prêtes");
+  await expect(also(page, "Jetons")).toBeChecked();
+  await expect(also(page, "Réserve")).not.toBeChecked();
+  await expect(also(page, "Maybeboard")).not.toBeChecked();
+  await expect(page.getByRole("checkbox")).toHaveCount(3);
+  await expect(page.getByText("5 cartes · 5 faces · 1 feuille A4")).toBeVisible();
+
+  await also(page, "Réserve").check();
+  await also(page, "Maybeboard").check();
+  await expect(status(page)).toHaveText("10 cartes prêtes");
+  await expect(page.getByText("10 cartes · 10 faces · 2 feuilles A4")).toBeVisible();
+  await also(page, "Jetons").uncheck();
+  await expect(status(page)).toHaveText("6 cartes prêtes");
+});
+
+test("E5: une carte introuvable d'un groupe non coché n'est pas comptée pour le PDF", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, `1 Sol Ring\n\nSideboard\n2 ${MISSING}`);
+  await expect(status(page)).toHaveText("1 carte prête");
+  await expect(page.getByText(`Ligne 4 : ${MISSING}`)).toBeVisible();
+  await expect(page.getByText("ne seront pas dans le PDF", { exact: false })).toHaveCount(0);
+});
+
+test("E5: une réserve seule explique quoi cocher", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, "Sideboard\n2 Negate");
+  await expect(status(page)).toContainText("coche « Imprimer aussi »");
+  await also(page, "Réserve").check();
+  await expect(status(page)).toHaveText("2 cartes prêtes");
+});
+
+test("A6: les cases suivent le deck : rechargement, « Mes decks », copie, export et import", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, FULL);
+  await also(page, "Réserve").check();
+  await also(page, "Jetons").uncheck();
+  const kept = async () => {
+    await expect(status(page)).toHaveText("3 cartes prêtes");
+    await expect(also(page, "Réserve")).toBeChecked();
+    await expect(also(page, "Maybeboard")).not.toBeChecked();
+    await expect(also(page, "Jetons")).not.toBeChecked();
+  };
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await page.reload();
+  await kept();
+
+  const library = page.getByRole("link", { name: "Mes decks" });
+  await library.click();
+  await page.getByLabel("Nom du deck").fill("Cases");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(status(page)).toHaveText("Deck enregistré.");
+  // Une case changée compte comme un changement : ouvrir demande d'abord.
+  await page.getByRole("link", { name: "Duplicator" }).click();
+  await also(page, "Maybeboard").check();
+  await library.click();
+  const card = (name: string) => page.getByRole("heading", { name, exact: true }).locator("..");
+  await card("Cases").getByRole("button", { name: "Ouvrir" }).click();
+  await page.getByRole("button", { name: "Confirmer" }).click();
+  await kept();
+
+  await library.click();
+  await card("Cases").getByRole("button", { name: "Dupliquer" }).click();
+  await card("Cases (copie)").getByRole("button", { name: "Ouvrir" }).click();
+  await kept();
+
+  await library.click();
+  const download = page.waitForEvent("download");
+  await card("Cases").getByRole("button", { name: "Exporter" }).click();
+  await page.locator("input[type=file]").setInputFiles(await (await download).path());
+  await card("Cases (copie 2)").getByRole("button", { name: "Ouvrir" }).click();
+  await kept();
+});
+
+test("E5: les cases à 320 px, sans débordement ni défaut axe", async ({ page }) => {
+  await mockScryfall(page);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await prepare(page, FULL);
+  await expect(also(page, "Maybeboard")).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

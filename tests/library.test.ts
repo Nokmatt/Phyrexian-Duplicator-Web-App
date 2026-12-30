@@ -25,6 +25,7 @@ const snapshot: StoredDeckSnapshot = {
     },
   ],
   problems: [],
+  printChoices: { sideboard: false, maybeboard: false, tokens: false },
 };
 
 type FakeDb = {
@@ -255,6 +256,12 @@ describe("bibliothèque : contenu gardé et fichiers reçus", () => {
     if (changed.entries[0]) changed.entries[0].line.quantity = 8;
     await expect(store.isInLibrary(changed)).resolves.toBe(false);
     expect(isSameDeck(prepared, { ...prepared, savedAt: "2027-01-01T00:00:00.000Z" })).toBe(true);
+    expect(
+      isSameDeck(prepared, {
+        ...prepared,
+        printChoices: { sideboard: true, maybeboard: false, tokens: true },
+      }),
+    ).toBe(false);
   });
 
   it.each([

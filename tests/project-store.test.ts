@@ -204,6 +204,44 @@ describe("validation Valibot", () => {
     expect(parseStoredSnapshot({ ...snapshotInput, revision: 1 }).ok).toBe(true);
   });
 
+  it("A6: un snapshot ancien sans printChoices est lisible et prend les valeurs de départ", () => {
+    const parsed = parseStoredSnapshot({ ...snapshotInput, revision: 1 });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.value.printChoices).toEqual({
+        sideboard: false,
+        maybeboard: false,
+        tokens: false,
+      });
+    }
+    const withToken = parseStoredSnapshot({
+      ...snapshotInput,
+      revision: 1,
+      entries: [
+        {
+          line: { line: 1, quantity: 1, name: "Jeton", section: "tokens" as const },
+          card: null,
+          fallback: false,
+        },
+      ],
+    });
+    expect(withToken.ok).toBe(true);
+    if (withToken.ok) expect(withToken.value.printChoices?.tokens).toBe(true);
+    expect(
+      parseStoredSnapshot({
+        ...snapshotInput,
+        revision: 1,
+        printChoices: { sideboard: true, maybeboard: false, tokens: true },
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseStoredSnapshot({
+        ...snapshotInput,
+        revision: 1,
+        printChoices: { sideboard: "oui" },
+      }).ok,
+    ).toBe(false);
+  });
   it("rejette un pointeur sans révision valide", () => {
     expect(parseStoredPointer({ projectId: "current", revision: -1, updatedAt: "x" }).ok).toBe(
       false,

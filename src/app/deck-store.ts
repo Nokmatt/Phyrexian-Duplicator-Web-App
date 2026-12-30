@@ -4,7 +4,10 @@ import { findCards } from "../adapters/scryfall.ts";
 import type { Card } from "../domain/card.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
 import {
+  defaultPrintChoices,
   PROJECT_VERSION,
+  type PrintChoices,
+  type PrintGroup,
   type ProjectSnapshot,
   type StoredDeckSnapshot,
 } from "../domain/project.ts";
@@ -25,6 +28,7 @@ type DeckState = {
   status: DeckStatus;
   entries: DeckEntry[];
   problems: DeckProblem[];
+  printChoices: PrintChoices;
   /** Ligne dont le bouton doit recevoir le focus après un passage à 0 ou une réintégration. */
   pendingFocusLine: number | null;
   saveState: SaveState;
@@ -32,6 +36,7 @@ type DeckState = {
   externalChange: boolean;
   setText: (text: string) => void;
   prepare: (text: string) => Promise<void>;
+  setPrintChoice: (group: PrintGroup, print: boolean) => void;
   setQuantity: (line: number, quantity: number) => void;
   restoreQuantity: (line: number) => void;
   clearPendingFocus: () => void;
@@ -52,7 +57,7 @@ let saving = false;
 
 /** Le deck à l'écran, au format enregistré. */
 export function snapshotFromState(
-  state: Pick<DeckState, "text" | "status" | "entries" | "problems">,
+  state: Pick<DeckState, "text" | "status" | "entries" | "problems" | "printChoices">,
 ): StoredDeckSnapshot {
   return {
     version: PROJECT_VERSION,
@@ -66,6 +71,7 @@ export function snapshotFromState(
       ...(lastNonZero !== undefined ? { lastNonZero } : {}),
     })),
     problems: state.problems,
+    printChoices: state.printChoices,
   };
 }
 
@@ -127,6 +133,9 @@ async function applyLoaded(snapshot: ProjectSnapshot): Promise<boolean> {
     status: snapshot.status,
     entries: snapshot.entries,
     problems: snapshot.problems,
+    printChoices:
+      snapshot.printChoices ??
+      defaultPrintChoices(snapshot.entries.map((entry) => ({ section: entry.line.section }))),
     saveState: "saved",
     saveCorrupt: false,
     externalChange: false,
@@ -154,6 +163,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   status: "idle",
   entries: [],
   problems: [],
+  printChoices: defaultPrintChoices(),
   pendingFocusLine: null,
   saveState: "unsaved",
   saveCorrupt: false,
@@ -174,7 +184,13 @@ export const useDeckStore = create<DeckState>((set) => ({
       fallback: false,
       ...(line.quantity > 0 ? { lastNonZero: line.quantity } : {}),
     });
-    set({ status: "loading", problems, pendingFocusLine: null, entries: lines.map(initial) });
+    set({
+      status: "loading",
+      problems,
+      printChoices: defaultPrintChoices(lines),
+      pendingFocusLine: null,
+      entries: lines.map(initial),
+    });
     try {
       const { results } = await findCards(
         lines.map((line) => ({ name: line.name, set: line.set, number: line.number })),
@@ -191,6 +207,12 @@ export const useDeckStore = create<DeckState>((set) => ({
     } catch {
       if (!signal.aborted) set({ status: "error", entries: [] });
     }
+  },
+  setPrintChoice: (group, print) => {
+    const before = useDeckStore.getState();
+    if (before.printChoices[group] === print) return;
+    set((state) => ({ printChoices: { ...state.printChoices, [group]: print } }));
+    if (useDeckStore.getState().printChoices !== before.printChoices) scheduleSave();
   },
   setQuantity: (line, quantity) => {
     const before = useDeckStore.getState();
@@ -220,7 +242,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     const before = useDeckStore.getState();
     set((state) => {
       const entry = state.entries.find((candidate) => candidate.line.line === line);
-      if (!entry || entry.line.quantity !== 0) return state;
+      if (entry?.line.quantity !== 0) return state;
       const quantity = restoreQuantityValue(entry.lastNonZero);
       return {
         entries: state.entries.map((candidate) =>
@@ -251,6 +273,9 @@ export const useDeckStore = create<DeckState>((set) => ({
       status: snapshot.status,
       entries: snapshot.entries,
       problems: snapshot.problems,
+      printChoices:
+        snapshot.printChoices ??
+        defaultPrintChoices(snapshot.entries.map((entry) => ({ section: entry.line.section }))),
       pendingFocusLine: null,
       saveState: "unsaved",
     });

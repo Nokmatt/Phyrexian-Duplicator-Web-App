@@ -59,15 +59,20 @@ export type Texts = {
     fallbackNote: string;
     problemsTitle: string;
     line: (line: number, text: string) => string;
-    reasons: { quantity: string; name: string };
-    quantity: string;
+    reasons: { quantity: string; name: string; limitText: string; limitLine: string };
     quantityLabel: (name: string) => string;
     decrease: (name: string) => string;
     increase: (name: string) => string;
     quantityInvalid: string;
     removedTitle: string;
     restore: (name: string) => string;
+    sections: Record<
+      "commander" | "main" | "companion" | "sideboard" | "maybeboard" | "tokens",
+      string
+    >;
+    printAlso: (section: string) => string;
     noCardsToPrint: string;
+    noGroupToPrint: string;
   };
   save: {
     saved: string;
@@ -179,14 +184,29 @@ export const fr = {
     fallbackNote: "carte trouvée par son nom",
     problemsTitle: "Lignes non comprises",
     line: (line: number, text: string) => `Ligne ${line} : ${text}`,
-    reasons: { quantity: "quantité entre 0 et 500", name: "nom absent" },
-    quantity: "Quantité :",
+    reasons: {
+      quantity: "quantité entre 0 et 500",
+      name: "nom absent",
+      limitText: "texte de plus de 1 000 000 caractères",
+      limitLine: "ligne de plus de 500 caractères",
+    },
     quantityLabel: (name: string) => `Quantité de ${name}`,
     decrease: (name: string) => `Diminuer la quantité de ${name}`,
     increase: (name: string) => `Augmenter la quantité de ${name}`,
     quantityInvalid: "Quantité refusée : choisis un nombre entier entre 0 et 500.",
     removedTitle: "Cartes retirées de l'impression",
     restore: (name: string) => `Réintégrer ${name}`,
+    sections: {
+      commander: "Commandant",
+      main: "Deck principal",
+      companion: "Compagnon",
+      sideboard: "Réserve",
+      maybeboard: "Maybeboard",
+      tokens: "Jetons",
+    },
+    printAlso: (section: string) => `Imprimer aussi : ${section}`,
+    noGroupToPrint:
+      "Aucune carte à imprimer : coche « Imprimer aussi » pour un groupe afin de créer le PDF.",
     noCardsToPrint:
       "Aucune carte à imprimer : toutes les quantités sont à 0. Réintègre une carte pour créer le PDF.",
   },

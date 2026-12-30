@@ -52,6 +52,40 @@
   color: var(--danger);
 }
 
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.groupHeading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.groupHeading h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.groupHeading label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.groupHeading input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--accent);
+}
+
 .controls {
   /* Une seule ligne, même sur une carte étroite : − quantité +. */
   display: flex;
@@ -67,6 +101,17 @@
   color: var(--text);
   font: inherit;
   font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.problems button {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
   cursor: pointer;
 }
 
@@ -104,17 +149,6 @@
   border-color: var(--danger);
 }
 
-.problems button {
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
 .problems {
   padding: var(--space-3);
   border: 1px solid var(--border);
@@ -150,6 +184,9 @@
   padding: var(--space-2);
   border-radius: var(--radius);
   background: var(--surface);
+  content-visibility: auto;
+  /* Hauteur réelle d'une carte : la page ne saute pas quand on défile. */
+  contain-intrinsic-size: none auto 18.5rem;
 }
 
 .placeholder {
@@ -180,16 +217,6 @@
   margin: var(--space-2) 0 0;
   font-size: 0.875rem;
   overflow-wrap: anywhere;
-}
-
-.quantity {
-  min-width: 1.75rem;
-  padding-inline: var(--space-2);
-  border-radius: var(--radius);
-  background: var(--accent-fill);
-  color: var(--on-accent);
-  font-weight: 600;
-  text-align: center;
 }
 
 .srOnly {

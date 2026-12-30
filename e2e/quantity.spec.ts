@@ -129,6 +129,26 @@ test("quantité : clavier et axe à 320 px", async ({ page }) => {
   );
 });
 
+test("A1: −, saisie et + restent cliquables pour la dernière carte d'une longue liste", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  const text = Array.from(
+    { length: 40 },
+    (_, i) => `1 Carte ${String(i + 1).padStart(2, "0")}`,
+  ).join("\n");
+  await prepare(page, text);
+  const last = "Carte 40";
+  await increase(page, last).scrollIntoViewIfNeeded();
+  await increase(page, last).click();
+  await expect(quantityInput(page, last)).toHaveValue("2");
+  await decrease(page, last).click();
+  await expect(quantityInput(page, last)).toHaveValue("1");
+  await quantityInput(page, last).fill("3");
+  await quantityInput(page, last).press("Enter");
+  await expect(quantityInput(page, last)).toHaveValue("3");
+});
+
 test("quantité : −, saisie et + restent sur une ligne, et 500 est lisible, à 320 px et 1280 px", async ({
   page,
 }) => {

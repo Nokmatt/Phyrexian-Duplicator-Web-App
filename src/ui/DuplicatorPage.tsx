@@ -2,6 +2,7 @@ import type { FormEvent } from "react";
 import { useEffect } from "react";
 import { type DeckEntry, useDeckStore } from "../app/deck-store.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
+import { isPrintGroup } from "../domain/project.ts";
 import { totalQuantity } from "../domain/quantity.ts";
 import { useTexts } from "../i18n/language.ts";
 import { CardTile } from "./CardTile.tsx";
@@ -59,15 +60,26 @@ function DeckForm() {
 function Results() {
   const texts = useTexts().duplicator;
   const exportTexts = useTexts().export;
-  const { status, entries, problems, pendingFocusLine, clearPendingFocus } = useDeckStore();
+  const {
+    status,
+    entries,
+    problems,
+    pendingFocusLine,
+    clearPendingFocus,
+    printChoices,
+    setPrintChoice,
+  } = useDeckStore();
   const found = entries.filter(({ card }) => card !== null);
   const ready = found.filter(({ line }) => line.quantity > 0);
   const removed = found.filter(({ line }) => line.quantity === 0);
+  const isPrinted = ({ line }: DeckEntry) =>
+    !isPrintGroup(line.section) || printChoices[line.section];
+  const printable = ready.filter(isPrinted);
   const missing = status === "ready" ? entries.filter(({ card }) => !card) : [];
   const fallbacks =
     status === "ready" ? entries.filter(({ card, fallback }) => card && fallback) : [];
-  const count = totalQuantity(found.map(({ line }) => line.quantity));
-  const allZero = status === "ready" && found.length > 0 && count === 0;
+  const count = totalQuantity(printable.map(({ line }) => line.quantity));
+  const nothingToPrint = status === "ready" && found.length > 0 && count === 0;
 
   // Une carte passée à 0 change de section : le focus suit son bouton de réintégration,
   // et une réintégration rend le focus au bouton + de la tuile.
@@ -81,8 +93,10 @@ function Results() {
   const messages = {
     idle: texts.empty,
     loading: texts.loading,
-    ready: allZero
-      ? texts.noCardsToPrint
+    ready: nothingToPrint
+      ? ready.length > 0
+        ? texts.noGroupToPrint
+        : texts.noCardsToPrint
       : entries.length > 0
         ? texts.ready(count)
         : texts.nothingToPrepare,
@@ -107,16 +121,18 @@ function Results() {
           text: `${line.name} (${texts.fallbackNote})`,
         }))}
       />
-      {status === "ready" && ready.length > 0 && (
+      {status === "ready" && printable.length > 0 && (
         <ExportPanel
-          entries={ready.map(({ line, card }) => ({
+          entries={printable.map(({ line, card }) => ({
             quantity: line.quantity,
             faces: (card as NonNullable<typeof card>).faces,
           }))}
-          missingCount={missing.reduce((total, { line }) => total + line.quantity, 0)}
+          missingCount={missing
+            .filter(isPrinted)
+            .reduce((total, { line }) => total + line.quantity, 0)}
         />
       )}
-      {allZero && (
+      {nothingToPrint && (
         <div className={styles.panel}>
           <h2>{exportTexts.title}</h2>
           <button data-variant="primary" disabled type="button">
@@ -131,18 +147,40 @@ function Results() {
           ))}
         </ul>
       )}
-      {ready.length > 0 && (
-        <ul className={styles.grid}>
-          {ready.map(({ line, card }) => (
-            <CardTile
-              card={card as NonNullable<typeof card>}
-              key={line.line}
-              line={line.line}
-              quantity={line.quantity}
-            />
-          ))}
-        </ul>
-      )}
+      {ready.length > 0 &&
+        (["commander", "main", "companion", "sideboard", "maybeboard", "tokens"] as const).map(
+          (section) => {
+            const group = ready.filter(({ line }) => line.section === section);
+            if (group.length === 0) return null;
+            return (
+              <div className={styles.group} key={section}>
+                <div className={styles.groupHeading}>
+                  <h2>{texts.sections[section]}</h2>
+                  {isPrintGroup(section) && (
+                    <label>
+                      <input
+                        checked={printChoices[section]}
+                        onChange={(event) => setPrintChoice(section, event.target.checked)}
+                        type="checkbox"
+                      />
+                      {texts.printAlso(texts.sections[section])}
+                    </label>
+                  )}
+                </div>
+                <ul className={styles.grid}>
+                  {group.map(({ line, card }) => (
+                    <CardTile
+                      card={card as NonNullable<typeof card>}
+                      key={line.line}
+                      line={line.line}
+                      quantity={line.quantity}
+                    />
+                  ))}
+                </ul>
+              </div>
+            );
+          },
+        )}
       {removed.length > 0 && <RemovedList removed={removed} />}
     </section>
   );
@@ -184,7 +222,7 @@ function Problems({ missing, problems }: { missing: DeckEntry[]; problems: DeckP
         title={texts.problemsTitle}
         items={problems.map(({ line, text, reason }) => ({
           line,
-          text: `${text.trim()} (${texts.reasons[reason]})`,
+          text: text.trim() ? `${text.trim()} (${texts.reasons[reason]})` : texts.reasons[reason],
         }))}
       />
     </>

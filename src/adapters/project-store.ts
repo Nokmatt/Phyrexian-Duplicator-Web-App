@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { CARD_IMAGE_ORIGIN } from "../domain/card.ts";
 import {
   CURRENT_PROJECT_ID,
+  defaultPrintChoices,
   EXPORT_VERSION,
   isSameDeck,
   isStaleRevision,
@@ -74,7 +75,12 @@ const SavedEntrySchema = v.object({
 const DeckProblemSchema = v.object({
   line: v.number(),
   text: v.string(),
-  reason: v.picklist(["quantity", "name"]),
+  reason: v.picklist(["quantity", "name", "limitText", "limitLine"]),
+});
+const PrintChoicesSchema = v.object({
+  sideboard: v.boolean(),
+  maybeboard: v.boolean(),
+  tokens: v.boolean(),
 });
 const SnapshotCoreSchema = v.object({
   version: v.literal(PROJECT_VERSION),
@@ -83,6 +89,7 @@ const SnapshotCoreSchema = v.object({
   status: v.picklist(["idle", "ready"]),
   entries: v.array(SavedEntrySchema),
   problems: v.array(DeckProblemSchema),
+  printChoices: v.optional(PrintChoicesSchema),
 });
 export const SnapshotSchema = v.object({
   ...SnapshotCoreSchema.entries,
@@ -128,6 +135,7 @@ type RawSnapshot = {
   status: "idle" | "ready";
   entries: RawEntry[];
   problems: StoredDeckSnapshot["problems"];
+  printChoices?: StoredDeckSnapshot["printChoices"];
 };
 
 function cleanEntries(entries: RawEntry[]): StoredDeckSnapshot["entries"] {
@@ -147,13 +155,15 @@ function cleanEntries(entries: RawEntry[]): StoredDeckSnapshot["entries"] {
 }
 
 function toCore(parsed: RawSnapshot): StoredDeckSnapshot {
+  const entries = cleanEntries(parsed.entries);
   return {
     version: parsed.version,
     savedAt: parsed.savedAt,
     text: parsed.text,
     status: parsed.status,
-    entries: cleanEntries(parsed.entries),
+    entries,
     problems: parsed.problems,
+    printChoices: parsed.printChoices ?? defaultPrintChoices(entries.map((entry) => entry.line)),
   };
 }
 export const PointerSchema = v.object({

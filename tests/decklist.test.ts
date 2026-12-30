@@ -272,4 +272,93 @@ describe("parseDecklist", () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatchObject({ line: 1, reason: "quantity" });
   });
+
+  it.each(["2 X Island", "2 x Island"])("E1: %s donne 2 Island", (input) => {
+    expect(parseDecklist(input).entries).toEqual([
+      { line: 1, quantity: 2, name: "Island", section: "main" },
+    ]);
+  });
+
+  it("E2: l'en-tête Arena About / Name est ignoré", () => {
+    const { entries, problems } = parseDecklist(
+      "About\nName Quantity Set Number\n1 Island\n2 Forest",
+    );
+    expect(entries).toEqual([
+      { line: 3, quantity: 1, name: "Island", section: "main" },
+      { line: 4, quantity: 2, name: "Forest", section: "main" },
+    ]);
+    expect(problems).toEqual([]);
+  });
+
+  it.each([
+    ["1 A (CMM) 123†", "A", "cmm", "123"],
+    ["1 A (CMM) 123Φ", "A", "cmm", "123"],
+    ["1 A [CMM] 123", "A", "cmm", "123"],
+    ["1 A (cmm)", "A", "cmm", undefined],
+    ["1 A (Foil)", "A", undefined, undefined],
+  ] as const)("E3: %s sépare édition et numéro du nom", (input, name, set, number) => {
+    const { entries } = parseDecklist(input);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ quantity: 1, name });
+    if (set === undefined) expect(entries[0]?.set).toBeUndefined();
+    else expect(entries[0]?.set).toBe(set);
+    expect(entries[0]?.number).toBe(number);
+  });
+
+  it("E3: SB: 1 Duress va dans la réserve", () => {
+    expect(parseDecklist("SB: 1 Duress").entries).toEqual([
+      { line: 1, quantity: 1, name: "Duress", section: "sideboard" },
+    ]);
+  });
+
+  it("E3: SB: sans quantité donne une carte de la réserve, sans garder « SB: » dans le nom", () => {
+    expect(parseDecklist("SB: Duress").entries).toEqual([
+      { line: 1, quantity: 1, name: "Duress", section: "sideboard" },
+    ]);
+  });
+
+  it("E3: une parenthèse qui n'est pas un code d'édition reste dans le nom", () => {
+    expect(parseDecklist("1 Hazmat Suit (Used)").entries).toEqual([
+      { line: 1, quantity: 1, name: "Hazmat Suit (Used)", section: "main" },
+    ]);
+  });
+
+  it("E4: ligne de 500 acceptée, 501 refusée avec la limite", () => {
+    const ok = parseDecklist(`1 ${"A".repeat(498)}`);
+    expect(ok.problems).toEqual([]);
+    const bad = parseDecklist(`1 ${"A".repeat(499)}`);
+    expect(bad.entries).toEqual([]);
+    expect(bad.problems).toHaveLength(1);
+    expect(bad.problems[0]).toMatchObject({ line: 1, reason: "limitLine" });
+  });
+
+  it("E4: texte de plus de 1 000 000 caractères refusé avec la limite", () => {
+    const { entries, problems } = parseDecklist(" ".repeat(1_000_001));
+    expect(entries).toEqual([]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({ line: 1, reason: "limitText" });
+  });
+
+  it("E4: 100 000 espaces sont traités en moins de 0,1 s", () => {
+    const started = performance.now();
+    const { entries, problems } = parseDecklist(" ".repeat(100_000));
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(entries).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+
+  it.each([
+    ["1 Funeral Room/Awakening Hall", "Funeral Room/Awakening Hall", undefined, undefined],
+    ["1 Fire // Ice", "Fire // Ice", undefined, undefined],
+    ["1 Fire/Ice (MH2) 290", "Fire/Ice", "mh2", "290"],
+  ] as const)("A5: %s garde le nom entier", (input, name, set, number) => {
+    const { entries, problems } = parseDecklist(input);
+    expect(problems).toEqual([]);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.quantity).toBe(1);
+    expect(entries[0]?.section).toBe("main");
+    expect(entries[0]?.name).toBe(name);
+    expect(entries[0]?.set).toBe(set);
+    expect(entries[0]?.number).toBe(number);
+  });
 });

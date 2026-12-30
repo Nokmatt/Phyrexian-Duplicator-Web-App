@@ -30,6 +30,13 @@ export function ExportPanel({ entries, missingCount }: Props) {
   const controller = useRef<AbortController | null>(null);
   // Une nouvelle liste retire ce panneau : l'export en cours s'arrête avec lui.
   useEffect(() => () => controller.current?.abort(), []);
+  // Un changement de quantité rend un PDF « prêt » périmé : on le réinitialise.
+  const fingerprint = entries
+    .map(({ quantity, faces }) => `${quantity}:${faces.map((face) => face.originalUrl).join(",")}`)
+    .join("|");
+  useEffect(() => {
+    setJob((current) => (current.state === "done" ? { state: "idle" } : current));
+  }, [fingerprint]);
 
   const surfaces = listSurfaces(entries);
   const pages = layoutPages(surfaces, profile);

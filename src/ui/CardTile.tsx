@@ -40,10 +40,6 @@ export function CardTile({ card, line, quantity }: { card: Card; line: number; q
       </div>
       <p className={styles.caption}>
         <span>{card.name}</span>
-        <span className={styles.quantity}>
-          <span className={styles.srOnly}>{texts.quantity} </span>
-          {quantity}
-        </span>
       </p>
       <div className={styles.controls}>
         <button

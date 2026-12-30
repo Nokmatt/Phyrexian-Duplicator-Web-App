@@ -1,5 +1,5 @@
 import type { Card } from "./card.ts";
-import type { DeckLine, DeckProblem } from "./decklist.ts";
+import type { DeckLine, DeckProblem, DeckSection } from "./decklist.ts";
 import { parseDecklist } from "./decklist.ts";
 
 /** Version du format enregistré. Toute autre valeur est illisible. */
@@ -8,6 +8,34 @@ export const PROJECT_VERSION = 1 as const;
 export const CURRENT_PROJECT_ID = "current";
 /** Nombre de révisions conservées, la plus récente y compris. */
 export const RETAINED_REVISIONS = 2;
+
+export type PrintGroup = "sideboard" | "maybeboard" | "tokens";
+export type PrintChoices = Record<PrintGroup, boolean>;
+export const PRINT_GROUPS: readonly PrintGroup[] = ["sideboard", "maybeboard", "tokens"];
+/** Deck, commandant et compagnon s'impriment toujours ; les autres suivent leur case. */
+export function isPrintGroup(section: DeckSection): section is PrintGroup {
+  return PRINT_GROUPS.some((group) => group === section);
+}
+export function defaultPrintChoices(
+  entries: ReadonlyArray<{ section: string }> = [],
+): PrintChoices {
+  return {
+    sideboard: false,
+    maybeboard: false,
+    tokens: entries.some((e) => e.section === "tokens"),
+  };
+}
+export function normalizePrintChoices(
+  value: unknown,
+  entries: ReadonlyArray<{ section: string }> = [],
+): PrintChoices {
+  const base = defaultPrintChoices(entries);
+  if (typeof value !== "object" || value === null) return base;
+  const record = value as Partial<Record<PrintGroup, unknown>>;
+  for (const group of PRINT_GROUPS)
+    if (typeof record[group] === "boolean") base[group] = record[group];
+  return base;
+}
 
 export type SavedEntry = {
   line: DeckLine;
@@ -24,6 +52,7 @@ export type ProjectSnapshot = {
   status: "idle" | "ready";
   entries: SavedEntry[];
   problems: DeckProblem[];
+  printChoices?: PrintChoices;
 };
 
 export type ProjectPointer = {
@@ -138,7 +167,7 @@ export function isEmptyDeck(deck: Pick<StoredDeckSnapshot, "text" | "entries">):
 
 /** Même contenu : liste, cartes trouvées et quantités. La date ne compte pas. */
 export function isSameDeck(a: StoredDeckSnapshot, b: StoredDeckSnapshot): boolean {
-  const key = ({ text, status, entries }: StoredDeckSnapshot) =>
+  const key = ({ text, status, entries, printChoices }: StoredDeckSnapshot) =>
     JSON.stringify([
       text,
       status,
@@ -153,6 +182,10 @@ export function isSameDeck(a: StoredDeckSnapshot, b: StoredDeckSnapshot): boolea
         fallback,
         lastNonZero ?? null,
       ]),
+      normalizePrintChoices(
+        printChoices,
+        entries.map((entry) => entry.line),
+      ),
     ]);
   return key(a) === key(b);
 }
