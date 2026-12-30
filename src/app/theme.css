@@ -1,0 +1,98 @@
+/* Couleurs, espacements et bases communes. Les écrans utilisent ces variables, jamais une couleur en dur. */
+:root {
+  color-scheme: dark;
+  --bg: #0b100e;
+  --surface: #141b18;
+  --surface-raised: #1d2622;
+  --border: #6b7d74;
+  --text: #ecf2ee;
+  --text-muted: #a9b8b0;
+  --accent: #7fd6a4;
+  --on-accent: #06140c;
+  --danger: #ff9d94;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2.5rem;
+  --radius: 0.75rem;
+  --font: system-ui, "Segoe UI", sans-serif;
+  --duration: 160ms;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f7f5;
+  --surface: #ffffff;
+  --surface-raised: #e8eeea;
+  --border: #6a7a72;
+  --text: #141c18;
+  --text-muted: #4b5a52;
+  --accent: #17663d;
+  --on-accent: #ffffff;
+  --danger: #a3231a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.5;
+}
+
+main {
+  max-width: 90rem;
+  margin-inline: auto;
+  padding: var(--space-4) var(--space-3);
+}
+
+h1 {
+  font-size: clamp(1.75rem, 1.2rem + 2.5vw, 2.75rem);
+  line-height: 1.15;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  cursor: pointer;
+  transition: border-color var(--duration);
+}
+
+button:hover {
+  border-color: var(--accent);
+}
+
+button[data-variant="primary"] {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none;
+    animation: none;
+  }
+}

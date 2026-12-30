@@ -27,6 +27,8 @@ Ne pas toucher : `src/domain` et `src/adapters`.
   États à montrer : vide, attente (`role="status"`, « Recherche des cartes… »), erreur (`role="alert"`, la liste reste dans le champ), cartes absentes et lignes non comprises (liste avec le numéro de ligne), succès (« 60 cartes prêtes »).
   Images : `previewUrl`, `loading="lazy"`, `width={488}` et `height={680}`, texte alternatif = nom de la carte. Une carte à deux faces montre les deux.
 
+Présentation : deux zones à partir de 900 px (liste à gauche, cartes à droite), une seule colonne en dessous. Cartes arrondies sur `--surface`, quantité en pastille lisible, emplacements gris de la bonne taille pendant l'attente. Chaque carte a `content-visibility: auto` et `contain-intrinsic-size`. Uniquement les variables de `src/app/theme.css`.
+
 ## Critères d'acceptation
 
 Chaque exigence E a une preuve : un test nommé, ou une commande avec son résultat.
@@ -37,7 +39,8 @@ Chaque exigence E a une preuve : un test nommé, ou une commande avec son résul
 2. Limite : largeur de 320 px → pas de défilement horizontal de la page.
 3. Erreur : réponse 503 → message, liste conservée, nouvel essai possible.
 4. Partiel : une carte trouvée et une absente → les deux sont signalées.
-5. Accessibilité : axe ne trouve aucun défaut sur l'écran rempli.
+5. Volume : 100 cartes différentes, réseau simulé → le message d'attente apparaît moins de 200 ms après le clic (mesuré dans le navigateur et affiché par le test) et les images hors écran ne sont pas toutes demandées.
+6. Accessibilité : axe ne trouve aucun défaut sur l'écran rempli.
 
 ## Remise
 

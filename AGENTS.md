@@ -11,3 +11,17 @@
 - **Aucune dépendance ajoutée** si le ticket ne la nomme pas.
 - **Dépôt public** : aucun secret, aucun chemin personnel, aucune donnée privée.
 - Avant de rendre un ticket : `pnpm check` doit passer.
+
+## Qualité de l'interface
+
+- **Couleurs, espacements et arrondis** : uniquement les variables de `src/app/theme.css`. Bouton principal : `data-variant="primary"`, un seul par écran.
+- **Cinq états** pour chaque donnée chargée : vide, attente, partiel, erreur, succès. Une réponse visible en moins de 0,1 s après un clic.
+- **Rien ne saute** : la place des images et des messages est réservée. Vérifier 320, 390, 768 et 1 440 px.
+- **Sobre** : pas de fenêtre surgissante pour une information, pas d'animation décorative, une phrase courte par message.
+
+## Vitesse et évolution
+
+- Le code chargé à l'ouverture reste sous 150 ko compressés, contrôlé par `pnpm size`. Ce qui est lourd (PDF, éditeur, langues) se charge à la demande.
+- Une grille de cartes utilise `loading="lazy"` et `content-visibility: auto`.
+- Une nouvelle source de cartes s'ajoute dans `src/adapters` sans toucher aux écrans. `tests/architecture.test.ts` contrôle les couches.
+- Une optimisation se justifie par une mesure avant et après.

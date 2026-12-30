@@ -21,7 +21,7 @@ Ne pas toucher : Le fonctionnement de l'import et du PDF.
 - `src/app/router.tsx` : TanStack Router, routes écrites dans le code, sans générateur. `/` = Duplicator, `/incubator` = « Incubator arrive bientôt », autre adresse = page introuvable avec un lien vers l'accueil.
 - La page `/` garde un seul titre `h1`, « Phyrexian Foundry ».
 - `src/app/Layout.tsx` : en-tête avec nom et logo, navigation Duplicator et Incubator, pied de page.
-- `src/app/theme.css` : couleurs en variables CSS. Sombre par défaut : noir verdâtre, acier, vert phyrexian. Clair : fond clair, même accent assombri.
+- `src/app/theme.css` contient déjà les deux palettes : l'utiliser, compléter si nécessaire. Le thème suit `data-theme` sur `html`.
 - Bouton de thème. Le choix est gardé dans `localStorage` ; si le stockage est refusé, le site fonctionne quand même.
 - Logos : utiliser ceux de `public/logos/` s'ils existent. Sinon, afficher le nom en texte. N'en dessiner aucun.
 
