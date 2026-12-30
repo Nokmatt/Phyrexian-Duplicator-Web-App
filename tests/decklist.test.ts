@@ -23,12 +23,12 @@ describe("parseDecklist", () => {
   it("quantity limits", () => {
     const text = `0 Sol Ring\n1 Sol Ring\n500 Sol Ring\n501 Sol Ring`;
     const { entries, problems } = parseDecklist(text);
-    expect(entries).toHaveLength(2);
-    expect(entries[0]).toEqual({ line: 2, quantity: 1, name: "Sol Ring", section: "main" });
-    expect(entries[1]).toEqual({ line: 3, quantity: 500, name: "Sol Ring", section: "main" });
-    expect(problems).toHaveLength(2);
-    expect(problems[0]).toMatchObject({ line: 1, reason: "quantity" });
-    expect(problems[1]).toMatchObject({ line: 4, reason: "quantity" });
+    expect(entries).toHaveLength(3);
+    expect(entries[0]).toEqual({ line: 1, quantity: 0, name: "Sol Ring", section: "main" });
+    expect(entries[1]).toEqual({ line: 2, quantity: 1, name: "Sol Ring", section: "main" });
+    expect(entries[2]).toEqual({ line: 3, quantity: 500, name: "Sol Ring", section: "main" });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({ line: 4, reason: "quantity" });
   });
 
   it("missing name after quantity", () => {
@@ -139,5 +139,137 @@ describe("parseDecklist", () => {
     const { entries, problems } = parseDecklist(`${other}\n${keyword}\n1 Alpha`);
     expect(problems).toEqual([]);
     expect(entries).toEqual([{ line: 3, quantity: 1, name: "Alpha", section }]);
+  });
+
+  it("normal: Moxfield list of 6 lines keeps names, editions and sections", () => {
+    const text = `// Commander\n1 Atraxa, Praetor's Gladiator (CMM) 123 *F*\nDeck:\n4 Sol Ring (C21) C21-263\n1 Island (PLST) 196a\n1 Mox Diamond (SLD) 1★\n1 Delver of Secrets // Insectile Aberration\nSideboard:\n1 Counterspell (CMM) 123`;
+    const { entries, problems } = parseDecklist(text);
+    expect(problems).toEqual([]);
+    expect(entries).toEqual([
+      {
+        line: 2,
+        quantity: 1,
+        name: "Atraxa, Praetor's Gladiator",
+        section: "commander",
+        set: "cmm",
+        number: "123",
+      },
+      { line: 4, quantity: 4, name: "Sol Ring", section: "main", set: "c21", number: "C21-263" },
+      { line: 5, quantity: 1, name: "Island", section: "main", set: "plst", number: "196a" },
+      { line: 6, quantity: 1, name: "Mox Diamond", section: "main", set: "sld", number: "1★" },
+      { line: 7, quantity: 1, name: "Delver of Secrets // Insectile Aberration", section: "main" },
+      {
+        line: 9,
+        quantity: 1,
+        name: "Counterspell",
+        section: "sideboard",
+        set: "cmm",
+        number: "123",
+      },
+    ]);
+  });
+
+  it("normal: Archidekt list of 6 lines keeps names, editions and sections", () => {
+    const text = `Commander (1)\n1 Atraxa (CMM) 123 [Commander{top}]\nMainboard:\n1 Sol Ring (CMM) 123 [Ramp]\n2 Island (CMM) 123 ^Have,#37d67a^\n1 1996 World Champion\nMaybeboard:\n1 Counterspell (CMM) 123 *E*\nTokens:\n1 Servo (CMM) 123`;
+    const { entries, problems } = parseDecklist(text);
+    expect(problems).toEqual([]);
+    expect(entries).toEqual([
+      { line: 2, quantity: 1, name: "Atraxa", section: "commander", set: "cmm", number: "123" },
+      { line: 4, quantity: 1, name: "Sol Ring", section: "main", set: "cmm", number: "123" },
+      { line: 5, quantity: 2, name: "Island", section: "main", set: "cmm", number: "123" },
+      { line: 6, quantity: 1, name: "1996 World Champion", section: "main" },
+      {
+        line: 8,
+        quantity: 1,
+        name: "Counterspell",
+        section: "maybeboard",
+        set: "cmm",
+        number: "123",
+      },
+      { line: 10, quantity: 1, name: "Servo", section: "tokens", set: "cmm", number: "123" },
+    ]);
+  });
+
+  it("edition in brackets without number gives only set", () => {
+    const { entries, problems } = parseDecklist("1 Sol Ring [CMM]");
+    expect(problems).toEqual([]);
+    expect(entries).toEqual([
+      { line: 1, quantity: 1, name: "Sol Ring", section: "main", set: "cmm" },
+    ]);
+  });
+
+  it("removes all marks: *Foil*, *Etched*, *F*, *E* and categories", () => {
+    const text = `1 A (CMM) 123 *Foil*\n1 B (CMM) 123 *Etched*\n1 C (CMM) 123 [Ramp]\n1 D (CMM) 123 *F*`;
+    const { entries, problems } = parseDecklist(text);
+    expect(problems).toEqual([]);
+    expect(entries.map((e) => e.name)).toEqual(["A", "B", "C", "D"]);
+    expect(entries.every((e) => e.set === "cmm" && e.number === "123")).toBe(true);
+  });
+
+  it.each([
+    ["// Commander", "commander"],
+    ["[Sideboard]", "sideboard"],
+    ["[Sideboard]:", "sideboard"],
+    ["//[Sideboard]", "sideboard"],
+    ["//[Sideboard]:", "sideboard"],
+    ["[Deck (60)]:", "main"],
+    ["Maybeboard (2)", "maybeboard"],
+    ["Compagnons:", "companion"],
+    ["Réserves", "sideboard"],
+    ["Jetons:", "tokens"],
+    ["Deck (60)", "main"],
+    ["Commandants:", "commander"],
+  ] as const)("section form %s changes section", (header, section) => {
+    const { entries, problems } = parseDecklist(`${header}\n1 Alpha`);
+    expect(problems).toEqual([]);
+    expect(entries).toEqual([{ line: 2, quantity: 1, name: "Alpha", section }]);
+  });
+
+  it("// note stays a comment and does not change section", () => {
+    const { entries, problems } = parseDecklist("// une note\n1 Alpha");
+    expect(problems).toEqual([]);
+    expect(entries).toEqual([{ line: 2, quantity: 1, name: "Alpha", section: "main" }]);
+  });
+
+  it("names starting with a number or a plus stay whole", () => {
+    const { entries, problems } = parseDecklist(
+      "+2 Mace\n1996 World Champion\n1 Borrowing 100,000 Arrows",
+    );
+    expect(problems).toEqual([]);
+    expect(entries.map((e) => [e.quantity, e.name])).toEqual([
+      [1, "+2 Mace"],
+      [1, "1996 World Champion"],
+      [1, "Borrowing 100,000 Arrows"],
+    ]);
+  });
+
+  it.each([
+    ["4", "name"],
+    ["0", "name"],
+    ["501", "quantity"],
+  ] as const)("bare quantity %s alone is a %s problem, not a crash", (bad, reason) => {
+    const { entries, problems } = parseDecklist(bad);
+    expect(entries).toEqual([]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({ line: 1, reason });
+  });
+
+  it("bare quantities do not stop the other lines", () => {
+    const { entries, problems } = parseDecklist("4\n1 Island\n501\n2 Forest");
+    expect(entries).toEqual([
+      { line: 2, quantity: 1, name: "Island", section: "main" },
+      { line: 4, quantity: 2, name: "Forest", section: "main" },
+    ]);
+    expect(problems).toEqual([
+      { line: 1, text: "4", reason: "name" },
+      { line: 3, text: "501", reason: "quantity" },
+    ]);
+  });
+
+  it.each(["-3 Zut", "1.5 Island", "501 Island"])("rejects %s as a quantity problem", (bad) => {
+    const { entries, problems } = parseDecklist(bad);
+    expect(entries).toEqual([]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({ line: 1, reason: "quantity" });
   });
 });

@@ -93,11 +93,11 @@ test("plan 4, partiel : cartes absentes et lignes non comprises sont signalées"
   page,
 }) => {
   await mockScryfall(page);
-  await prepare(page, `1 Sol Ring\n2 ${MISSING}\n0 Island`);
+  await prepare(page, `1 Sol Ring\n2 ${MISSING}\n501 Island`);
   await expect(status(page)).toHaveText("1 carte prête");
   await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
   await expect(page.getByText(`Ligne 2 : ${MISSING}`)).toBeVisible();
-  await expect(page.getByText("Ligne 3 : 0 Island (quantité entre 1 et 500)")).toBeVisible();
+  await expect(page.getByText("Ligne 3 : 501 Island (quantité entre 1 et 500)")).toBeVisible();
 });
 
 test("plan 5, volume : attente visible en moins de 200 ms, images différées", async ({ page }) => {
