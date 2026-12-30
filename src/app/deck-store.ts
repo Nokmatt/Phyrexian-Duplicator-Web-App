@@ -3,7 +3,11 @@ import { projectStore } from "../adapters/project-store.ts";
 import { findCards } from "../adapters/scryfall.ts";
 import type { Card } from "../domain/card.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
-import { PROJECT_VERSION, type ProjectSnapshot } from "../domain/project.ts";
+import {
+  PROJECT_VERSION,
+  type ProjectSnapshot,
+  type StoredDeckSnapshot,
+} from "../domain/project.ts";
 import { restoreQuantity as restoreQuantityValue } from "../domain/quantity.ts";
 
 export type DeckEntry = {
@@ -14,7 +18,7 @@ export type DeckEntry = {
   lastNonZero?: number;
 };
 export type DeckStatus = "idle" | "loading" | "ready" | "error";
-export type SaveState = "saved" | "unsaved" | "unavailable";
+export type SaveState = "saved" | "unsaved" | "blocked" | "unavailable";
 type DeckState = {
   /** Texte du champ, gardé quand on change de page. */
   text: string;
@@ -33,6 +37,8 @@ type DeckState = {
   clearPendingFocus: () => void;
   loadProject: () => Promise<void>;
   reloadExternal: () => Promise<void>;
+  /** Fait d'un deck de la bibliothèque le deck en cours, enregistré comme tel. */
+  openDeck: (snapshot: StoredDeckSnapshot) => void;
 };
 
 /** Préparation en cours. Une nouvelle préparation annule la précédente. */
@@ -44,7 +50,10 @@ let lastSavedRevision: number | undefined;
 let pendingSnapshot: Omit<ProjectSnapshot, "revision"> | null = null;
 let saving = false;
 
-function snapshotFromState(state: Pick<DeckState, "text" | "status" | "entries" | "problems">) {
+/** Le deck à l'écran, au format enregistré. */
+export function snapshotFromState(
+  state: Pick<DeckState, "text" | "status" | "entries" | "problems">,
+): StoredDeckSnapshot {
   return {
     version: PROJECT_VERSION,
     savedAt: new Date().toISOString(),
@@ -94,9 +103,11 @@ async function flushPending() {
     useDeckStore.setState({ saveState: "saved", saveCorrupt: false });
     broadcastChannel()?.postMessage({ type: "project-changed", revision: result.revision });
   } else if (result.reason === "stale") {
-    useDeckStore.setState({ saveState: "unsaved" });
+    // « blocked » reste affiché : il dit quoi faire, contrairement à « non enregistré ».
+    const { saveState } = useDeckStore.getState();
+    useDeckStore.setState({ saveState: saveState === "blocked" ? "blocked" : "unsaved" });
   } else {
-    useDeckStore.setState({ saveState: "unavailable" });
+    useDeckStore.setState({ saveState: result.reason === "blocked" ? "blocked" : "unavailable" });
   }
   // Un changement arrivé pendant l'écriture prend le pas, sans attendre.
   if (pendingSnapshot) void flushPending();
@@ -132,9 +143,9 @@ async function loadStored() {
     useDeckStore.setState({ saveState: "unsaved", saveCorrupt: true });
     return false;
   }
-  // Rien d'enregistré : si un autre onglet écrit le premier, il ne sera pas écrasé.
-  if (result.kind === "empty") lastSavedRevision ??= 0;
-  if (result.kind === "unavailable") useDeckStore.setState({ saveState: "unavailable" });
+  // Rien d'enregistré, ou rien de lu : ce qu'un autre onglet a écrit ne sera pas écrasé.
+  lastSavedRevision ??= 0;
+  if (result.kind !== "empty") useDeckStore.setState({ saveState: result.kind });
   return false;
 }
 
@@ -231,5 +242,18 @@ export const useDeckStore = create<DeckState>((set) => ({
   },
   reloadExternal: async () => {
     await loadStored();
+  },
+  openDeck: (snapshot) => {
+    // Une recherche en cours concerne l'ancien deck.
+    current?.abort();
+    set({
+      text: snapshot.text,
+      status: snapshot.status,
+      entries: snapshot.entries,
+      problems: snapshot.problems,
+      pendingFocusLine: null,
+      saveState: "unsaved",
+    });
+    scheduleSave();
   },
 }));

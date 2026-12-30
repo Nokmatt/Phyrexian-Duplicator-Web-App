@@ -1,0 +1,99 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.panel,
+.deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-content: start;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.panel h2,
+.deck h2,
+.panel p,
+.deck p,
+.message,
+.empty {
+  margin: 0;
+}
+
+.panel h2,
+.deck h2 {
+  font-size: 1.25rem;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.form label {
+  font-weight: 600;
+}
+
+.form input,
+.file {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.hint,
+.empty,
+.message {
+  color: var(--text-muted);
+}
+
+/* Une ligne réservée : rien ne saute quand le message arrive. */
+.message {
+  min-height: 1.5em;
+}
+
+.message[data-kind="error"],
+.error {
+  color: var(--danger);
+}
+
+.decks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.confirm {
+  display: grid;
+  gap: var(--space-2);
+}
+
+@media (min-width: 900px) {
+  .tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

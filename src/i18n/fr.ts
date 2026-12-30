@@ -1,12 +1,25 @@
 const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
 /** Forme des textes affichés : chaque langue fournit ces clés, avec des chaînes libres. */
+export type LibraryError =
+  | "absent"
+  | "blocked"
+  | "corrupt"
+  | "exportTooLarge"
+  | "invalid"
+  | "invalidName"
+  | "libraryFull"
+  | "quota"
+  | "tooLarge"
+  | "unavailable"
+  | "unknownVersion";
 export type Texts = {
   layout: {
     brand: string;
     skip: string;
     navigation: string;
     duplicator: string;
+    library: string;
     slogans: { duplicator: string; incubator: string; augur: string };
     incubator: string;
     incubatorSoon: string;
@@ -60,9 +73,44 @@ export type Texts = {
     saved: string;
     unsaved: string;
     unavailable: string;
+    blocked: string;
     corrupt: string;
     externalChanged: string;
     reload: string;
+  };
+  library: {
+    title: string;
+    slogan: string;
+    saveCurrent: string;
+    nameLabel: string;
+    nameHint: string;
+    save: string;
+    saved: string;
+    duplicatePrompt: (name: string) => string;
+    confirm: string;
+    cancel: string;
+    nothingToSave: string;
+    copyWord: string;
+    openPrompt: string;
+    empty: string;
+    loading: string;
+    errors: Record<LibraryError, string>;
+    corrupt: string;
+    corruptSaved: string;
+    open: string;
+    rename: string;
+    renameLabel: (name: string) => string;
+    duplicate: string;
+    delete: string;
+    deletePrompt: (name: string) => string;
+    export: string;
+    import: string;
+    importHint: string;
+    renamed: string;
+    duplicated: (name: string) => string;
+    deleted: string;
+    imported: (name: string) => string;
+    unknownDate: string;
   };
   export: {
     title: string;
@@ -86,6 +134,7 @@ export const fr = {
     skip: "Aller au contenu",
     navigation: "Outils",
     duplicator: "Duplicator",
+    library: "Mes decks",
     slogans: {
       duplicator: "Préparez, choisissez, imprimez.",
       incubator: "Personnalisez, créez, modifiez.",
@@ -146,10 +195,58 @@ export const fr = {
     unsaved: "Non enregistré",
     unavailable:
       "L'enregistrement sur cet appareil est indisponible. Le site fonctionne, mais tes changements ne sont pas gardés.",
+    blocked: "Ferme les autres onglets de Phyrexian Foundry, puis recharge.",
     corrupt:
       "Les données enregistrées sont illisibles : elles sont conservées, mais le deck ne peut pas être restauré.",
     externalChanged: "Le deck a changé dans un autre onglet.",
     reload: "Recharger le deck enregistré",
+  },
+  library: {
+    title: "Mes decks",
+    slogan: "Tes decks enregistrés sur cet appareil.",
+    saveCurrent: "Enregistrer le deck en cours",
+    nameLabel: "Nom du deck",
+    nameHint: "Proposé d'après le commandant, s'il est connu.",
+    save: "Enregistrer",
+    saved: "Deck enregistré.",
+    duplicatePrompt: (name: string) => `Un deck nommé « ${name} » existe déjà. Le remplacer ?`,
+    confirm: "Confirmer",
+    cancel: "Annuler",
+    nothingToSave: "Aucun deck en cours : prépare d'abord une liste dans Duplicator.",
+    copyWord: "copie",
+    openPrompt:
+      "Le deck en cours a des changements qui ne sont pas dans « Mes decks ». Le remplacer ?",
+    empty: "Aucun deck enregistré pour l'instant.",
+    loading: "Chargement de tes decks…",
+    errors: {
+      absent: "Ce deck n'existe plus. Recharge la page.",
+      blocked: "Ferme les autres onglets de Phyrexian Foundry, puis recharge.",
+      corrupt: "Ce deck est illisible. Rien n'a été changé.",
+      exportTooLarge: "Ce deck est trop gros pour être exporté.",
+      invalid: "Fichier refusé : ce n'est pas un deck valide. Rien n'a été importé.",
+      invalidName: "Choisis un nom de 1 à 80 caractères.",
+      libraryFull: "La limite de 200 decks est atteinte. Supprime un deck, puis réessaie.",
+      quota: "Il n'y a plus de place sur cet appareil. Rien n'a été enregistré.",
+      tooLarge: "Fichier trop gros : 1 000 000 caractères au maximum.",
+      unavailable: "Les decks enregistrés sont indisponibles. Rien n'a été changé.",
+      unknownVersion: "Version de fichier inconnue. Rien n'a été importé.",
+    },
+    corrupt: "Deck illisible",
+    corruptSaved: "Enregistré, mais illisible : il est conservé et ne bloque pas les autres.",
+    open: "Ouvrir",
+    rename: "Renommer",
+    renameLabel: (name: string) => `Nouveau nom pour « ${name} »`,
+    duplicate: "Dupliquer",
+    delete: "Supprimer",
+    deletePrompt: (name: string) => `Supprimer « ${name} » ? Cette action est définitive.`,
+    export: "Exporter",
+    import: "Importer un fichier",
+    importHint: "Un fichier exporté depuis « Mes decks ».",
+    renamed: "Deck renommé.",
+    duplicated: (name: string) => `Copie créée : ${name}.`,
+    deleted: "Deck supprimé.",
+    imported: (name: string) => `Deck importé : ${name}.`,
+    unknownDate: "Date inconnue",
   },
   export: {
     title: "Créer le PDF",

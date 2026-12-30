@@ -1,23 +1,38 @@
 import { type IDBPDatabase, openDB } from "idb";
 import * as v from "valibot";
+import { CARD_IMAGE_ORIGIN } from "../domain/card.ts";
 import {
   CURRENT_PROJECT_ID,
+  EXPORT_VERSION,
+  isSameDeck,
   isStaleRevision,
+  isValidDeckName,
+  type LibraryDeck,
+  type LibrarySummary,
+  MAX_DECK_NAME_LENGTH,
+  MAX_EXPORT_CHARS,
+  MAX_IMPORT_LINES,
+  MAX_LIBRARY_DECKS,
   nextRevision,
+  normalizeDeckName,
   PROJECT_VERSION,
   type ProjectPointer,
   type ProjectSnapshot,
   prunedRevisionIds,
   type RevisionRecord,
   revisionId,
+  type StoredDeckSnapshot,
+  uniqueDeckName,
 } from "../domain/project.ts";
+import { MAX_QUANTITY, MIN_QUANTITY } from "../domain/quantity.ts";
 
 export const DB_NAME = "phyrexian-foundry";
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 type Schema = {
   revisions: { key: string; value: RevisionRecord };
   projects: { key: string; value: ProjectPointer };
+  library: { key: string; value: LibraryDeck };
 };
 
 const DeckSection = v.picklist([
@@ -30,16 +45,17 @@ const DeckSection = v.picklist([
 ]);
 const DeckLineSchema = v.object({
   line: v.number(),
-  quantity: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(500)),
+  quantity: v.pipe(v.number(), v.integer(), v.minValue(MIN_QUANTITY), v.maxValue(MAX_QUANTITY)),
   name: v.string(),
   section: DeckSection,
   set: v.optional(v.string()),
   number: v.optional(v.string()),
 });
+const ImageUrl = v.pipe(v.string(), v.startsWith(CARD_IMAGE_ORIGIN));
 const CardFaceSchema = v.object({
   name: v.string(),
-  previewUrl: v.string(),
-  originalUrl: v.string(),
+  previewUrl: ImageUrl,
+  originalUrl: ImageUrl,
 });
 const CardSchema = v.object({
   id: v.string(),
@@ -53,22 +69,93 @@ const SavedEntrySchema = v.object({
   line: DeckLineSchema,
   card: v.nullable(CardSchema),
   fallback: v.boolean(),
-  lastNonZero: v.optional(v.number()),
+  lastNonZero: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_QUANTITY))),
 });
 const DeckProblemSchema = v.object({
   line: v.number(),
   text: v.string(),
   reason: v.picklist(["quantity", "name"]),
 });
-export const SnapshotSchema = v.object({
+const SnapshotCoreSchema = v.object({
   version: v.literal(PROJECT_VERSION),
-  revision: v.pipe(v.number(), v.integer(), v.minValue(1)),
   savedAt: v.string(),
   text: v.string(),
   status: v.picklist(["idle", "ready"]),
   entries: v.array(SavedEntrySchema),
   problems: v.array(DeckProblemSchema),
 });
+export const SnapshotSchema = v.object({
+  ...SnapshotCoreSchema.entries,
+  revision: v.pipe(v.number(), v.integer(), v.minValue(1)),
+});
+const LibraryDeckSchema = v.object({
+  id: v.string(),
+  name: v.pipe(v.string(), v.minLength(1)),
+  savedAt: v.string(),
+  snapshot: SnapshotCoreSchema,
+});
+/** Un fichier vient de n'importe où : il est plus borné que nos propres données. */
+export const ExportFileSchema = v.object({
+  version: v.literal(EXPORT_VERSION),
+  name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_DECK_NAME_LENGTH)),
+  savedAt: v.pipe(v.string(), v.isoTimestamp()),
+  snapshot: v.object({
+    ...SnapshotCoreSchema.entries,
+    savedAt: v.pipe(v.string(), v.isoTimestamp()),
+    text: v.pipe(v.string(), v.regex(/\S/)),
+    entries: v.pipe(v.array(SavedEntrySchema), v.maxLength(MAX_IMPORT_LINES)),
+    problems: v.pipe(v.array(DeckProblemSchema), v.maxLength(MAX_IMPORT_LINES)),
+  }),
+});
+
+type RawEntry = {
+  line: {
+    line: number;
+    quantity: number;
+    name: string;
+    section: string;
+    set?: string | undefined;
+    number?: string | undefined;
+  };
+  card: StoredDeckSnapshot["entries"][number]["card"];
+  fallback: boolean;
+  lastNonZero?: number | undefined;
+};
+type RawSnapshot = {
+  version: 1;
+  savedAt: string;
+  text: string;
+  status: "idle" | "ready";
+  entries: RawEntry[];
+  problems: StoredDeckSnapshot["problems"];
+};
+
+function cleanEntries(entries: RawEntry[]): StoredDeckSnapshot["entries"] {
+  return entries.map((entry) => ({
+    line: {
+      line: entry.line.line,
+      quantity: entry.line.quantity,
+      name: entry.line.name,
+      section: entry.line.section as StoredDeckSnapshot["entries"][number]["line"]["section"],
+      ...(entry.line.set !== undefined ? { set: entry.line.set } : {}),
+      ...(entry.line.number !== undefined ? { number: entry.line.number } : {}),
+    },
+    card: entry.card,
+    fallback: entry.fallback,
+    ...(entry.lastNonZero !== undefined ? { lastNonZero: entry.lastNonZero } : {}),
+  }));
+}
+
+function toCore(parsed: RawSnapshot): StoredDeckSnapshot {
+  return {
+    version: parsed.version,
+    savedAt: parsed.savedAt,
+    text: parsed.text,
+    status: parsed.status,
+    entries: cleanEntries(parsed.entries),
+    problems: parsed.problems,
+  };
+}
 export const PointerSchema = v.object({
   projectId: v.string(),
   revision: v.pipe(v.number(), v.integer(), v.minValue(0)),
@@ -80,25 +167,65 @@ export type ParseResult<T> = { ok: true; value: T } | { ok: false };
 export function parseStoredSnapshot(value: unknown): ParseResult<ProjectSnapshot> {
   const parsed = v.safeParse(SnapshotSchema, value);
   if (!parsed.success) return { ok: false };
-  // Valibot rend les champs optionnels présents à `undefined` ; on les retire
-  // pour retrouver la forme exacte de DeckLine.
-  const snapshot: ProjectSnapshot = {
-    ...parsed.output,
-    entries: parsed.output.entries.map((entry) => ({
-      line: {
-        line: entry.line.line,
-        quantity: entry.line.quantity,
-        name: entry.line.name,
-        section: entry.line.section,
-        ...(entry.line.set !== undefined ? { set: entry.line.set } : {}),
-        ...(entry.line.number !== undefined ? { number: entry.line.number } : {}),
-      },
-      card: entry.card,
-      fallback: entry.fallback,
-      ...(entry.lastNonZero !== undefined ? { lastNonZero: entry.lastNonZero } : {}),
-    })),
+  return {
+    ok: true,
+    value: { ...toCore(parsed.output), revision: parsed.output.revision },
   };
-  return { ok: true, value: snapshot };
+}
+
+export function parseStoredLibraryDeck(value: unknown): ParseResult<LibraryDeck> {
+  const parsed = v.safeParse(LibraryDeckSchema, value);
+  if (!parsed.success) return { ok: false };
+  return {
+    ok: true,
+    value: {
+      id: parsed.output.id,
+      name: parsed.output.name,
+      savedAt: parsed.output.savedAt,
+      snapshot: toCore(parsed.output.snapshot),
+    },
+  };
+}
+
+export type ExportParseResult =
+  | { kind: "ok"; name: string; savedAt: string; snapshot: StoredDeckSnapshot }
+  | { kind: "tooLarge" }
+  | { kind: "unknownVersion" }
+  | { kind: "invalid" };
+
+/** La limite est vérifiée avant tout décodage ; la version avant le schéma complet. */
+export function parseExportText(text: string): ExportParseResult {
+  if (text.length > MAX_EXPORT_CHARS) return { kind: "tooLarge" };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { kind: "invalid" };
+  }
+  if (
+    typeof raw === "object" &&
+    raw !== null &&
+    "version" in raw &&
+    (raw as { version: unknown }).version !== EXPORT_VERSION
+  )
+    return { kind: "unknownVersion" };
+  const parsed = v.safeParse(ExportFileSchema, raw);
+  if (!parsed.success) return { kind: "invalid" };
+  return {
+    kind: "ok",
+    name: parsed.output.name,
+    savedAt: parsed.output.savedAt,
+    snapshot: toCore(parsed.output.snapshot),
+  };
+}
+
+export function serializeExport(deck: LibraryDeck): string {
+  return JSON.stringify({
+    version: EXPORT_VERSION,
+    name: deck.name,
+    savedAt: deck.savedAt,
+    snapshot: deck.snapshot,
+  });
 }
 
 export function parseStoredPointer(value: unknown): ParseResult<ProjectPointer> {
@@ -110,10 +237,11 @@ export type LoadResult =
   | { kind: "empty" }
   | { kind: "ok"; snapshot: ProjectSnapshot }
   | { kind: "corrupt" }
+  | { kind: "blocked" }
   | { kind: "unavailable" };
 
 export type SaveResult =
-  { ok: true; revision: number } | { ok: false; reason: "stale" | "quota" | "unavailable" };
+  { ok: true; revision: number } | { ok: false; reason: "stale" | StorageFailure };
 
 export type SaveInput = Omit<ProjectSnapshot, "revision"> & {
   /** Révision connue par l'appelant ; une plus récente entre-temps rejette l'écriture. */
@@ -127,28 +255,56 @@ function isQuotaError(error: unknown): boolean {
   );
 }
 
-type OpenDatabase = () => Promise<IDBPDatabase<Schema>>;
+/** `blocked` : un autre onglet garde l'ancienne version de la base ouverte. */
+export type StorageFailure = "quota" | "blocked" | "unavailable";
+class BlockedError extends Error {}
+const failureOf = (error: unknown): StorageFailure =>
+  error instanceof BlockedError ? "blocked" : isQuotaError(error) ? "quota" : "unavailable";
 
-function defaultOpen(): Promise<IDBPDatabase<Schema>> {
+type OpenEvents = { onBlocked: () => void; onClosed: () => void };
+type OpenDatabase = (events: OpenEvents) => Promise<IDBPDatabase<Schema>>;
+
+function defaultOpen({ onBlocked, onClosed }: OpenEvents): Promise<IDBPDatabase<Schema>> {
   return openDB<Schema>(DB_NAME, DB_VERSION, {
     upgrade(db) {
-      db.createObjectStore("revisions", { keyPath: "id" });
-      db.createObjectStore("projects", { keyPath: "projectId" });
+      if (!db.objectStoreNames.contains("revisions"))
+        db.createObjectStore("revisions", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("projects"))
+        db.createObjectStore("projects", { keyPath: "projectId" });
+      if (!db.objectStoreNames.contains("library"))
+        db.createObjectStore("library", { keyPath: "id" });
     },
+    blocked: onBlocked,
+    blocking(_current, _blocked, event) {
+      // Une version plus récente attend dans un autre onglet : lui laisser la place.
+      (event.target as IDBDatabase).close();
+      onClosed();
+    },
+    terminated: onClosed,
   });
 }
 
-/** Stockage IndexedDB du deck en cours. `open` est injectable pour les tests. */
+/** Stockage IndexedDB du deck en cours et des decks nommés. `open` est injectable pour les tests. */
 export function createProjectStore(options: { open?: OpenDatabase } = {}) {
   const open = options.open ?? defaultOpen;
   let dbPromise: Promise<IDBPDatabase<Schema>> | null = null;
 
-  async function database(): Promise<IDBPDatabase<Schema>> {
-    if (!dbPromise)
-      dbPromise = open().catch((error: unknown) => {
-        dbPromise = null;
-        throw error;
-      });
+  function database(): Promise<IDBPDatabase<Schema>> {
+    if (dbPromise) return dbPromise;
+    const reset = () => {
+      dbPromise = null;
+    };
+    let block = () => {};
+    const blocked = new Promise<never>((_resolve, reject) => {
+      block = () => reject(new BlockedError());
+    });
+    const opening = open({ onBlocked: () => block(), onClosed: reset });
+    // Bloquée, l'ouverture reste en attente : répondre tout de suite, puis la reprendre
+    // telle quelle si l'autre onglet se ferme.
+    dbPromise = Promise.race([opening, blocked]);
+    opening.then(() => {
+      dbPromise = opening;
+    }, reset);
     return dbPromise;
   }
 
@@ -166,8 +322,8 @@ export function createProjectStore(options: { open?: OpenDatabase } = {}) {
     let db: IDBPDatabase<Schema>;
     try {
       db = await database();
-    } catch {
-      return { kind: "unavailable" };
+    } catch (error) {
+      return { kind: failureOf(error) === "blocked" ? "blocked" : "unavailable" };
     }
     let pointerRead: PointerRead;
     try {
@@ -194,8 +350,8 @@ export function createProjectStore(options: { open?: OpenDatabase } = {}) {
     let db: IDBPDatabase<Schema>;
     try {
       db = await database();
-    } catch {
-      return { ok: false, reason: "unavailable" };
+    } catch (error) {
+      return { ok: false, reason: failureOf(error) };
     }
     const savedAt = input.savedAt;
     // La transaction relit le pointeur : une écriture en retard est rejetée
@@ -250,11 +406,197 @@ export function createProjectStore(options: { open?: OpenDatabase } = {}) {
       if (error instanceof DOMException && error.name === "AbortError") {
         return { ok: false, reason: "stale" };
       }
-      return { ok: false, reason: isQuotaError(error) ? "quota" : "unavailable" };
+      return { ok: false, reason: failureOf(error) };
     }
   }
 
-  return { load, save };
+  type Failed<Reason extends string = never> = { ok: false; reason: StorageFailure | Reason };
+  type Library = { decks: LibraryDeck[]; summaries: LibrarySummary[] };
+
+  /** Lit toute la bibliothèque. Un deck illisible est compté et montré, jamais ouvert. */
+  async function readLibrary(): Promise<Library> {
+    const library: Library = { decks: [], summaries: [] };
+    for (const raw of await (await database()).getAll("library")) {
+      const parsed = parseStoredLibraryDeck(raw);
+      if (parsed.ok) {
+        const { id, name, savedAt } = parsed.value;
+        library.decks.push(parsed.value);
+        library.summaries.push({ id, name, savedAt, corrupt: false });
+      } else {
+        library.summaries.push({ id: raw.id, name: null, savedAt: null, corrupt: true });
+      }
+    }
+    return library;
+  }
+
+  const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const namesOf = (library: Library) => new Set(library.decks.map((d) => d.name.toLowerCase()));
+  const isFull = (library: Library) => library.summaries.length >= MAX_LIBRARY_DECKS;
+
+  async function putDeck(deck: LibraryDeck): Promise<void> {
+    await (await database()).put("library", deck);
+  }
+
+  function newId(): string {
+    return typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  async function listDecks(): Promise<
+    { kind: "ok"; decks: LibrarySummary[] } | { kind: StorageFailure }
+  > {
+    try {
+      const { summaries } = await readLibrary();
+      summaries.sort((a, b) => {
+        if (a.corrupt !== b.corrupt) return a.corrupt ? 1 : -1;
+        return (b.savedAt ?? "").localeCompare(a.savedAt ?? "");
+      });
+      return { kind: "ok", decks: summaries };
+    } catch (error) {
+      return { kind: failureOf(error) };
+    }
+  }
+
+  /** Ce contenu est-il déjà gardé, à l'identique, sous un nom ? */
+  async function isInLibrary(snapshot: StoredDeckSnapshot): Promise<boolean> {
+    try {
+      return (await readLibrary()).decks.some((deck) => isSameDeck(deck.snapshot, snapshot));
+    } catch {
+      return false;
+    }
+  }
+
+  async function getDeck(
+    id: string,
+  ): Promise<{ kind: "ok"; deck: LibraryDeck } | { kind: "absent" | "corrupt" | StorageFailure }> {
+    try {
+      const raw = await (await database()).get("library", id);
+      if (raw === undefined) return { kind: "absent" };
+      const parsed = parseStoredLibraryDeck(raw);
+      return parsed.ok ? { kind: "ok", deck: parsed.value } : { kind: "corrupt" };
+    } catch (error) {
+      return { kind: failureOf(error) };
+    }
+  }
+
+  async function saveNamed(
+    name: string,
+    snapshot: StoredDeckSnapshot,
+    options: { overwrite?: boolean } = {},
+  ): Promise<{ ok: true; id: string } | Failed<"invalidName" | "duplicate" | "libraryFull">> {
+    if (!isValidDeckName(name)) return { ok: false, reason: "invalidName" };
+    const normalized = normalizeDeckName(name);
+    try {
+      const library = await readLibrary();
+      const clash = library.decks.find((deck) => sameName(deck.name, normalized));
+      if (clash && !options.overwrite) return { ok: false, reason: "duplicate" };
+      if (!clash && isFull(library)) return { ok: false, reason: "libraryFull" };
+      const id = clash?.id ?? newId();
+      await putDeck({ id, name: normalized, savedAt: snapshot.savedAt, snapshot });
+      return { ok: true, id };
+    } catch (error) {
+      return { ok: false, reason: failureOf(error) };
+    }
+  }
+
+  async function renameDeck(
+    id: string,
+    name: string,
+    options: { overwrite?: boolean } = {},
+  ): Promise<{ ok: true } | Failed<"invalidName" | "duplicate" | "absent" | "corrupt">> {
+    if (!isValidDeckName(name)) return { ok: false, reason: "invalidName" };
+    const normalized = normalizeDeckName(name);
+    const found = await getDeck(id);
+    if (found.kind !== "ok") return { ok: false, reason: found.kind };
+    try {
+      const { decks } = await readLibrary();
+      const clash = decks.find((deck) => deck.id !== id && sameName(deck.name, normalized));
+      if (clash && !options.overwrite) return { ok: false, reason: "duplicate" };
+      await putDeck({ ...found.deck, name: normalized, savedAt: new Date().toISOString() });
+      // Avec confirmation, le nom déjà pris est remplacé : un seul deck porte ce nom.
+      if (clash) await (await database()).delete("library", clash.id);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, reason: failureOf(error) };
+    }
+  }
+
+  /** `copyWord` : le mot ajouté entre parenthèses, dans la langue affichée. */
+  async function addCopy(
+    source: Omit<LibraryDeck, "id">,
+    copyWord?: string,
+  ): Promise<{ ok: true; id: string; name: string } | Failed<"libraryFull">> {
+    try {
+      const library = await readLibrary();
+      if (isFull(library)) return { ok: false, reason: "libraryFull" };
+      const id = newId();
+      const name = uniqueDeckName(source.name, namesOf(library), copyWord);
+      await putDeck({ ...source, id, name });
+      return { ok: true, id, name };
+    } catch (error) {
+      return { ok: false, reason: failureOf(error) };
+    }
+  }
+
+  async function duplicateDeck(
+    id: string,
+    copyWord?: string,
+  ): Promise<
+    { ok: true; id: string; name: string } | Failed<"absent" | "corrupt" | "libraryFull">
+  > {
+    const found = await getDeck(id);
+    if (found.kind !== "ok") return { ok: false, reason: found.kind };
+    return addCopy({ ...found.deck, savedAt: new Date().toISOString() }, copyWord);
+  }
+
+  async function deleteDeck(id: string): Promise<{ ok: true } | Failed> {
+    try {
+      await (await database()).delete("library", id);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, reason: failureOf(error) };
+    }
+  }
+
+  async function exportDeck(
+    id: string,
+  ): Promise<{ ok: true; text: string } | Failed<"absent" | "corrupt" | "exportTooLarge">> {
+    const found = await getDeck(id);
+    if (found.kind !== "ok") return { ok: false, reason: found.kind };
+    const text = serializeExport(found.deck);
+    // Ne jamais donner un fichier que l'import refuserait ensuite.
+    return parseExportText(text).kind === "ok"
+      ? { ok: true, text }
+      : { ok: false, reason: "exportTooLarge" };
+  }
+
+  async function importDeck(
+    text: string,
+    copyWord?: string,
+  ): Promise<
+    | { ok: true; id: string; name: string }
+    | Failed<"tooLarge" | "unknownVersion" | "invalid" | "libraryFull">
+  > {
+    const parsed = parseExportText(text);
+    if (parsed.kind !== "ok") return { ok: false, reason: parsed.kind };
+    const { name, savedAt, snapshot } = parsed;
+    return addCopy({ name, savedAt, snapshot }, copyWord);
+  }
+
+  return {
+    load,
+    save,
+    listDecks,
+    isInLibrary,
+    getDeck,
+    saveNamed,
+    renameDeck,
+    duplicateDeck,
+    deleteDeck,
+    exportDeck,
+    importDeck,
+  };
 }
 
 export type ProjectStore = ReturnType<typeof createProjectStore>;

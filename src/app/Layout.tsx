@@ -23,6 +23,7 @@ export function Layout() {
             <img alt="" height={32} src="/logos/duplicator.webp" width={32} />
             {texts.duplicator}
           </Link>
+          <Link to="/library">{texts.library}</Link>
           <Link to="/incubator">
             <img alt="" height={32} src="/logos/incubator.webp" width={32} />
             {texts.incubator}

@@ -9,6 +9,7 @@ import { lazy, Suspense } from "react";
 import { useTexts } from "../i18n/language.ts";
 import type { LegalPageId } from "../i18n/legal.fr.ts";
 import { DuplicatorPage } from "../ui/DuplicatorPage.tsx";
+import { LibraryPage } from "../ui/LibraryPage.tsx";
 import { PageTitle } from "../ui/PageTitle.tsx";
 import { Layout } from "./Layout.tsx";
 
@@ -72,6 +73,20 @@ const augurRoute = createRoute({
   },
 });
 
+const libraryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/library",
+  component: () => {
+    const texts = useTexts().library;
+    return (
+      <>
+        <PageTitle slogan={texts.slogan} title={texts.title} />
+        <LibraryPage />
+      </>
+    );
+  },
+});
+
 function NotFound() {
   const texts = useTexts().layout;
   return (
@@ -104,6 +119,7 @@ const legalRoutes = (
 
 const routeTree = rootRoute.addChildren([
   duplicatorRoute,
+  libraryRoute,
   incubatorRoute,
   augurRoute,
   ...legalRoutes,

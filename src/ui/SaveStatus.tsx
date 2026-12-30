@@ -15,6 +15,11 @@ export function SaveStatus() {
           {texts.unavailable}
         </p>
       )}
+      {saveState === "blocked" && (
+        <p className={styles.error} role="alert">
+          {texts.blocked}
+        </p>
+      )}
       {saveCorrupt && (
         <p className={styles.error} role="alert">
           {texts.corrupt}

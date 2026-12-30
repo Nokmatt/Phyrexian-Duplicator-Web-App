@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import type { Card } from "../domain/card.ts";
+import { CARD_IMAGE_ORIGIN, type Card } from "../domain/card.ts";
 
 export type CardRequest = { name: string; set?: string | undefined; number?: string | undefined };
 export type CardLookupResult = {
@@ -23,7 +23,7 @@ const FRENCH_BATCH_SIZE = 10;
 const PAUSE_MS = 550;
 const RATE_LIMIT_PAUSE_MS = 30_000;
 
-const ImageUrl = v.pipe(v.string(), v.startsWith("https://cards.scryfall.io/"));
+const ImageUrl = v.pipe(v.string(), v.startsWith(CARD_IMAGE_ORIGIN));
 const ImageUris = v.object({ normal: ImageUrl, png: ImageUrl });
 const RawCard = v.object({
   id: v.string(),
