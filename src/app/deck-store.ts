@@ -6,9 +6,12 @@ import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/deckli
 export type DeckEntry = { line: DeckLine; card: Card | null };
 export type DeckStatus = "idle" | "loading" | "ready" | "error";
 type DeckState = {
+  /** Texte du champ, gardé quand on change de page. */
+  text: string;
   status: DeckStatus;
   entries: DeckEntry[];
   problems: DeckProblem[];
+  setText: (text: string) => void;
   prepare: (text: string) => Promise<void>;
 };
 
@@ -16,9 +19,11 @@ type DeckState = {
 let current: AbortController | null = null;
 
 export const useDeckStore = create<DeckState>((set) => ({
+  text: "",
   status: "idle",
   entries: [],
   problems: [],
+  setText: (text) => set({ text }),
   prepare: async (text) => {
     current?.abort();
     current = new AbortController();

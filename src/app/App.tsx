@@ -1,10 +1,8 @@
-import { DuplicatorPage } from "../ui/DuplicatorPage.tsx";
+import { RouterProvider } from "@tanstack/react-router";
+import { createAppRouter } from "./router.tsx";
+
+const router = createAppRouter();
 
 export function App() {
-  return (
-    <main>
-      <h1>Phyrexian Foundry</h1>
-      <DuplicatorPage />
-    </main>
-  );
+  return <RouterProvider router={router} />;
 }

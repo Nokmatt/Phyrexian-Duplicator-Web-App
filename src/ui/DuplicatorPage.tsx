@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import type { FormEvent } from "react";
 import { type DeckEntry, useDeckStore } from "../app/deck-store.ts";
 import type { Card } from "../domain/card.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
@@ -18,8 +18,7 @@ export function DuplicatorPage() {
 }
 
 function DeckForm() {
-  const [text, setText] = useState("");
-  const prepare = useDeckStore((state) => state.prepare);
+  const { text, setText, prepare } = useDeckStore();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

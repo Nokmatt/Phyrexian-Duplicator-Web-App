@@ -103,3 +103,7 @@ button[data-variant="primary"] {
     animation: none;
   }
 }
+
+a {
+  color: var(--text);
+}

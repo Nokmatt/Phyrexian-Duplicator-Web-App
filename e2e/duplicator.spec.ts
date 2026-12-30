@@ -137,6 +137,10 @@ test("plan 6, accessibilité : aucun défaut détecté sur l'écran rempli", asy
 test("tout se fait au clavier, avec un focus visible", async ({ page }) => {
   await mockScryfall(page);
   await page.goto("/");
+  await expect(list(page)).toBeVisible();
+  // Le premier arrêt est le lien « Aller au contenu », qui passe l'en-tête.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(list(page)).toBeFocused();
   await page.keyboard.type("2 Sol Ring");

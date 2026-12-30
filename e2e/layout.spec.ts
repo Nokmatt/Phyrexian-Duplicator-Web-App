@@ -1,0 +1,79 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+const theme = (page: Page) => page.locator("html").getAttribute("data-theme");
+
+test("le mode sombre est le premier, et le mode clair est gardé après rechargement", async ({
+  page,
+}) => {
+  await page.goto("/");
+  expect(await theme(page)).toBe("dark");
+  await page.getByRole("button", { name: "Passer en mode clair" }).click();
+  await page.reload();
+  expect(await theme(page)).toBe("light");
+  await expect(page.getByRole("button", { name: "Passer en mode sombre" })).toBeVisible();
+});
+
+test("le site fonctionne quand le stockage est refusé", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get: () => {
+        throw new DOMException("refusé", "SecurityError");
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Passer en mode clair" }).click();
+  expect(await theme(page)).toBe("light");
+});
+
+test("la liste préparée reste après un aller-retour vers Incubator", async ({ page }) => {
+  await page.route("https://api.scryfall.com/**", (route) =>
+    route.fulfill({ json: { data: [], not_found: [{ name: "Sol Ring" }] }, status: 200 }),
+  );
+  await page.route("https://api.scryfall.com/cards/search**", (route) =>
+    route.fulfill({ status: 404, json: {} }),
+  );
+  await page.goto("/");
+  await page.getByLabel("Liste de cartes").fill("4 Sol Ring");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(page.getByText("Ligne 1 : Sol Ring")).toBeVisible();
+  await page.getByRole("link", { name: "Incubator" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Incubator");
+  await page.getByRole("link", { name: "Duplicator" }).click();
+  await expect(page.getByText("Ligne 1 : Sol Ring")).toBeVisible();
+  await expect(page.getByLabel("Liste de cartes")).toHaveValue("4 Sol Ring");
+});
+
+test("une adresse inconnue mène à l'accueil", async ({ page }) => {
+  await page.goto("/inconnu");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page introuvable");
+  await page.getByRole("link", { name: "Revenir à l'accueil" }).click();
+  await expect(page.getByLabel("Liste de cartes")).toBeVisible();
+});
+
+for (const width of [320, 1440]) {
+  test(`navigation utilisable sans défilement horizontal à ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: "Incubator" })).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
+
+for (const path of ["/", "/incubator"]) {
+  for (const mode of ["sombre", "clair"]) {
+    test(`aucun défaut d'accessibilité détecté sur ${path} en mode ${mode}`, async ({ page }) => {
+      await page.goto(path);
+      if (mode === "clair") {
+        await page.getByRole("button", { name: "Passer en mode clair" }).click();
+      }
+      // La couleur du bouton change en fondu : attendre la fin avant de mesurer le contraste.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((item) => item.finished)));
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
+  }
+}

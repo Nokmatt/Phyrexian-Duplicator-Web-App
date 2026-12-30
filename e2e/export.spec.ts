@@ -135,7 +135,12 @@ test("plan 3, erreur : image en 404, liste conservée, nouvel export possible", 
 test("plan 4, clavier : parcours complet sans souris", async ({ page }) => {
   await mockScryfall(page);
   await page.goto("/");
+  await expect(page.getByLabel("Liste de cartes")).toBeVisible();
+  // Le premier arrêt est le lien « Aller au contenu », qui passe l'en-tête.
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Liste de cartes")).toBeFocused();
   await page.keyboard.type("1 Sol Ring");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");

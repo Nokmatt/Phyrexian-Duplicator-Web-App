@@ -1,6 +1,19 @@
 const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
 export const fr = {
+  layout: {
+    brand: "Phyrexian Foundry",
+    skip: "Aller au contenu",
+    navigation: "Outils",
+    duplicator: "Duplicator",
+    incubator: "Incubator",
+    incubatorSoon: "Incubator arrive bientôt : on pourra y créer ses propres cartes.",
+    notFound: "Page introuvable",
+    backHome: "Revenir à l'accueil",
+    useTheme: { light: "Passer en mode clair", dark: "Passer en mode sombre" },
+    unofficial:
+      "Site de fans non officiel, sans lien avec Wizards of the Coast. Images fournies par Scryfall.",
+  },
   duplicator: {
     listLabel: "Liste de cartes",
     listHint: "Une carte par ligne, en français ou en anglais. Exemple : 4 Sol Ring",

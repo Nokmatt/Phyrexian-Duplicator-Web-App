@@ -9,7 +9,7 @@ Un en-tête, une navigation, un pied de page, un thème sombre et un thème clai
 - E1: Tout ce que décrit « Décisions déjà prises » est en place.
 - E2: Contraste d'au moins 4,5:1 pour le texte dans les deux thèmes, vérifié par axe.
 - E3: La liste préparée est toujours là après un aller-retour vers Incubator.
-- E4: `pnpm check` réussit et aucun test existant n'est modifié.
+- E4: `pnpm check` réussit. Seuls les deux tests au clavier changent : ils passent par « Aller au contenu » avant la liste.
 
 ## Fichiers
 
