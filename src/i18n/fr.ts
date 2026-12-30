@@ -42,6 +42,8 @@ export type Texts = {
     nothingToPrepare: string;
     unavailable: string;
     missingTitle: string;
+    fallbackTitle: string;
+    fallbackNote: string;
     problemsTitle: string;
     line: (line: number, text: string) => string;
     reasons: { quantity: string; name: string };
@@ -109,6 +111,8 @@ export const fr = {
     nothingToPrepare: "Aucune carte à préparer. Ajoute au moins une ligne à la liste.",
     unavailable: "Scryfall ne répond pas. La liste est conservée : réessaie dans un instant.",
     missingTitle: "Cartes introuvables",
+    fallbackTitle: "Édition demandée introuvable",
+    fallbackNote: "carte trouvée par son nom",
     problemsTitle: "Lignes non comprises",
     line: (line: number, text: string) => `Ligne ${line} : ${text}`,
     reasons: { quantity: "quantité entre 1 et 500", name: "nom absent" },

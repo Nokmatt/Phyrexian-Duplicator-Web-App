@@ -48,6 +48,8 @@ export const en: Texts = {
     nothingToPrepare: "No card to prepare. Add at least one line to the list.",
     unavailable: "Scryfall is not responding. The list is kept: try again in a moment.",
     missingTitle: "Cards not found",
+    fallbackTitle: "Requested edition not found",
+    fallbackNote: "found by name",
     problemsTitle: "Lines not understood",
     line: (line: number, text: string) => `Line ${line}: ${text}`,
     reasons: { quantity: "quantity between 1 and 500", name: "missing name" },

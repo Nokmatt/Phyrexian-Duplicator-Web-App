@@ -33,21 +33,28 @@ function fakeScryfall(...replies: (Response | Error)[]) {
   });
   const wait = vi.fn(async (_ms: number) => {});
   const url = (call: number) => new URL(String(fetch.mock.calls[call]?.[0]));
+  const identifiers = (call: number): Record<string, string>[] =>
+    JSON.parse(String(fetch.mock.calls[call]?.[1]?.body)).identifiers;
   const sentNames = (call: number): string[] =>
-    JSON.parse(String(fetch.mock.calls[call]?.[1]?.body)).identifiers.map(
-      (identifier: { name: string }) => identifier.name,
-    );
-  return { fetch, wait, url, sentNames, waits: () => wait.mock.calls.map(([ms]) => ms) };
+    identifiers(call).map((identifier) => identifier.name as string);
+  return {
+    fetch,
+    wait,
+    url,
+    identifiers,
+    sentNames,
+    waits: () => wait.mock.calls.map(([ms]) => ms),
+  };
 }
 
 describe("findCards", () => {
   it("plan 1, normal : Sol Ring a 1 face et Delver of Secrets en a 2", async () => {
     const api = fakeScryfall(list(rawCard("Sol Ring"), delver));
-    const { found, missing } = await findCards(["Sol Ring", DELVER], api);
+    const { results } = await findCards([{ name: "Sol Ring" }, { name: DELVER }], api);
 
-    expect(missing).toEqual([]);
-    expect([...found.keys()]).toEqual(["Sol Ring", DELVER]);
-    expect(found.get("Sol Ring")).toEqual({
+    expect(results.map((r) => r.card?.name ?? null)).toEqual(["Sol Ring", DELVER]);
+    expect(results[0]?.fallback).toBe(false);
+    expect(results[0]?.card).toEqual({
       id: "id-Sol Ring",
       name: "Sol Ring",
       set: "cmm",
@@ -61,7 +68,7 @@ describe("findCards", () => {
         },
       ],
     });
-    expect(found.get(DELVER)?.faces).toEqual([
+    expect(results[1]?.card?.faces).toEqual([
       {
         name: "Delver of Secrets",
         previewUrl: images("front").normal,
@@ -75,43 +82,454 @@ describe("findCards", () => {
     ]);
   });
 
+  it("E1 : une ligne avec extension et numéro demande ce tirage exact", async () => {
+    const api = fakeScryfall(
+      list(
+        rawCard("Sol Ring", { set: "cmm", collector_number: "396", image_uris: images("cmm-396") }),
+      ),
+    );
+    const { results } = await findCards([{ name: "Sol Ring", set: "cmm", number: "396" }], api);
+
+    expect(api.identifiers(0)).toEqual([{ set: "cmm", collector_number: "396" }]);
+    expect(results[0]?.card).toMatchObject({ set: "cmm", number: "396" });
+    expect(results[0]?.card?.faces[0]?.previewUrl).toBe(images("cmm-396").normal);
+    expect(results[0]?.fallback).toBe(false);
+  });
+
+  it("E2 : deux éditions de Sol Ring donnent deux images différentes", async () => {
+    const api = fakeScryfall(
+      list(
+        rawCard("Sol Ring", { set: "cmm", collector_number: "396", image_uris: images("a") }),
+        rawCard("Sol Ring", { set: "2xm", collector_number: "1", image_uris: images("b") }),
+      ),
+    );
+    const { results } = await findCards(
+      [
+        { name: "Sol Ring", set: "2xm", number: "1" },
+        { name: "Sol Ring", set: "cmm", number: "396" },
+      ],
+      api,
+    );
+
+    expect(results.map((r) => r.card?.faces[0]?.previewUrl)).toEqual([
+      images("b").normal,
+      images("a").normal,
+    ]);
+  });
+
   it("plan 2, limite : 76 noms donnent 2 paquets et une attente entre les deux", async () => {
-    const names = Array.from({ length: 76 }, (_, index) => `Card ${index}`);
-    const cards = names.map((name) => rawCard(name));
+    const requests = Array.from({ length: 76 }, (_, index) => ({ name: `Card ${index}` }));
+    const cards = requests.map(({ name }) => rawCard(name));
     const api = fakeScryfall(list(...cards.slice(0, 75)), list(...cards.slice(75)));
-    const { found, missing } = await findCards(names, api);
+    const { results } = await findCards(requests, api);
 
     expect(api.fetch).toHaveBeenCalledTimes(2);
     expect([api.sentNames(0).length, api.sentNames(1).length]).toEqual([75, 1]);
     expect(api.waits()).toEqual([550]);
-    expect(found.size).toBe(76);
-    expect(missing).toEqual([]);
+    expect(results.every((r) => r.card !== null)).toBe(true);
+  });
+
+  it("plan 2, limite : 100 cartes donnent 2 paquets puis 10 recherches françaises de 10", async () => {
+    const requests = Array.from({ length: 100 }, (_, index) => ({ name: `Card ${index}` }));
+    const en = requests.map(({ name }, index) =>
+      rawCard(name, { oracle_id: `o${index}`, image_uris: images(`en-${index}`) }),
+    );
+    const replies: Response[] = [list(...en.slice(0, 75)), list(...en.slice(75))];
+    for (let start = 0; start < 100; start += 10) {
+      replies.push(
+        list(
+          ...en.slice(start, start + 10).map((_card, offset) =>
+            rawCard(`Card ${start + offset}`, {
+              oracle_id: `o${start + offset}`,
+              lang: "fr",
+              image_uris: images(`fr-${start + offset}`),
+            }),
+          ),
+        ),
+      );
+    }
+    const api = fakeScryfall(...replies);
+    const { results } = await findCards(requests, api);
+
+    expect(api.fetch).toHaveBeenCalledTimes(12);
+    expect(api.waits()).toEqual(Array.from({ length: 11 }, () => 550));
+    expect(results.every((r) => r.card?.lang === "fr")).toBe(true);
   });
 
   it("plan 3, repli : Anneau solaire, absent du paquet, est trouvé par la recherche", async () => {
     const api = fakeScryfall(
       Response.json({ data: [], not_found: [{ name: "Anneau solaire" }] }),
-      list(rawCard("Sol Ring"), rawCard("Autre")),
+      // La recherche rend la version anglaise, dont printed_name est le nom français demandé.
+      list(
+        rawCard("Sol Ring", { printed_name: "Anneau solaire", image_uris: images("sol") }),
+        rawCard("Autre"),
+      ),
     );
-    const { found, missing } = await findCards(["Anneau solaire"], api);
+    const { results } = await findCards([{ name: "Anneau solaire" }], api);
 
-    expect(found.get("Anneau solaire")?.name).toBe("Sol Ring");
-    expect(missing).toEqual([]);
+    expect(results[0]?.card?.name).toBe("Sol Ring");
+    expect(results[0]?.fallback).toBe(false);
     expect(api.url(1).pathname).toBe("/cards/search");
     expect(api.url(1).searchParams.get("include_multilingual")).toBe("true");
-    expect(api.url(1).searchParams.get("q")).toBe('!"Anneau solaire" lang:any');
+    expect(api.url(1).searchParams.get("q")).toBe('!"Anneau solaire" lang:any -is:digital');
+    expect(api.url(1).searchParams.get("unique")).toBe("prints");
     expect(api.waits()).toEqual([550]);
+  });
+
+  it("E3 : sans édition, la version française du même oracle remplace l'anglaise", async () => {
+    const api = fakeScryfall(
+      list(rawCard("Sol Ring", { oracle_id: "o1", image_uris: images("en") })),
+      list(rawCard("Anneau solaire", { oracle_id: "o1", lang: "fr", image_uris: images("fr") })),
+    );
+    const { results } = await findCards([{ name: "Sol Ring" }], api);
+
+    expect(results[0]?.card).toMatchObject({ lang: "fr", name: "Anneau solaire" });
+    expect(api.url(1).searchParams.get("unique")).toBe("prints");
+    expect(api.url(1).searchParams.get("include_multilingual")).toBe("true");
+    expect(api.url(1).searchParams.get("q")).toContain('oracle_id:"o1"');
+    expect(api.url(1).searchParams.get("q")).toContain("lang:fr");
+  });
+
+  it("E3 : image française absente, la version anglaise est gardée", async () => {
+    const api = fakeScryfall(
+      list(rawCard("Sol Ring", { oracle_id: "o1", image_uris: images("en") })),
+      list(
+        rawCard("Anneau solaire", {
+          oracle_id: "o1",
+          lang: "fr",
+          image_status: "missing",
+          image_uris: images("fr"),
+        }),
+      ),
+    );
+    const { results } = await findCards([{ name: "Sol Ring" }], api);
+
+    expect(results[0]?.card).toMatchObject({ lang: "en" });
+  });
+
+  it("E3 : une version française d'une autre édition ne remplace pas un tirage demandé", async () => {
+    const api = fakeScryfall(
+      list(
+        rawCard("Sol Ring", { set: "cmm", collector_number: "396", image_uris: images("exact") }),
+      ),
+    );
+    const { results } = await findCards([{ name: "Sol Ring", set: "cmm", number: "396" }], api);
+
+    expect(api.fetch).toHaveBeenCalledTimes(1);
+    expect(results[0]?.card?.faces[0]?.previewUrl).toBe(images("exact").normal);
+  });
+
+  it("E3 : la recherche française suit next_page", async () => {
+    const api = fakeScryfall(
+      list(
+        rawCard("Sol Ring", { oracle_id: "o1", image_uris: images("en1") }),
+        rawCard("Island", { oracle_id: "o2", image_uris: images("en2") }),
+      ),
+      Response.json({
+        data: [
+          rawCard("Anneau solaire", { oracle_id: "o1", lang: "fr", image_uris: images("fr1") }),
+        ],
+        next_page: "https://api.scryfall.com/cards/search?page=2",
+      }),
+      list(rawCard("Île", { oracle_id: "o2", lang: "fr", image_uris: images("fr2") })),
+    );
+    const { results } = await findCards([{ name: "Sol Ring" }, { name: "Island" }], api);
+
+    expect(api.fetch).toHaveBeenCalledTimes(3);
+    expect(api.url(2).href).toBe("https://api.scryfall.com/cards/search?page=2");
+    expect(results.map((r) => r.card?.lang)).toEqual(["fr", "fr"]);
+  });
+
+  it("E4 : édition inconnue, la carte est trouvée par son nom et marquée repli", async () => {
+    const api = fakeScryfall(list(), list(rawCard("Sol Ring")));
+    const { results } = await findCards([{ name: "Sol Ring", set: "zzz", number: "999" }], api);
+
+    expect(results[0]?.card?.name).toBe("Sol Ring");
+    expect(results[0]?.fallback).toBe(true);
+    expect(api.identifiers(0)).toEqual([{ set: "zzz", collector_number: "999" }]);
+  });
+
+  it("C1 : Strip Mine n'est pas introuvable quand le paquet ne rend que du numérique", async () => {
+    const digital = rawCard("Strip Mine", { digital: true, image_uris: images("digital") });
+    const printed = rawCard("Strip Mine", { image_uris: images("printed") });
+    const api = fakeScryfall(list(digital), list(digital, printed));
+    const { results } = await findCards([{ name: "Strip Mine" }], api);
+
+    expect(results[0]?.card?.faces[0]?.previewUrl).toBe(images("printed").normal);
+    expect(results[0]?.fallback).toBe(false);
+    expect(api.url(1).searchParams.get("unique")).toBe("prints");
+    expect(api.url(1).searchParams.get("q")).toBe('!"Strip Mine" lang:any -is:digital');
+  });
+
+  it("C2 : extension seule demande { name, set } et trouve la carte dans cette extension", async () => {
+    const api = fakeScryfall(
+      list(rawCard("Sol Ring", { set: "cmm", collector_number: "396", image_uris: images("cmm") })),
+    );
+    const { results } = await findCards([{ name: "Sol Ring", set: "cmm" }], api);
+
+    expect(api.identifiers(0)).toEqual([{ name: "Sol Ring", set: "cmm" }]);
+    expect(api.fetch).toHaveBeenCalledTimes(1);
+    expect(results[0]?.fallback).toBe(false);
+    expect(results[0]?.card?.set).toBe("cmm");
+  });
+
+  it("C2 : extension seule absente, la carte est trouvée par son nom et marquée repli", async () => {
+    const api = fakeScryfall(list(), list(rawCard("Sol Ring", { image_uris: images("any") })));
+    const { results } = await findCards([{ name: "Sol Ring", set: "zzz" }], api);
+
+    expect(api.identifiers(0)).toEqual([{ name: "Sol Ring", set: "zzz" }]);
+    expect(results[0]?.card?.name).toBe("Sol Ring");
+    expect(results[0]?.fallback).toBe(true);
+  });
+
+  it("C2 : une version française d'une autre extension ne remplace pas l'extension demandée", async () => {
+    const api = fakeScryfall(
+      list(
+        rawCard("Sol Ring", { set: "cmm", collector_number: "396", image_uris: images("cmm") }),
+        rawCard("Anneau solaire", {
+          set: "2xm",
+          collector_number: "1",
+          lang: "fr",
+          image_uris: images("fr-2xm"),
+        }),
+      ),
+    );
+    const { results } = await findCards([{ name: "Sol Ring", set: "cmm" }], api);
+
+    expect(api.fetch).toHaveBeenCalledTimes(1);
+    expect(results[0]?.card?.faces[0]?.previewUrl).toBe(images("cmm").normal);
+  });
+
+  it("C3 : un tirage au nom différent n'est jamais affiché, la carte est cherchée par son nom", async () => {
+    const api = fakeScryfall(
+      list(
+        rawCard("The Prismatic Piper", {
+          set: "cmm",
+          collector_number: "1",
+          image_uris: images("piper"),
+        }),
+      ),
+      list(
+        rawCard("Lightning Bolt", {
+          set: "m10",
+          collector_number: "149",
+          image_uris: images("bolt"),
+        }),
+      ),
+    );
+    const { results } = await findCards([{ name: "Lightning Bolt", set: "cmm", number: "1" }], api);
+
+    expect(results[0]?.card?.name).toBe("Lightning Bolt");
+    expect(results[0]?.fallback).toBe(true);
+  });
+
+  it("C3 : le nom français (printed_name) accepté sans tenir compte des accents", async () => {
+    const api = fakeScryfall(
+      list(
+        rawCard("Lightning Bolt", {
+          set: "cmm",
+          collector_number: "1",
+          lang: "fr",
+          printed_name: "Éclair",
+          image_uris: images("eclair"),
+        }),
+      ),
+    );
+    const { results } = await findCards([{ name: "Éclair", set: "cmm", number: "1" }], api);
+
+    expect(results[0]?.fallback).toBe(false);
+    expect(results[0]?.card?.faces[0]?.previewUrl).toBe(images("eclair").normal);
+  });
+
+  it("P1 : même extension et numéro, deux noms → la seconde n'hérite pas du tirage de la première", async () => {
+    const api = fakeScryfall(
+      list(
+        rawCard("The Prismatic Piper", {
+          set: "cmm",
+          collector_number: "1",
+          image_uris: images("piper"),
+        }),
+      ),
+      list(
+        rawCard("Lightning Bolt", {
+          set: "m10",
+          collector_number: "149",
+          image_uris: images("bolt"),
+        }),
+      ),
+    );
+    const { results } = await findCards(
+      [
+        { name: "The Prismatic Piper", set: "cmm", number: "1" },
+        { name: "Lightning Bolt", set: "cmm", number: "1" },
+      ],
+      api,
+    );
+
+    expect(results[0]?.card?.name).toBe("The Prismatic Piper");
+    expect(results[0]?.fallback).toBe(false);
+    expect(results[1]?.card?.name).toBe("Lightning Bolt");
+    expect(results[1]?.fallback).toBe(true);
+    expect(api.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("P2 : le repli par nom saute un candidat au nom différent", async () => {
+    const api = fakeScryfall(list(), list(rawCard("Autre Carte"), rawCard("Sol Ring")));
+    const { results } = await findCards([{ name: "Sol Ring", set: "zzz", number: "999" }], api);
+
+    expect(results[0]?.card?.name).toBe("Sol Ring");
+    expect(results[0]?.fallback).toBe(true);
+  });
+
+  it("noms français : le nom d'une face est accepté (double face, split, aventure)", async () => {
+    // Formes réelles de Scryfall : le nom français est sur les faces, jamais sur la carte.
+    const split = rawCard("Fire // Ice", {
+      lang: "fr",
+      image_uris: images("feu"),
+      card_faces: [
+        { name: "Fire", printed_name: "Feu" },
+        { name: "Ice", printed_name: "Glace" },
+      ],
+    });
+    const adventure = rawCard("Brazen Borrower // Petty Theft", {
+      lang: "fr",
+      image_uris: images("emprunteur"),
+      card_faces: [
+        { name: "Brazen Borrower", printed_name: "Emprunteur intrépide" },
+        { name: "Petty Theft" },
+      ],
+    });
+    const doubleFaced = rawCard("Bala Ged Recovery // Bala Ged Sanctuary", {
+      lang: "fr",
+      card_faces: [
+        {
+          name: "Bala Ged Recovery",
+          printed_name: "Récupération de Bala Ged",
+          image_uris: images("recuperation"),
+        },
+        {
+          name: "Bala Ged Sanctuary",
+          printed_name: "Sanctuaire de Bala Ged",
+          image_uris: images("sanctuaire"),
+        },
+      ],
+    });
+    const api = fakeScryfall(list(), list(split), list(adventure), list(doubleFaced));
+    const { results } = await findCards(
+      [
+        { name: "Feu // Glace" },
+        { name: "Emprunteur intrépide" },
+        { name: "Récupération de Bala Ged" },
+      ],
+      api,
+    );
+
+    expect(results.map((r) => r.card?.name)).toEqual([
+      "Fire // Ice",
+      "Brazen Borrower // Petty Theft",
+      "Bala Ged Recovery // Bala Ged Sanctuary",
+    ]);
+  });
+
+  it("noms français : œ et oe, apostrophe droite et courbe sont équivalents", async () => {
+    const fr = (name: string, printed_name: string) =>
+      rawCard(name, { lang: "fr", printed_name, image_uris: images(name) });
+    const api = fakeScryfall(
+      list(),
+      list(fr("Heart of Kiran", "Cœur de Kiran")),
+      list(fr("Carte en français", "L'Épreuve")),
+    );
+    const { results } = await findCards([{ name: "Coeur de Kiran" }, { name: "L’Épreuve" }], api);
+
+    expect(results.map((r) => r.card?.name)).toEqual(["Heart of Kiran", "Carte en français"]);
+  });
+
+  it("nom français avec extension et numéro : le tirage demandé est gardé, sans requête de plus", async () => {
+    const asked = rawCard("Sol Ring", {
+      oracle_id: "o1",
+      collector_number: "703",
+      image_uris: images("cmm-703"),
+    });
+    const found = rawCard("Sol Ring", {
+      oracle_id: "o1",
+      lang: "fr",
+      set: "trc",
+      printed_name: "Anneau solaire",
+      image_uris: images("trc"),
+    });
+    const api = fakeScryfall(list(asked), list(found));
+    const { results } = await findCards(
+      [{ name: "Anneau solaire", set: "cmm", number: "703" }],
+      api,
+    );
+
+    expect(results[0]?.card?.faces[0]?.previewUrl).toBe(images("cmm-703").normal);
+    expect(results[0]?.fallback).toBe(false);
+    expect(api.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("repli : une carte dont seule la deuxième face porte le nom passe après la vraie carte", async () => {
+    // Cas réel : « Emeritus of Conflict // Lightning Bolt » sort avant « Lightning Bolt ».
+    const emeritus = rawCard("Emeritus of Conflict // Lightning Bolt", {
+      image_uris: images("emeritus"),
+      card_faces: [{ name: "Emeritus of Conflict" }, { name: "Lightning Bolt" }],
+    });
+    const request = { name: "Lightning Bolt", set: "zzz", number: "1" };
+    const both = fakeScryfall(list(), list(emeritus, rawCard("Lightning Bolt")));
+    expect((await findCards([request], both)).results[0]?.card?.name).toBe("Lightning Bolt");
+
+    const alone = fakeScryfall(list(), list(emeritus));
+    expect((await findCards([request], alone)).results[0]?.card?.name).toBe(emeritus.name);
+  });
+
+  it("C4 : parmi les tirages français, la haute qualité d'abord puis le plus récent", async () => {
+    const fr = (id: string, status: string, released: string) =>
+      rawCard("Anneau solaire", {
+        oracle_id: "o1",
+        lang: "fr",
+        image_status: status,
+        released_at: released,
+        image_uris: images(id),
+      });
+    const api = fakeScryfall(
+      list(rawCard("Sol Ring", { oracle_id: "o1", image_uris: images("en") })),
+      list(
+        fr("new-low", "good", "2024-01-01"),
+        fr("old-high", "highres_scan", "2020-01-01"),
+        fr("new-high", "highres_scan", "2023-01-01"),
+      ),
+    );
+    const { results } = await findCards([{ name: "Sol Ring" }], api);
+
+    expect(results[0]?.card?.faces[0]?.previewUrl).toBe(images("new-high").normal);
+  });
+
+  it("C4 : sans haute qualité, le tirage français le plus récent est pris", async () => {
+    const fr = (id: string, released: string) =>
+      rawCard("Anneau solaire", {
+        oracle_id: "o1",
+        lang: "fr",
+        image_status: "good",
+        released_at: released,
+        image_uris: images(id),
+      });
+    const api = fakeScryfall(
+      list(rawCard("Sol Ring", { oracle_id: "o1", image_uris: images("en") })),
+      list(fr("old", "2020-01-01"), fr("new", "2024-01-01")),
+    );
+    const { results } = await findCards([{ name: "Sol Ring" }], api);
+
+    expect(results[0]?.card?.faces[0]?.previewUrl).toBe(images("new").normal);
   });
 
   it("plan 4, erreur : une recherche en 404 met le nom dans missing", async () => {
     const api = fakeScryfall(list(rawCard("Sol Ring")), status(404));
-    const { found, missing } = await findCards(["Sol Ring", "Carte inconnue"], api);
-    expect([...found.keys()]).toEqual(["Sol Ring"]);
-    expect(missing).toEqual(["Carte inconnue"]);
+    const { results } = await findCards([{ name: "Sol Ring" }, { name: "Carte inconnue" }], api);
+    expect(results.map((r) => r.card?.name ?? null)).toEqual(["Sol Ring", null]);
   });
 
   it("plan 4, erreur : un 503 donne « Scryfall indisponible »", async () => {
-    await expect(findCards(["Sol Ring"], fakeScryfall(status(503)))).rejects.toThrow(
+    await expect(findCards([{ name: "Sol Ring" }], fakeScryfall(status(503)))).rejects.toThrow(
       "Scryfall indisponible",
     );
   });
@@ -122,79 +540,94 @@ describe("findCards", () => {
     "https://cards.scryfall.io.example.com/a.png",
   ])("plan 4, erreur : l'image %s est refusée", async (png) => {
     const bad = rawCard("Sol Ring", { image_uris: { ...images("a"), png } });
-    const { found, missing } = await findCards(["Sol Ring"], fakeScryfall(list(bad), list(bad)));
-    expect(found.size).toBe(0);
-    expect(missing).toEqual(["Sol Ring"]);
+    const { results } = await findCards([{ name: "Sol Ring" }], fakeScryfall(list(bad), list(bad)));
+    expect(results[0]?.card).toBeNull();
+  });
+
+  it("plan 4 : un tirage seulement numérique est refusé", async () => {
+    const digital = rawCard("Sol Ring", { digital: true, image_uris: images("digital") });
+    const { results } = await findCards(
+      [{ name: "Sol Ring" }],
+      fakeScryfall(list(digital), status(404)),
+    );
+    expect(results[0]?.card).toBeNull();
   });
 
   it("règle 1 : doublons retirés et partie après // non envoyée", async () => {
     const api = fakeScryfall(list(rawCard("Sol Ring"), delver));
-    await findCards(["Sol Ring", DELVER, "Sol Ring"], api);
+    await findCards([{ name: "Sol Ring" }, { name: DELVER }, { name: "Sol Ring" }], api);
     expect(api.url(0).href).toBe("https://api.scryfall.com/cards/collection");
     expect(api.fetch.mock.calls[0]?.[1]?.method).toBe("POST");
     expect(api.sentNames(0)).toEqual(["Sol Ring", "Delver of Secrets"]);
   });
 
-  it("règle 2 : majuscules ignorées, première face acceptée, nom demandé gardé comme clé", async () => {
+  it("règle 2 : majuscules ignorées, première face acceptée, nom demandé gardé", async () => {
     const api = fakeScryfall(list(rawCard("Sol Ring"), delver));
-    const { found, missing } = await findCards(["sol ring", "SOL RING", "delver of secrets"], api);
+    const { results } = await findCards(
+      [{ name: "sol ring" }, { name: "SOL RING" }, { name: "delver of secrets" }],
+      api,
+    );
     expect(api.sentNames(0)).toEqual(["sol ring", "delver of secrets"]);
-    expect([...found.keys()]).toEqual(["sol ring", "SOL RING", "delver of secrets"]);
-    expect(missing).toEqual([]);
+    expect(results.map((r) => r.request.name)).toEqual([
+      "sol ring",
+      "SOL RING",
+      "delver of secrets",
+    ]);
+    expect(results.every((r) => r.card !== null)).toBe(true);
   });
 
   it("règle 4 : une attente de 550 ms avant chaque requête, sauf la première", async () => {
     const api = fakeScryfall(list(), status(404), status(404));
-    const { missing } = await findCards(["A", "B"], api);
+    const { results } = await findCards([{ name: "A" }, { name: "B" }], api);
     expect(api.waits()).toEqual([550, 550]);
-    expect(missing).toEqual(["A", "B"]);
+    expect(results.every((r) => r.card === null)).toBe(true);
   });
 
   it("règle 5 : sur 429, attendre 30 s puis réussir", async () => {
     const api = fakeScryfall(status(429), list(rawCard("Sol Ring")));
-    const { found } = await findCards(["Sol Ring"], api);
+    const { results } = await findCards([{ name: "Sol Ring" }], api);
     expect(api.waits()).toEqual([30_000]);
-    expect(found.size).toBe(1);
+    expect(results[0]?.card?.name).toBe("Sol Ring");
   });
 
   it("règle 5 : un second 429 donne « Scryfall indisponible », sans troisième essai", async () => {
     const api = fakeScryfall(status(429), status(429));
-    await expect(findCards(["Sol Ring"], api)).rejects.toThrow("Scryfall indisponible");
+    await expect(findCards([{ name: "Sol Ring" }], api)).rejects.toThrow("Scryfall indisponible");
     expect(api.fetch).toHaveBeenCalledTimes(2);
   });
 
   it("règle 5 : une coupure du réseau donne « Scryfall indisponible »", async () => {
-    const api = fakeScryfall(new TypeError("Failed to fetch"));
-    await expect(findCards(["Sol Ring"], api)).rejects.toThrow("Scryfall indisponible");
+    await expect(
+      findCards([{ name: "Sol Ring" }], fakeScryfall(new TypeError("Failed to fetch"))),
+    ).rejects.toThrow("Scryfall indisponible");
   });
 
   it("règle 7 : une réponse mal formée donne « Scryfall indisponible »", async () => {
-    const api = fakeScryfall(Response.json({ cards: [] }));
-    await expect(findCards(["Sol Ring"], api)).rejects.toThrow("Scryfall indisponible");
+    await expect(
+      findCards([{ name: "Sol Ring" }], fakeScryfall(Response.json({ cards: [] }))),
+    ).rejects.toThrow("Scryfall indisponible");
   });
 
   it("règle 7 : une carte mal formée n'empêche pas de lire les autres", async () => {
     const api = fakeScryfall(list({ name: "Island" }, rawCard("Sol Ring")), status(404));
-    const { found, missing } = await findCards(["Island", "Sol Ring"], api);
-    expect([...found.keys()]).toEqual(["Sol Ring"]);
-    expect(missing).toEqual(["Island"]);
+    const { results } = await findCards([{ name: "Island" }, { name: "Sol Ring" }], api);
+    expect(results.map((r) => r.card?.name ?? null)).toEqual([null, "Sol Ring"]);
   });
 
   it("une annulation garde son erreur d'origine et arrête les requêtes", async () => {
     const controller = new AbortController();
     const api = fakeScryfall(list(), list());
     api.wait.mockImplementation(async () => controller.abort());
-    await expect(findCards(["A"], { ...api, signal: controller.signal })).rejects.toHaveProperty(
-      "name",
-      "AbortError",
-    );
+    await expect(
+      findCards([{ name: "A" }], { ...api, signal: controller.signal }),
+    ).rejects.toHaveProperty("name", "AbortError");
     expect(api.fetch).toHaveBeenCalledTimes(1);
   });
 
   it("une liste vide ou un nom vide ne fait aucune requête", async () => {
     const api = fakeScryfall();
-    expect(await findCards([], api)).toEqual({ found: new Map(), missing: [] });
-    expect((await findCards([" "], api)).missing).toEqual([" "]);
+    expect(await findCards([], api)).toEqual({ results: [] });
+    expect((await findCards([{ name: " " }], api)).results[0]?.card).toBeNull();
     expect(api.fetch).not.toHaveBeenCalled();
   });
 });

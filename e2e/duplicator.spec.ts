@@ -8,9 +8,10 @@ const images = (id: string) => ({
   png: `https://cards.scryfall.io/png/${encodeURIComponent(id)}.png`,
 });
 
-function rawCard(name: string) {
-  const base = { id: name, name, set: "cmm", collector_number: "1", lang: "en" };
-  if (name !== "Delver of Secrets") return { ...base, image_uris: images(name) };
+function rawCard(name: string, set = "cmm", number = "1") {
+  const base = { id: `${name}-${set}-${number}`, name, set, collector_number: number, lang: "en" };
+  if (name !== "Delver of Secrets")
+    return { ...base, image_uris: images(`${name}-${set}-${number}`) };
   const faces = DELVER.split(" // ").map((face) => ({ name: face, image_uris: images(face) }));
   return { ...base, name: DELVER, card_faces: faces };
 }
@@ -21,15 +22,25 @@ async function mockScryfall(page: Page, { status = 200, delay = 0 } = {}) {
   await page.route("https://api.scryfall.com/**", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, network.delay));
     if (network.status !== 200) return route.fulfill({ status: network.status, json: {} });
-    if (route.request().url().includes("/search")) return route.fulfill({ status: 404, json: {} });
-    const { identifiers } = route.request().postDataJSON() as { identifiers: { name: string }[] };
-    const names = identifiers.map(({ name }) => name);
-    return route.fulfill({
-      json: {
-        data: names.filter((name) => name !== MISSING).map(rawCard),
-        not_found: names.filter((name) => name === MISSING).map((name) => ({ name })),
-      },
+    if (route.request().url().includes("/search")) {
+      const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+      const data = q.includes("Sol Ring") ? [rawCard("Sol Ring")] : [];
+      return route.fulfill({ status: 200, json: { data } });
+    }
+    const { identifiers } = route.request().postDataJSON() as {
+      identifiers: Array<{ name?: string; set?: string; collector_number?: string }>;
+    };
+    const data = identifiers.flatMap((identifier) => {
+      if (identifier.set && identifier.collector_number) {
+        if (identifier.set === "zzz") return [];
+        return [
+          rawCard(identifier.name ?? "Sol Ring", identifier.set, identifier.collector_number),
+        ];
+      }
+      if (!identifier.name || identifier.name === MISSING) return [];
+      return [rawCard(identifier.name)];
     });
+    return route.fulfill({ json: { data, not_found: [] } });
   });
   await page.route("https://cards.scryfall.io/**", (route) => {
     network.imageRequests += 1;
@@ -155,4 +166,27 @@ test("une liste sans carte affiche une aide, sans appel au réseau", async ({ pa
   await mockScryfall(page, { status: 503 });
   await prepare(page, "");
   await expect(status(page)).toContainText("Aucune carte à préparer");
+});
+
+test("E2 : deux éditions de Sol Ring donnent deux images différentes", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring (CMM) 396\n1 Sol Ring (2XM) 1");
+  await expect(status(page)).toHaveText("2 cartes prêtes");
+  const imgs = page.getByRole("img", { name: "Sol Ring" });
+  await expect(imgs).toHaveCount(2);
+  const srcs = await imgs.evaluateAll((nodes) =>
+    nodes.map((node) => (node as HTMLImageElement).src),
+  );
+  expect(new Set(srcs).size).toBe(2);
+});
+
+test("E4 : édition inconnue, la carte est trouvée par son nom et l'écran le dit", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring (ZZZ) 999");
+  await expect(status(page)).toHaveText("1 carte prête");
+  await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Édition demandée introuvable" })).toBeVisible();
+  await expect(page.getByRole("listitem").first()).toContainText("carte trouvée par son nom");
 });

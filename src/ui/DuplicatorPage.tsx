@@ -53,6 +53,8 @@ function Results() {
   const { status, entries, problems } = useDeckStore();
   const ready = entries.flatMap(({ line, card }) => (card ? [{ line, card }] : []));
   const missing = status === "ready" ? entries.filter(({ card }) => !card) : [];
+  const fallbacks =
+    status === "ready" ? entries.filter(({ card, fallback }) => card && fallback) : [];
   const count = ready.reduce((total, { line }) => total + line.quantity, 0);
 
   const messages = {
@@ -73,6 +75,13 @@ function Results() {
         </p>
       )}
       <Problems missing={missing} problems={problems} />
+      <ProblemList
+        title={texts.fallbackTitle}
+        items={fallbacks.map(({ line }) => ({
+          line: line.line,
+          text: `${line.name} (${texts.fallbackNote})`,
+        }))}
+      />
       {status === "ready" && ready.length > 0 && (
         <ExportPanel
           entries={ready.map(({ line, card }) => ({ quantity: line.quantity, faces: card.faces }))}
