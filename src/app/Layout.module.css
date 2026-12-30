@@ -49,30 +49,84 @@
   border-bottom-color: var(--accent);
 }
 
-.theme {
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   margin-inline-start: auto;
 }
 
-.legalNav {
+.settings p {
+  margin: 0;
+}
+
+/* Petit dessin, mais zone de clic de 44 px. */
+.flag {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+
+.flag svg {
+  border-radius: 2px;
+  outline: 1px solid var(--border);
+}
+
+.switch {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-3) 0;
-}
-
-.legalNav a {
-  min-height: 2.75rem;
-  display: inline-flex;
   align-items: center;
-  color: var(--text);
+  justify-content: space-between;
+  width: 3.75rem;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
 }
 
-.footer {
-  padding: var(--space-4) var(--space-3);
+/* La piste, puis le rond placé sur le soleil ou sur la lune. */
+.switch::before,
+.switch::after {
+  position: absolute;
+  content: "";
+}
+
+.switch::before {
+  inset: 0.5rem 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+}
+
+.switch::after {
+  top: 0.625rem;
+  left: 0.125rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  transition: transform var(--duration);
+}
+
+.switch[data-theme-shown="dark"]::after {
+  transform: translateX(2rem);
+}
+
+.switch:hover::before {
+  border-color: var(--accent);
+}
+
+.switch svg {
+  z-index: 1;
   color: var(--text-muted);
-  font-size: 0.875rem;
-  text-align: center;
+}
+
+.switch[data-theme-shown="light"] svg:first-child,
+.switch[data-theme-shown="dark"] svg:last-child {
+  color: var(--on-accent);
 }
 
 .skip {

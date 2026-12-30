@@ -1,0 +1,44 @@
+/** Dessins décoratifs : le bouton qui les contient porte toujours un nom lisible. */
+export function FrenchFlag() {
+  return (
+    <svg aria-hidden="true" height="20" viewBox="0 0 30 20" width="30">
+      <path d="M0 0h30v20H0z" fill="#fff" />
+      <path d="M0 0h10v20H0z" fill="#000091" />
+      <path d="M20 0h10v20H20z" fill="#e1000f" />
+    </svg>
+  );
+}
+
+export function BritishFlag() {
+  return (
+    <svg aria-hidden="true" height="20" viewBox="0 0 60 40" width="30">
+      <path d="M0 0h60v40H0z" fill="#012169" />
+      <path d="m0 0 60 40m0-40L0 40" stroke="#fff" strokeWidth="8" />
+      <path d="m0 0 60 40m0-40L0 40" stroke="#c8102e" strokeWidth="3" />
+      <path d="M30 0v40M0 20h60" stroke="#fff" strokeWidth="13" />
+      <path d="M30 0v40M0 20h60" stroke="#c8102e" strokeWidth="8" />
+    </svg>
+  );
+}
+
+export function SunIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" height="16" viewBox="0 0 24 24" width="16">
+      <circle cx="12" cy="12" fill="currentColor" r="5" />
+      <path
+        d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1m0-15.6-2.1 2.1M6.3 17.7l-2.1 2.1"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="2"
+      />
+    </svg>
+  );
+}
+
+export function MoonIcon() {
+  return (
+    <svg aria-hidden="true" fill="currentColor" height="16" viewBox="0 0 24 24" width="16">
+      <path d="M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11z" />
+    </svg>
+  );
+}

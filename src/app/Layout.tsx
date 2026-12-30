@@ -1,6 +1,8 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
+import { BritishFlag, FrenchFlag, MoonIcon, SunIcon } from "../ui/icons.tsx";
+import { Footer } from "./Footer.tsx";
 import styles from "./Layout.module.css";
 import { applyTheme, readTheme } from "./theme.ts";
 
@@ -30,22 +32,15 @@ export function Layout() {
             {texts.augur}
           </Link>
         </nav>
-        <LanguageButton />
-        <ThemeButton />
+        <div className={styles.settings}>
+          <LanguageButton />
+          <ThemeButton />
+        </div>
       </header>
       <main id="contenu" tabIndex={-1}>
         <Outlet />
       </main>
-      <nav aria-label={texts.legalNav} className={styles.legalNav}>
-        <Link to="/legal/conditions">{texts.legal.conditions}</Link>
-        <Link to="/legal/mentions">{texts.legal.mentions}</Link>
-        <Link to="/legal/confidentialite">{texts.legal.confidentialite}</Link>
-        <Link to="/legal/cookies">{texts.legal.cookies}</Link>
-        <Link to="/legal/propriete">{texts.legal.propriete}</Link>
-        <Link to="/legal/credits">{texts.legal.credits}</Link>
-        <Link to="/legal/contact">{texts.legal.contact}</Link>
-      </nav>
-      <footer className={styles.footer}>{texts.unofficial}</footer>
+      <Footer />
     </div>
   );
 }
@@ -59,13 +54,15 @@ function LanguageButton() {
   return (
     <>
       <button
-        className={styles.theme}
+        aria-label={texts.switchLanguage}
+        className={styles.flag}
+        title={texts.switchLanguage}
         onClick={() => {
           void setLanguage(next);
         }}
         type="button"
       >
-        {texts.switchLanguage}
+        {next === "en" ? <BritishFlag /> : <FrenchFlag />}
       </button>
       {loadError && <p role="alert">{texts.languageFailed}</p>}
     </>
@@ -81,8 +78,16 @@ function ThemeButton() {
     setTheme(next);
   };
   return (
-    <button className={styles.theme} onClick={change} type="button">
-      {texts.useTheme[next]}
+    <button
+      aria-label={texts.useTheme[next]}
+      className={styles.switch}
+      data-theme-shown={theme}
+      onClick={change}
+      title={texts.useTheme[next]}
+      type="button"
+    >
+      <SunIcon />
+      <MoonIcon />
     </button>
   );
 }

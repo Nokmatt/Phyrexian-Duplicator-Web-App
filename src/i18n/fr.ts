@@ -7,6 +7,7 @@ export type Texts = {
     skip: string;
     navigation: string;
     duplicator: string;
+    slogans: { duplicator: string; incubator: string; augur: string };
     incubator: string;
     incubatorSoon: string;
     augur: string;
@@ -68,6 +69,11 @@ export const fr = {
     skip: "Aller au contenu",
     navigation: "Outils",
     duplicator: "Duplicator",
+    slogans: {
+      duplicator: "Préparez, choisissez, imprimez.",
+      incubator: "Personnalisez, créez, modifiez.",
+      augur: "Analysez, améliorez, anticipez.",
+    },
     incubator: "Incubator",
     incubatorSoon: "Incubator arrive bientôt : on pourra y créer ses propres cartes.",
     augur: "Augur",

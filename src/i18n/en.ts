@@ -8,6 +8,11 @@ export const en: Texts = {
     skip: "Skip to content",
     navigation: "Tools",
     duplicator: "Duplicator",
+    slogans: {
+      duplicator: "Prepare, select & print.",
+      incubator: "Create, customize & transform.",
+      augur: "Analyze, improve & anticipate.",
+    },
     incubator: "Incubator",
     incubatorSoon: "Incubator is coming soon: you will be able to create your own cards.",
     augur: "Augur",

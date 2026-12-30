@@ -9,6 +9,7 @@ import { lazy, Suspense } from "react";
 import { useTexts } from "../i18n/language.ts";
 import type { LegalPageId } from "../i18n/legal.fr.ts";
 import { DuplicatorPage } from "../ui/DuplicatorPage.tsx";
+import { PageTitle } from "../ui/PageTitle.tsx";
 import { Layout } from "./Layout.tsx";
 
 const LegalPageLazy = lazy(async () => {
@@ -36,7 +37,7 @@ const duplicatorRoute = createRoute({
     const texts = useTexts().layout;
     return (
       <>
-        <h1>{texts.brand}</h1>
+        <PageTitle slogan={texts.slogans.duplicator} title={texts.duplicator} />
         <DuplicatorPage />
       </>
     );
@@ -50,7 +51,7 @@ const incubatorRoute = createRoute({
     const texts = useTexts().layout;
     return (
       <>
-        <h1>{texts.incubator}</h1>
+        <PageTitle slogan={texts.slogans.incubator} title={texts.incubator} />
         <p>{texts.incubatorSoon}</p>
       </>
     );
@@ -64,7 +65,7 @@ const augurRoute = createRoute({
     const texts = useTexts().layout;
     return (
       <>
-        <h1>{texts.augur}</h1>
+        <PageTitle slogan={texts.slogans.augur} title={texts.augur} />
         <p>{texts.augurSoon}</p>
       </>
     );

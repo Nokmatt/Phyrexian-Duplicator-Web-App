@@ -1,0 +1,13 @@
+.title {
+  margin-bottom: var(--space-4);
+}
+
+.title h1 {
+  margin: 0;
+}
+
+.title p {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: 1.125rem;
+}

@@ -108,3 +108,26 @@ for (const path of ["/", "/incubator", "/augur"]) {
     });
   }
 }
+
+for (const [path, french, english] of [
+  ["/", "Préparez, choisissez, imprimez.", "Prepare, select & print."],
+  ["/incubator", "Personnalisez, créez, modifiez.", "Create, customize & transform."],
+  ["/augur", "Analysez, améliorez, anticipez.", "Analyze, improve & anticipate."],
+] as const) {
+  test(`slogan de ${path} dans les deux langues`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.getByText(french)).toBeVisible();
+    await page.getByRole("button", { name: "English" }).click();
+    await expect(page.getByText(english)).toBeVisible();
+  });
+}
+
+test("drapeau et interrupteur : compacts, avec une zone de clic de 44 px", async ({ page }) => {
+  await page.goto("/");
+  for (const name of ["English", "Passer en mode clair"]) {
+    const box = await page.getByRole("button", { name }).boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.width).toBeLessThanOrEqual(64);
+  }
+});
