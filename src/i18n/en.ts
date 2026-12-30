@@ -19,6 +19,18 @@ export const en: Texts = {
       "Unofficial fan site, not affiliated with Wizards of the Coast. Images provided by Scryfall.",
     switchLanguage: "Français",
     languageFailed: "The language could not be loaded. Try again.",
+    legalNav: "Legal information",
+    legalLoading: "Loading the page…",
+    legalFailed: "The page could not be loaded. Reload the page.",
+    legal: {
+      conditions: "Terms of use",
+      mentions: "Legal notice",
+      confidentialite: "Privacy",
+      cookies: "Cookies",
+      propriete: "Intellectual property",
+      credits: "Credits",
+      contact: "Contact",
+    },
   },
   duplicator: {
     listLabel: "Card list",

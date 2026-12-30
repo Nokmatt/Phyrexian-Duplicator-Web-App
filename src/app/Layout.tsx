@@ -36,6 +36,15 @@ export function Layout() {
       <main id="contenu" tabIndex={-1}>
         <Outlet />
       </main>
+      <nav aria-label={texts.legalNav} className={styles.legalNav}>
+        <Link to="/legal/conditions">{texts.legal.conditions}</Link>
+        <Link to="/legal/mentions">{texts.legal.mentions}</Link>
+        <Link to="/legal/confidentialite">{texts.legal.confidentialite}</Link>
+        <Link to="/legal/cookies">{texts.legal.cookies}</Link>
+        <Link to="/legal/propriete">{texts.legal.propriete}</Link>
+        <Link to="/legal/credits">{texts.legal.credits}</Link>
+        <Link to="/legal/contact">{texts.legal.contact}</Link>
+      </nav>
       <footer className={styles.footer}>{texts.unofficial}</footer>
     </div>
   );

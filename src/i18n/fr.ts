@@ -17,6 +17,18 @@ export type Texts = {
     unofficial: string;
     switchLanguage: string;
     languageFailed: string;
+    legalNav: string;
+    legalLoading: string;
+    legalFailed: string;
+    legal: {
+      conditions: string;
+      mentions: string;
+      confidentialite: string;
+      cookies: string;
+      propriete: string;
+      credits: string;
+      contact: string;
+    };
   };
   duplicator: {
     listLabel: string;
@@ -67,6 +79,18 @@ export const fr = {
       "Site de fans non officiel, sans lien avec Wizards of the Coast. Images fournies par Scryfall.",
     switchLanguage: "English",
     languageFailed: "La langue n'a pas pu être chargée. Réessaie.",
+    legalNav: "Informations légales",
+    legalLoading: "Chargement de la page…",
+    legalFailed: "La page n'a pas pu être chargée. Recharge la page.",
+    legal: {
+      conditions: "Conditions d'utilisation",
+      mentions: "Mentions légales",
+      confidentialite: "Confidentialité",
+      cookies: "Cookies",
+      propriete: "Propriété intellectuelle",
+      credits: "Crédits",
+      contact: "Contact",
+    },
   },
   duplicator: {
     listLabel: "Liste de cartes",

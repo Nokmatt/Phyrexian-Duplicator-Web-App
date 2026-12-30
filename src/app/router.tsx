@@ -5,9 +5,27 @@ import {
   Link,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { useTexts } from "../i18n/language.ts";
+import type { LegalPageId } from "../i18n/legal.fr.ts";
 import { DuplicatorPage } from "../ui/DuplicatorPage.tsx";
 import { Layout } from "./Layout.tsx";
+
+const LegalPageLazy = lazy(async () => {
+  const module = await import("../ui/LegalPage.tsx");
+  return { default: module.LegalPage };
+});
+
+function legalComponent(page: LegalPageId) {
+  return function LegalRoute() {
+    const texts = useTexts().layout;
+    return (
+      <Suspense fallback={<p role="status">{texts.legalLoading}</p>}>
+        <LegalPageLazy page={page} />
+      </Suspense>
+    );
+  };
+}
 
 const rootRoute = createRootRoute({ component: Layout, notFoundComponent: NotFound });
 
@@ -65,7 +83,30 @@ function NotFound() {
   );
 }
 
-const routeTree = rootRoute.addChildren([duplicatorRoute, incubatorRoute, augurRoute]);
+const legalRoutes = (
+  [
+    ["conditions", "/legal/conditions"],
+    ["mentions", "/legal/mentions"],
+    ["confidentialite", "/legal/confidentialite"],
+    ["cookies", "/legal/cookies"],
+    ["propriete", "/legal/propriete"],
+    ["credits", "/legal/credits"],
+    ["contact", "/legal/contact"],
+  ] as const
+).map(([page, path]) =>
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path,
+    component: legalComponent(page),
+  }),
+);
+
+const routeTree = rootRoute.addChildren([
+  duplicatorRoute,
+  incubatorRoute,
+  augurRoute,
+  ...legalRoutes,
+]);
 
 export function createAppRouter(history?: RouterHistory) {
   return createRouter({ routeTree, scrollRestoration: true, ...(history ? { history } : {}) });
