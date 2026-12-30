@@ -1,12 +1,11 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { useState } from "react";
-import { fr } from "../i18n/fr.ts";
+import { useLanguageStore, useTexts } from "../i18n/language.ts";
 import styles from "./Layout.module.css";
 import { applyTheme, readTheme } from "./theme.ts";
 
-const texts = fr.layout;
-
 export function Layout() {
+  const texts = useTexts().layout;
   return (
     <div className={styles.shell}>
       <a className={styles.skip} href="#contenu">
@@ -31,6 +30,7 @@ export function Layout() {
             {texts.augur}
           </Link>
         </nav>
+        <LanguageButton />
         <ThemeButton />
       </header>
       <main id="contenu" tabIndex={-1}>
@@ -41,7 +41,26 @@ export function Layout() {
   );
 }
 
+function LanguageButton() {
+  const texts = useTexts().layout;
+  const language = useLanguageStore((state) => state.language);
+  const setLanguage = useLanguageStore((state) => state.setLanguage);
+  const next = language === "fr" ? "en" : "fr";
+  return (
+    <button
+      className={styles.theme}
+      onClick={() => {
+        void setLanguage(next);
+      }}
+      type="button"
+    >
+      {texts.switchLanguage}
+    </button>
+  );
+}
+
 function ThemeButton() {
+  const texts = useTexts().layout;
   const [theme, setTheme] = useState(readTheme);
   const next = theme === "dark" ? "light" : "dark";
   const change = () => {

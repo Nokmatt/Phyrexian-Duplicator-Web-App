@@ -2,11 +2,9 @@ import type { FormEvent } from "react";
 import { type DeckEntry, useDeckStore } from "../app/deck-store.ts";
 import type { Card } from "../domain/card.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
-import { fr } from "../i18n/fr.ts";
+import { useTexts } from "../i18n/language.ts";
 import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
-
-const texts = fr.duplicator;
 
 export function DuplicatorPage() {
   return (
@@ -18,6 +16,7 @@ export function DuplicatorPage() {
 }
 
 function DeckForm() {
+  const texts = useTexts().duplicator;
   const { text, setText, prepare } = useDeckStore();
 
   const submit = (event: FormEvent) => {
@@ -50,6 +49,7 @@ function DeckForm() {
 }
 
 function Results() {
+  const texts = useTexts().duplicator;
   const { status, entries, problems } = useDeckStore();
   const ready = entries.flatMap(({ line, card }) => (card ? [{ line, card }] : []));
   const missing = status === "ready" ? entries.filter(({ card }) => !card) : [];
@@ -98,6 +98,7 @@ function Results() {
 }
 
 function CardTile({ card, quantity }: { card: Card; quantity: number }) {
+  const texts = useTexts().duplicator;
   return (
     <li className={styles.tile} data-faces={card.faces.length}>
       <div className={styles.faces}>
@@ -124,6 +125,7 @@ function CardTile({ card, quantity }: { card: Card; quantity: number }) {
 }
 
 function Problems({ missing, problems }: { missing: DeckEntry[]; problems: DeckProblem[] }) {
+  const texts = useTexts().duplicator;
   return (
     <>
       <ProblemList
@@ -142,6 +144,7 @@ function Problems({ missing, problems }: { missing: DeckEntry[]; problems: DeckP
 }
 
 function ProblemList({ title, items }: { title: string; items: { line: number; text: string }[] }) {
+  const texts = useTexts().duplicator;
   if (items.length === 0) return null;
   return (
     <div className={styles.problems}>

@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { createPdf } from "../adapters/pdf-client.ts";
 import type { CardFace } from "../domain/card.ts";
 import { cutMarks, layoutPages, listSurfaces, type PrintProfile } from "../domain/sheet.ts";
-import { fr } from "../i18n/fr.ts";
+import { useTexts } from "../i18n/language.ts";
 import styles from "./ExportPanel.module.css";
 
-const texts = fr.export;
 const PROFILES: PrintProfile[] = ["massicot", "historique"];
 const FILE_NAME = "phyrexian-foundry.pdf";
 /** Délai laissé au navigateur pour lire le fichier avant de libérer sa mémoire. */
@@ -25,6 +24,7 @@ function download(pdf: Blob) {
 }
 
 export function ExportPanel({ entries, missingCount }: Props) {
+  const texts = useTexts().export;
   const [profile, setProfile] = useState<PrintProfile>("massicot");
   const [job, setJob] = useState<Job>({ state: "idle" });
   const controller = useRef<AbortController | null>(null);

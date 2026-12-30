@@ -1,0 +1,63 @@
+import type { Texts } from "./fr.ts";
+
+const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
+
+export const en: Texts = {
+  layout: {
+    brand: "Phyrexian Foundry",
+    skip: "Skip to content",
+    navigation: "Tools",
+    duplicator: "Duplicator",
+    incubator: "Incubator",
+    incubatorSoon: "Incubator is coming soon: you will be able to create your own cards.",
+    augur: "Augur",
+    augurSoon: "Augur will come later.",
+    notFound: "Page not found",
+    backHome: "Back to home",
+    useTheme: { light: "Switch to light mode", dark: "Switch to dark mode" },
+    unofficial:
+      "Unofficial fan site, not affiliated with Wizards of the Coast. Images provided by Scryfall.",
+    switchLanguage: "Français",
+  },
+  duplicator: {
+    listLabel: "Card list",
+    listHint: "One card per line, in French or English. Example: 4 Sol Ring",
+    prepare: "Prepare the visuals",
+    results: "Cards",
+    empty: "The cards from the list will appear here.",
+    loading: "Searching for cards…",
+    ready: (count: number) => plural(count, "card ready", "cards ready"),
+    nothingToPrepare: "No card to prepare. Add at least one line to the list.",
+    unavailable: "Scryfall is not responding. The list is kept: try again in a moment.",
+    missingTitle: "Cards not found",
+    problemsTitle: "Lines not understood",
+    line: (line: number, text: string) => `Line ${line}: ${text}`,
+    reasons: { quantity: "quantity between 1 and 500", name: "missing name" },
+    quantity: "Quantity:",
+  },
+  export: {
+    title: "Create the PDF",
+    profile: "Cutting setting",
+    profiles: {
+      historique: "History (0.508 mm between cards)",
+      massicot: "Guillotine (cards stuck together)",
+    },
+    summary: (cards: number, faces: number, sheets: number) =>
+      [
+        plural(cards, "card", "cards"),
+        plural(faces, "face", "faces"),
+        plural(sheets, "A4 sheet", "A4 sheets"),
+      ].join(" · "),
+    missing: (count: number) =>
+      count > 1
+        ? `${count} cards not found will not be in the PDF.`
+        : "1 card not found will not be in the PDF.",
+    create: "Create the PDF",
+    stop: "Stop",
+    running: "Creating the PDF…",
+    progress: (done: number, total: number) => `${plural(done, "image", "images")} of ${total}`,
+    done: "PDF ready. Print it at 100%, without adjustment.",
+    stopped: "Creation stopped.",
+    failed: "The PDF could not be created. The list is kept: try again in a moment.",
+  },
+};

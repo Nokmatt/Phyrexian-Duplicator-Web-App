@@ -1,0 +1,94 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+async function mockScryfall(page: Page) {
+  await page.route("https://api.scryfall.com/**", async (route) => {
+    if (route.request().url().includes("/search")) return route.fulfill({ status: 404, json: {} });
+    const { identifiers } = route.request().postDataJSON() as { identifiers: { name: string }[] };
+    return route.fulfill({
+      json: {
+        data: identifiers.map(({ name }) => ({
+          id: name,
+          name,
+          set: "cmm",
+          collector_number: "1",
+          lang: "en",
+          image_uris: {
+            normal: `https://cards.scryfall.io/normal/${encodeURIComponent(name)}.jpg`,
+            png: `https://cards.scryfall.io/png/${encodeURIComponent(name)}.png`,
+          },
+        })),
+        not_found: [],
+      },
+    });
+  });
+  await page.route("https://cards.scryfall.io/**", (route) =>
+    route.fulfill({ path: "tests/fixtures/card.jpg" }),
+  );
+}
+
+test("passer en anglais garde la liste, les cartes et le réglage, et met lang=en", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await page.getByLabel("Liste de cartes").fill("1 Sol Ring");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(page.getByRole("status")).toHaveText("1 carte prête");
+  await page.getByRole("radio", { name: /Massicot/ }).check();
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.getByLabel("Card list")).toHaveValue("1 Sol Ring");
+  await expect(page.getByRole("status")).toHaveText("1 card ready");
+  await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Guillotine/ })).toBeChecked();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("button", { name: "Français" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Card list")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.getByRole("button", { name: "Français" }).click();
+  await expect(page.getByLabel("Liste de cartes")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+});
+
+test("navigateur en japonais : l'anglais d'office", async ({ browser }) => {
+  const context = await browser.newContext({ locale: "ja-JP" });
+  const page = await context.newPage();
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByLabel("Card list")).toBeVisible();
+  await context.close();
+});
+
+test("stockage refusé : le changement de langue fonctionne", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get: () => {
+        throw new DOMException("refusé", "SecurityError");
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByLabel("Card list")).toBeVisible();
+});
+
+test("le bouton se atteint au clavier et l'anglais passe axe sans défaut", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "English" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("pas de défilement horizontal à 320 px en anglais", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.getByLabel("Card list")).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});

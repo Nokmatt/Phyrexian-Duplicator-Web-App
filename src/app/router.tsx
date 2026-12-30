@@ -5,48 +5,56 @@ import {
   Link,
   type RouterHistory,
 } from "@tanstack/react-router";
-import { fr } from "../i18n/fr.ts";
+import { useTexts } from "../i18n/language.ts";
 import { DuplicatorPage } from "../ui/DuplicatorPage.tsx";
 import { Layout } from "./Layout.tsx";
-
-const texts = fr.layout;
 
 const rootRoute = createRootRoute({ component: Layout, notFoundComponent: NotFound });
 
 const duplicatorRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: () => (
-    <>
-      <h1>{texts.brand}</h1>
-      <DuplicatorPage />
-    </>
-  ),
+  component: () => {
+    const texts = useTexts().layout;
+    return (
+      <>
+        <h1>{texts.brand}</h1>
+        <DuplicatorPage />
+      </>
+    );
+  },
 });
 
 const incubatorRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/incubator",
-  component: () => (
-    <>
-      <h1>{texts.incubator}</h1>
-      <p>{texts.incubatorSoon}</p>
-    </>
-  ),
+  component: () => {
+    const texts = useTexts().layout;
+    return (
+      <>
+        <h1>{texts.incubator}</h1>
+        <p>{texts.incubatorSoon}</p>
+      </>
+    );
+  },
 });
 
 const augurRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/augur",
-  component: () => (
-    <>
-      <h1>{texts.augur}</h1>
-      <p>{texts.augurSoon}</p>
-    </>
-  ),
+  component: () => {
+    const texts = useTexts().layout;
+    return (
+      <>
+        <h1>{texts.augur}</h1>
+        <p>{texts.augurSoon}</p>
+      </>
+    );
+  },
 });
 
 function NotFound() {
+  const texts = useTexts().layout;
   return (
     <>
       <h1>{texts.notFound}</h1>

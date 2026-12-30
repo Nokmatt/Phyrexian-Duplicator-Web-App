@@ -1,5 +1,54 @@
 const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
+/** Forme des textes affichés : chaque langue fournit ces clés, avec des chaînes libres. */
+export type Texts = {
+  layout: {
+    brand: string;
+    skip: string;
+    navigation: string;
+    duplicator: string;
+    incubator: string;
+    incubatorSoon: string;
+    augur: string;
+    augurSoon: string;
+    notFound: string;
+    backHome: string;
+    useTheme: { light: string; dark: string };
+    unofficial: string;
+    switchLanguage: string;
+  };
+  duplicator: {
+    listLabel: string;
+    listHint: string;
+    prepare: string;
+    results: string;
+    empty: string;
+    loading: string;
+    ready: (count: number) => string;
+    nothingToPrepare: string;
+    unavailable: string;
+    missingTitle: string;
+    problemsTitle: string;
+    line: (line: number, text: string) => string;
+    reasons: { quantity: string; name: string };
+    quantity: string;
+  };
+  export: {
+    title: string;
+    profile: string;
+    profiles: { historique: string; massicot: string };
+    summary: (cards: number, faces: number, sheets: number) => string;
+    missing: (count: number) => string;
+    create: string;
+    stop: string;
+    running: string;
+    progress: (done: number, total: number) => string;
+    done: string;
+    stopped: string;
+    failed: string;
+  };
+};
+
 export const fr = {
   layout: {
     brand: "Phyrexian Foundry",
@@ -15,6 +64,7 @@ export const fr = {
     useTheme: { light: "Passer en mode clair", dark: "Passer en mode sombre" },
     unofficial:
       "Site de fans non officiel, sans lien avec Wizards of the Coast. Images fournies par Scryfall.",
+    switchLanguage: "English",
   },
   duplicator: {
     listLabel: "Liste de cartes",
