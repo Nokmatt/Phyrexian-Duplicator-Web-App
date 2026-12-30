@@ -1,3 +1,0 @@
-name = "ux_accessibility"
-description = "Evaluate the web application's usability and accessibility."
-developer_instructions = "Follow .agents/skills/phyrexian-ux/SKILL.md. Report concrete findings and verification limits."
