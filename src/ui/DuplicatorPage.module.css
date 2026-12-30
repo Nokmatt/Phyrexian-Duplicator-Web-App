@@ -118,7 +118,7 @@
   min-width: 1.75rem;
   padding-inline: var(--space-2);
   border-radius: var(--radius);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
   font-weight: 600;
   text-align: center;

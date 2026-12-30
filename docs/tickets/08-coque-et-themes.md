@@ -21,9 +21,9 @@ Ne pas toucher : Le fonctionnement de l'import et du PDF.
 - `src/app/router.tsx` : TanStack Router, routes écrites dans le code, sans générateur. `/` = Duplicator, `/incubator` = « Incubator arrive bientôt », autre adresse = page introuvable avec un lien vers l'accueil.
 - La page `/` garde un seul titre `h1`, « Phyrexian Foundry ».
 - `src/app/Layout.tsx` : en-tête avec nom et logo, navigation Duplicator et Incubator, pied de page.
-- `src/app/theme.css` contient déjà les deux palettes : l'utiliser, compléter si nécessaire. Le thème suit `data-theme` sur `html`.
+- `src/app/theme.css` contient déjà les deux palettes du cahier (ivoire #fff1da, obsidienne #151519, vermillon #e62c32) : l'utiliser. Le thème suit `data-theme` sur `html`, sombre au premier démarrage.
 - Bouton de thème. Le choix est gardé dans `localStorage` ; si le stockage est refusé, le site fonctionne quand même.
-- Logos : utiliser ceux de `public/logos/` s'ils existent. Sinon, afficher le nom en texte. N'en dessiner aucun.
+- Logos : `public/logos/foundry.webp` dans l'en-tête et l'icône d'onglet, `duplicator.webp` et `incubator.webp` dans la navigation. Lisibles à 32 et 48 px sur les deux thèmes. Ne pas les redessiner ni les recolorer.
 
 ## Critères d'acceptation
 

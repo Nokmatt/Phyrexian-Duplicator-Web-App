@@ -1,15 +1,24 @@
-/* Couleurs, espacements et bases communes. Les écrans utilisent ces variables, jamais une couleur en dur. */
+/*
+ * Couleurs du cahier (EXI-04) : ivoire #fff1da, obsidienne #151519, vermillon #e62c32.
+ * Les autres tons en sont dérivés : taupe pour les bords, lie-de-vin pour les surfaces.
+ * Les écrans utilisent ces variables, jamais une couleur en dur, et ne teintent jamais une carte.
+ */
 :root {
   color-scheme: dark;
-  --bg: #0b100e;
-  --surface: #141b18;
-  --surface-raised: #1d2622;
-  --border: #6b7d74;
-  --text: #ecf2ee;
-  --text-muted: #a9b8b0;
-  --accent: #7fd6a4;
-  --on-accent: #06140c;
-  --danger: #ff9d94;
+  --ivory: #fff1da;
+  --obsidian: #151519;
+  --vermilion: #e62c32;
+  --bg: var(--obsidian);
+  --surface: #1f1b20;
+  --surface-raised: #2d2429;
+  --border: #8d7970;
+  --text: var(--ivory);
+  --text-muted: #cbb9a9;
+  --accent: var(--vermilion);
+  /* Vermillon un peu assombri : le blanc y atteint un contraste de 4,5:1. */
+  --accent-fill: #d5262c;
+  --on-accent: #ffffff;
+  --danger: #ff9a93;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 1rem;
@@ -22,15 +31,13 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f4f7f5;
-  --surface: #ffffff;
-  --surface-raised: #e8eeea;
-  --border: #6a7a72;
-  --text: #141c18;
-  --text-muted: #4b5a52;
-  --accent: #17663d;
-  --on-accent: #ffffff;
-  --danger: #a3231a;
+  --bg: var(--ivory);
+  --surface: #fffaf1;
+  --surface-raised: #f5e2c6;
+  --border: #85705f;
+  --text: var(--obsidian);
+  --text-muted: #5c4a42;
+  --danger: #a3161c;
 }
 
 * {
@@ -80,7 +87,7 @@ button:hover {
 
 button[data-variant="primary"] {
   border-color: transparent;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
   font-weight: 600;
 }
