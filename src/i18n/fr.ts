@@ -56,6 +56,14 @@ export type Texts = {
     restore: (name: string) => string;
     noCardsToPrint: string;
   };
+  save: {
+    saved: string;
+    unsaved: string;
+    unavailable: string;
+    corrupt: string;
+    externalChanged: string;
+    reload: string;
+  };
   export: {
     title: string;
     profile: string;
@@ -132,6 +140,16 @@ export const fr = {
     restore: (name: string) => `Réintégrer ${name}`,
     noCardsToPrint:
       "Aucune carte à imprimer : toutes les quantités sont à 0. Réintègre une carte pour créer le PDF.",
+  },
+  save: {
+    saved: "Enregistré sur cet appareil",
+    unsaved: "Non enregistré",
+    unavailable:
+      "L'enregistrement sur cet appareil est indisponible. Le site fonctionne, mais tes changements ne sont pas gardés.",
+    corrupt:
+      "Les données enregistrées sont illisibles : elles sont conservées, mais le deck ne peut pas être restauré.",
+    externalChanged: "Le deck a changé dans un autre onglet.",
+    reload: "Recharger le deck enregistré",
   },
   export: {
     title: "Créer le PDF",

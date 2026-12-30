@@ -30,6 +30,11 @@
   resize: vertical;
 }
 
+.saveStatus {
+  display: grid;
+  gap: var(--space-2);
+}
+
 .results {
   display: grid;
   gap: var(--space-3);

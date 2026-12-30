@@ -7,8 +7,13 @@ import { useTexts } from "../i18n/language.ts";
 import { CardTile } from "./CardTile.tsx";
 import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
+import { SaveStatus } from "./SaveStatus.tsx";
 
 export function DuplicatorPage() {
+  const loadProject = useDeckStore((state) => state.loadProject);
+  useEffect(() => {
+    void loadProject();
+  }, [loadProject]);
   return (
     <div className={styles.page}>
       <DeckForm />
@@ -46,6 +51,7 @@ function DeckForm() {
       <button type="submit" data-variant="primary">
         {texts.prepare}
       </button>
+      <SaveStatus />
     </form>
   );
 }

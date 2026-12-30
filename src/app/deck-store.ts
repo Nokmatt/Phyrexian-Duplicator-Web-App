@@ -1,7 +1,9 @@
 import { create } from "zustand";
+import { projectStore } from "../adapters/project-store.ts";
 import { findCards } from "../adapters/scryfall.ts";
 import type { Card } from "../domain/card.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
+import { PROJECT_VERSION, type ProjectSnapshot } from "../domain/project.ts";
 import { restoreQuantity as restoreQuantityValue } from "../domain/quantity.ts";
 
 export type DeckEntry = {
@@ -12,6 +14,7 @@ export type DeckEntry = {
   lastNonZero?: number;
 };
 export type DeckStatus = "idle" | "loading" | "ready" | "error";
+export type SaveState = "saved" | "unsaved" | "unavailable";
 type DeckState = {
   /** Texte du champ, gardé quand on change de page. */
   text: string;
@@ -20,15 +23,120 @@ type DeckState = {
   problems: DeckProblem[];
   /** Ligne dont le bouton doit recevoir le focus après un passage à 0 ou une réintégration. */
   pendingFocusLine: number | null;
+  saveState: SaveState;
+  saveCorrupt: boolean;
+  externalChange: boolean;
   setText: (text: string) => void;
   prepare: (text: string) => Promise<void>;
   setQuantity: (line: number, quantity: number) => void;
   restoreQuantity: (line: number) => void;
   clearPendingFocus: () => void;
+  loadProject: () => Promise<void>;
+  reloadExternal: () => Promise<void>;
 };
 
 /** Préparation en cours. Une nouvelle préparation annule la précédente. */
 let current: AbortController | null = null;
+
+/** Dernière révision connue, pour rejeter une écriture en retard. */
+let lastSavedRevision: number | undefined;
+/** État en attente d'écriture ; seul le plus récent est gardé. */
+let pendingSnapshot: Omit<ProjectSnapshot, "revision"> | null = null;
+let saving = false;
+
+function snapshotFromState(state: Pick<DeckState, "text" | "status" | "entries" | "problems">) {
+  return {
+    version: PROJECT_VERSION,
+    savedAt: new Date().toISOString(),
+    text: state.text,
+    status: state.status === "ready" ? ("ready" as const) : ("idle" as const),
+    entries: state.entries.map(({ line, card, fallback, lastNonZero }) => ({
+      line,
+      card,
+      fallback,
+      ...(lastNonZero !== undefined ? { lastNonZero } : {}),
+    })),
+    problems: state.problems,
+  };
+}
+
+let channel: BroadcastChannel | null | undefined;
+function broadcastChannel(): BroadcastChannel | null {
+  if (channel !== undefined) return channel;
+  try {
+    channel =
+      typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("phyrexian-foundry");
+    channel?.addEventListener("message", (event) => {
+      const data = event.data as { type?: string; revision?: number } | null;
+      if (data?.type === "project-changed" && typeof data.revision === "number") {
+        if (lastSavedRevision === undefined || data.revision > lastSavedRevision) {
+          useDeckStore.setState({ externalChange: true });
+        }
+      }
+    });
+  } catch {
+    channel = null;
+  }
+  return channel;
+}
+
+async function flushPending() {
+  if (saving || !pendingSnapshot) return;
+  saving = true;
+  const input = pendingSnapshot;
+  pendingSnapshot = null;
+  const result = await projectStore.save(
+    lastSavedRevision === undefined ? input : { ...input, baseRevision: lastSavedRevision },
+  );
+  saving = false;
+  if (result.ok) {
+    lastSavedRevision = result.revision;
+    useDeckStore.setState({ saveState: "saved", saveCorrupt: false });
+    broadcastChannel()?.postMessage({ type: "project-changed", revision: result.revision });
+  } else if (result.reason === "stale") {
+    useDeckStore.setState({ saveState: "unsaved" });
+  } else {
+    useDeckStore.setState({ saveState: "unavailable" });
+  }
+  // Un changement arrivé pendant l'écriture prend le pas, sans attendre.
+  if (pendingSnapshot) void flushPending();
+}
+
+function scheduleSave() {
+  const state = useDeckStore.getState();
+  pendingSnapshot = snapshotFromState(state);
+  useDeckStore.setState({ saveState: state.saveState === "saved" ? "unsaved" : state.saveState });
+  void flushPending();
+}
+
+async function applyLoaded(snapshot: ProjectSnapshot): Promise<boolean> {
+  lastSavedRevision = snapshot.revision;
+  useDeckStore.setState({
+    text: snapshot.text,
+    status: snapshot.status,
+    entries: snapshot.entries,
+    problems: snapshot.problems,
+    saveState: "saved",
+    saveCorrupt: false,
+    externalChange: false,
+  });
+  return true;
+}
+
+async function loadStored() {
+  // Écouter les autres onglets dès le chargement, sans attendre une sauvegarde.
+  broadcastChannel();
+  const result = await projectStore.load();
+  if (result.kind === "ok") return applyLoaded(result.snapshot);
+  if (result.kind === "corrupt") {
+    useDeckStore.setState({ saveState: "unsaved", saveCorrupt: true });
+    return false;
+  }
+  // Rien d'enregistré : si un autre onglet écrit le premier, il ne sera pas écrasé.
+  if (result.kind === "empty") lastSavedRevision ??= 0;
+  if (result.kind === "unavailable") useDeckStore.setState({ saveState: "unavailable" });
+  return false;
+}
 
 export const useDeckStore = create<DeckState>((set) => ({
   text: "",
@@ -36,7 +144,13 @@ export const useDeckStore = create<DeckState>((set) => ({
   entries: [],
   problems: [],
   pendingFocusLine: null,
-  setText: (text) => set({ text }),
+  saveState: "unsaved",
+  saveCorrupt: false,
+  externalChange: false,
+  setText: (text) => {
+    set({ text });
+    scheduleSave();
+  },
   prepare: async (text) => {
     current?.abort();
     current = new AbortController();
@@ -62,11 +176,13 @@ export const useDeckStore = create<DeckState>((set) => ({
         fallback: results[index]?.fallback ?? false,
       }));
       set({ status: "ready", entries });
+      scheduleSave();
     } catch {
       if (!signal.aborted) set({ status: "error", entries: [] });
     }
   },
-  setQuantity: (line, quantity) =>
+  setQuantity: (line, quantity) => {
+    const before = useDeckStore.getState();
     set((state) => {
       const entry = state.entries.find((candidate) => candidate.line.line === line);
       if (!entry || entry.line.quantity === quantity) return state;
@@ -86,8 +202,11 @@ export const useDeckStore = create<DeckState>((set) => ({
         entries,
         pendingFocusLine: quantity === 0 ? line : state.pendingFocusLine,
       };
-    }),
-  restoreQuantity: (line) =>
+    });
+    if (useDeckStore.getState().entries !== before.entries) scheduleSave();
+  },
+  restoreQuantity: (line) => {
+    const before = useDeckStore.getState();
     set((state) => {
       const entry = state.entries.find((candidate) => candidate.line.line === line);
       if (!entry || entry.line.quantity !== 0) return state;
@@ -100,6 +219,17 @@ export const useDeckStore = create<DeckState>((set) => ({
         ),
         pendingFocusLine: line,
       };
-    }),
+    });
+    if (useDeckStore.getState().entries !== before.entries) scheduleSave();
+  },
   clearPendingFocus: () => set({ pendingFocusLine: null }),
+  loadProject: async () => {
+    // Au premier chargement seulement : un état déjà saisi n'est jamais écrasé.
+    const state = useDeckStore.getState();
+    if (state.text !== "" || state.entries.length > 0) return;
+    await loadStored();
+  },
+  reloadExternal: async () => {
+    await loadStored();
+  },
 }));

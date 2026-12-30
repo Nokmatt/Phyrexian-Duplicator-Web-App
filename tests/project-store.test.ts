@@ -1,0 +1,227 @@
+import { describe, expect, it } from "vitest";
+import {
+  createProjectStore,
+  parseStoredPointer,
+  parseStoredSnapshot,
+  type SaveInput,
+} from "../src/adapters/project-store.ts";
+import {
+  nextRevision,
+  PROJECT_VERSION,
+  prunedRevisionIds,
+  revisionId,
+} from "../src/domain/project.ts";
+
+type StoreData = Map<string, unknown>;
+
+function fakeDatabase() {
+  const data: { revisions: StoreData; projects: StoreData } = {
+    revisions: new Map(),
+    projects: new Map(),
+  };
+  const stores = (name: string): StoreData =>
+    name === "revisions" ? data.revisions : data.projects;
+  let failPutWith: unknown = null;
+  const db = {
+    get: async (store: string, key: string) => stores(store).get(key),
+    transaction: (_stores: string[], _mode: string) => {
+      let aborted = false;
+      const tx = {
+        objectStore: (name: string) => ({
+          get: async (key: string) => stores(name).get(key),
+          put: async (value: Record<string, unknown>) => {
+            if (failPutWith) throw failPutWith;
+            const key = (value.id as string | undefined) ?? (value.projectId as string);
+            stores(name).set(key, value);
+          },
+          delete: async (key: string) => {
+            stores(name).delete(key);
+          },
+          getAll: async () => [...stores(name).values()],
+        }),
+        done: Promise.resolve(),
+        abort: () => {
+          aborted = true;
+        },
+      };
+      void aborted;
+      return tx;
+    },
+  };
+  return {
+    open: async () => db as never,
+    setFailPutWith: (error: unknown) => {
+      failPutWith = error;
+    },
+    data,
+  };
+}
+
+const snapshotInput: SaveInput = {
+  version: PROJECT_VERSION,
+  savedAt: "2026-12-30T12:00:00.000Z",
+  text: "2 Sol Ring",
+  status: "ready" as const,
+  entries: [
+    {
+      line: { line: 1, quantity: 2, name: "Sol Ring", section: "main" as const },
+      card: null,
+      fallback: false,
+    },
+  ],
+  problems: [],
+};
+
+describe("project-store", () => {
+  it("E1: save puis load redonne le même état", async () => {
+    const fake = fakeDatabase();
+    const store = createProjectStore({ open: fake.open });
+    const saved = await store.save(snapshotInput);
+    expect(saved).toEqual({ ok: true, revision: 1 });
+    const loaded = await store.load();
+    expect(loaded.kind).toBe("ok");
+    if (loaded.kind === "ok") {
+      expect(loaded.snapshot.text).toBe("2 Sol Ring");
+      expect(loaded.snapshot.entries).toHaveLength(1);
+      expect(loaded.snapshot.revision).toBe(1);
+    }
+  });
+
+  it("E2: deux changements rapides, le dernier gagne et seules deux révisions restent", async () => {
+    const fake = fakeDatabase();
+    const store = createProjectStore({ open: fake.open });
+    const started = performance.now();
+    await store.save({ ...snapshotInput, text: "1 Sol Ring" });
+    await store.save({ ...snapshotInput, text: "2 Sol Ring" });
+    await store.save({ ...snapshotInput, text: "3 Sol Ring" });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(fake.data.revisions.size).toBe(2);
+    const loaded = await store.load();
+    expect(loaded.kind === "ok" && loaded.snapshot.text).toBe("3 Sol Ring");
+    expect(loaded.kind === "ok" && loaded.snapshot.revision).toBe(3);
+  });
+
+  it("E3: une écriture en retard (base dépassée) ne remplace pas la plus récente", async () => {
+    const fake = fakeDatabase();
+    const store = createProjectStore({ open: fake.open });
+    await store.save(snapshotInput);
+    await store.save({ ...snapshotInput, text: "2 Sol Ring" });
+    const stale = await store.save({ ...snapshotInput, text: "1 Sol Ring", baseRevision: 1 });
+    expect(stale).toEqual({ ok: false, reason: "stale" });
+    const loaded = await store.load();
+    expect(loaded.kind === "ok" && loaded.snapshot.text).toBe("2 Sol Ring");
+  });
+
+  it("E5: quota atteint → save signale quota, load reste vide", async () => {
+    const fake = fakeDatabase();
+    fake.setFailPutWith(new DOMException("quota", "QuotaExceededError"));
+    const store = createProjectStore({ open: fake.open });
+    const result = await store.save(snapshotInput);
+    expect(result).toEqual({ ok: false, reason: "quota" });
+    expect((await store.load()).kind).toBe("empty");
+  });
+
+  it("E5: stockage refusé → save unavailable, load unavailable", async () => {
+    const store = createProjectStore({
+      open: async () => {
+        throw new Error("refusé");
+      },
+    });
+    expect(await store.save(snapshotInput)).toEqual({ ok: false, reason: "unavailable" });
+    expect(await store.load()).toEqual({ kind: "unavailable" });
+  });
+
+  it("E5: pointeur abîmé → load corrupt gardé, save suivant ne réutilise pas un numéro existant", async () => {
+    const fake = fakeDatabase();
+    const store = createProjectStore({ open: fake.open });
+    await store.save(snapshotInput);
+    await store.save({ ...snapshotInput, text: "2 Sol Ring" });
+    const corruptPointer = { projectId: "current", revision: "abîmé", updatedAt: "x" };
+    fake.data.projects.set("current", corruptPointer);
+    expect(await store.load()).toEqual({ kind: "corrupt" });
+    expect(fake.data.projects.get("current")).toBe(corruptPointer);
+    expect(fake.data.revisions.size).toBe(2);
+    const saved = await store.save({ ...snapshotInput, text: "9 Sol Ring" });
+    expect(saved).toEqual({ ok: true, revision: 3 });
+    expect([...fake.data.revisions.keys()].sort()).toEqual([
+      revisionId("current", 2),
+      revisionId("current", 3),
+    ]);
+    const loaded = await store.load();
+    expect(loaded.kind === "ok" && loaded.snapshot.text).toBe("9 Sol Ring");
+    expect(loaded.kind === "ok" && loaded.snapshot.revision).toBe(3);
+  });
+
+  it("E5: donnée abîmée → load corrupt, jamais effacée", async () => {
+    const fake = fakeDatabase();
+    const store = createProjectStore({ open: fake.open });
+    await store.save(snapshotInput);
+    fake.data.revisions.set(revisionId("current", 1), {
+      id: revisionId("current", 1),
+      projectId: "current",
+      revision: 1,
+      snapshot: { version: 999, text: "abîmé" },
+    });
+    expect(await store.load()).toEqual({ kind: "corrupt" });
+    expect(fake.data.revisions.size).toBe(1);
+  });
+});
+
+describe("project-store, essais réels", () => {
+  it("une révision abîmée reste conservée après plusieurs enregistrements", async () => {
+    const fake = fakeDatabase();
+    const store = createProjectStore({ open: fake.open });
+    await store.save(snapshotInput);
+    const broken = {
+      id: revisionId("current", 1),
+      projectId: "current",
+      revision: 1,
+      snapshot: { version: 999, text: "abîmé" },
+    };
+    fake.data.revisions.set(broken.id, broken);
+    for (const text of ["1 A", "1 B", "1 C"]) await store.save({ ...snapshotInput, text });
+
+    expect(fake.data.revisions.get(broken.id)).toBe(broken);
+    expect(fake.data.revisions.size).toBe(3);
+  });
+
+  it("un onglet ouvert à vide n'écrase pas le deck enregistré entre-temps par un autre", async () => {
+    const fake = fakeDatabase();
+    const store = createProjectStore({ open: fake.open });
+    expect(await store.save({ ...snapshotInput, baseRevision: 0 })).toEqual({
+      ok: true,
+      revision: 1,
+    });
+    const late = await store.save({ ...snapshotInput, text: "1 Island", baseRevision: 0 });
+    expect(late).toEqual({ ok: false, reason: "stale" });
+  });
+});
+
+describe("validation Valibot", () => {
+  it("rejette version 2 et forme incomplète", () => {
+    expect(parseStoredSnapshot({ ...snapshotInput, version: 2, revision: 1 }).ok).toBe(false);
+    expect(parseStoredSnapshot({ version: 1 }).ok).toBe(false);
+    expect(parseStoredSnapshot({ ...snapshotInput, revision: 1 }).ok).toBe(true);
+  });
+
+  it("rejette un pointeur sans révision valide", () => {
+    expect(parseStoredPointer({ projectId: "current", revision: -1, updatedAt: "x" }).ok).toBe(
+      false,
+    );
+    expect(parseStoredPointer({ projectId: "current", revision: 3, updatedAt: "x" }).ok).toBe(true);
+  });
+});
+
+describe("domain/project", () => {
+  it("numérotation croissante et élagage à deux révisions", () => {
+    expect(nextRevision(undefined)).toBe(1);
+    expect(nextRevision(4)).toBe(5);
+    const records = [1, 2, 3].map((revision) => ({
+      id: revisionId("current", revision),
+      projectId: "current",
+      revision,
+      snapshot: { revision } as never,
+    }));
+    expect(prunedRevisionIds(records)).toEqual([revisionId("current", 1)]);
+  });
+});

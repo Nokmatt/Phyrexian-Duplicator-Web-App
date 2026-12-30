@@ -62,6 +62,15 @@ export const en: Texts = {
     restore: (name: string) => `Restore ${name}`,
     noCardsToPrint: "No card to print: all quantities are 0. Restore a card to create the PDF.",
   },
+  save: {
+    saved: "Saved on this device",
+    unsaved: "Not saved",
+    unavailable:
+      "Saving on this device is unavailable. The site still works, but your changes are not kept.",
+    corrupt: "The saved data is unreadable: it is kept, but the deck cannot be restored.",
+    externalChanged: "The deck changed in another tab.",
+    reload: "Reload the saved deck",
+  },
   export: {
     title: "Create the PDF",
     profile: "Cutting setting",
