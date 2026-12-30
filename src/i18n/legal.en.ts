@@ -53,7 +53,8 @@ export const legalEn: LegalTexts = {
         {
           heading: "What stays in the browser",
           paragraphs: [
-            "The language and theme are kept in the browser. No advertising tracker is installed.",
+            "The language and theme are kept in the browser. Your saved decks are also kept there. No advertising tracker is installed.",
+            "To erase this data, delete the site's data in your browser's settings: the saved decks, language and theme will then be erased.",
           ],
         },
         {
@@ -68,8 +69,9 @@ export const legalEn: LegalTexts = {
         {
           heading: "Preferences in the browser",
           paragraphs: [
-            "The language and theme are kept in the browser, in the browser's local storage.",
+            "The language and theme are kept in the browser, in the browser's local storage. Your saved decks are also kept there.",
             "No advertising tracker is installed and no advertising cookie is set.",
+            "To erase this data, delete the site's data in your browser's settings: the saved decks, language and theme will then be erased.",
           ],
         },
         {

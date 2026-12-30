@@ -11,7 +11,7 @@ import type { LegalPageId } from "../i18n/legal.fr.ts";
 import { DuplicatorPage } from "../ui/DuplicatorPage.tsx";
 import { LibraryPage } from "../ui/LibraryPage.tsx";
 import { PageTitle } from "../ui/PageTitle.tsx";
-import { Layout } from "./Layout.tsx";
+import { Layout, PageError } from "./Layout.tsx";
 
 const LegalPageLazy = lazy(async () => {
   const module = await import("../ui/LegalPage.tsx");
@@ -126,7 +126,12 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export function createAppRouter(history?: RouterHistory) {
-  return createRouter({ routeTree, scrollRestoration: true, ...(history ? { history } : {}) });
+  return createRouter({
+    routeTree,
+    scrollRestoration: true,
+    defaultErrorComponent: PageError,
+    ...(history ? { history } : {}),
+  });
 }
 
 declare module "@tanstack/react-router" {

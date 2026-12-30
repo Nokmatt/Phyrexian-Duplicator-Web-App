@@ -1,36 +1,57 @@
-import { Link, Outlet } from "@tanstack/react-router";
-import { useState } from "react";
+import { Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import type { Texts } from "../i18n/fr.ts";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
 import { BritishFlag, FrenchFlag, MoonIcon, SunIcon } from "../ui/icons.tsx";
 import { Footer } from "./Footer.tsx";
 import styles from "./Layout.module.css";
 import { applyTheme, readTheme } from "./theme.ts";
 
+/** Une seule fonction : le titre de l'onglet suit la page et la langue. */
+export function documentTitleForPath(pathname: string, texts: Texts): string {
+  const { layout } = texts;
+  const labels = new Map([
+    ["/", layout.duplicator],
+    ["/library", layout.library],
+    ["/incubator", layout.incubator],
+    ["/augur", layout.augur],
+    ...Object.entries(layout.legal).map(([id, label]) => [`/legal/${id}`, label] as const),
+  ]);
+  // « /library/ » ouvre la même page que « /library ».
+  const label = labels.get(pathname.replace(/(.)\/+$/, "$1")) ?? layout.notFound;
+  return `${label} · ${layout.brand}`;
+}
+
 export function Layout() {
-  const texts = useTexts().layout;
+  const texts = useTexts();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  useEffect(() => {
+    document.title = documentTitleForPath(pathname, texts);
+  }, [pathname, texts]);
+  const layout = texts.layout;
   return (
     <div className={styles.shell}>
       <a className={styles.skip} href="#contenu">
-        {texts.skip}
+        {layout.skip}
       </a>
       <header className={styles.header}>
         <Link className={styles.brand} to="/">
           <img alt="" height={48} src="/logos/foundry.webp" width={48} />
-          <span>{texts.brand}</span>
+          <span>{layout.brand}</span>
         </Link>
-        <nav aria-label={texts.navigation} className={styles.nav}>
+        <nav aria-label={layout.navigation} className={styles.nav}>
           <Link to="/">
             <img alt="" height={32} src="/logos/duplicator.webp" width={32} />
-            {texts.duplicator}
+            {layout.duplicator}
           </Link>
-          <Link to="/library">{texts.library}</Link>
+          <Link to="/library">{layout.library}</Link>
           <Link to="/incubator">
             <img alt="" height={32} src="/logos/incubator.webp" width={32} />
-            {texts.incubator}
+            {layout.incubator}
           </Link>
           <Link to="/augur">
             <img alt="" height={32} src="/logos/augur.webp" width={32} />
-            {texts.augur}
+            {layout.augur}
           </Link>
         </nav>
         <div className={styles.settings}>
@@ -43,6 +64,20 @@ export function Layout() {
       </main>
       <Footer />
     </div>
+  );
+}
+
+/** Panne d'une page : le rechargement redemande aussi le fichier qui a manqué. */
+export function PageError() {
+  const texts = useTexts().layout;
+  return (
+    <>
+      <h1>{texts.errorTitle}</h1>
+      <p>{texts.errorMessage}</p>
+      <button data-variant="primary" onClick={() => window.location.reload()} type="button">
+        {texts.retry}
+      </button>
+    </>
   );
 }
 

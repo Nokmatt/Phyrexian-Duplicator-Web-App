@@ -28,6 +28,9 @@ export const en: Texts = {
     legalNav: "Legal information",
     legalLoading: "Loading the page…",
     legalFailed: "The page could not be loaded. Reload the page.",
+    errorTitle: "The page could not be loaded",
+    errorMessage: "Check your connection, then try again.",
+    retry: "Try again",
     legal: {
       conditions: "Terms of use",
       mentions: "Legal notice",

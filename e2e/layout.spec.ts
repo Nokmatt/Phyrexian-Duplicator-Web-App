@@ -122,6 +122,40 @@ for (const [path, french, english] of [
   });
 }
 
+for (const [path, french, english] of [
+  ["/", "Duplicator · Phyrexian Foundry", "Duplicator · Phyrexian Foundry"],
+  ["/library", "Mes decks · Phyrexian Foundry", "My decks · Phyrexian Foundry"],
+  ["/incubator", "Incubator · Phyrexian Foundry", "Incubator · Phyrexian Foundry"],
+  ["/augur", "Augur · Phyrexian Foundry", "Augur · Phyrexian Foundry"],
+  ["/legal/cookies", "Cookies · Phyrexian Foundry", "Cookies · Phyrexian Foundry"],
+  ["/library/", "Mes decks · Phyrexian Foundry", "My decks · Phyrexian Foundry"],
+  ["/inconnu", "Page introuvable · Phyrexian Foundry", "Page not found · Phyrexian Foundry"],
+] as const) {
+  test(`titre de l'onglet de ${path} dans les deux langues`, async ({ page }) => {
+    await page.goto(path);
+    await expect.poll(() => page.title()).toBe(french);
+    await page.getByRole("button", { name: "English" }).click();
+    await expect.poll(() => page.title()).toBe(english);
+  });
+}
+
+test("une page légale bloquée affiche l'erreur traduite avec en-tête, pied de page et Réessayer", async ({
+  page,
+}) => {
+  await page.route("**/*LegalPage*", (route) => route.abort("failed"));
+  await page.goto("/legal/cookies");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "La page n'a pas pu être chargée",
+  );
+  await expect(page.getByText("Vérifie ta connexion, puis réessaie.")).toBeVisible();
+  await expect(page.getByText("Something went wrong!")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Outils" })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await page.unrouteAll({ behavior: "wait" });
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cookies et stockage local");
+});
+
 test("drapeau et interrupteur : compacts, avec une zone de clic de 44 px", async ({ page }) => {
   await page.goto("/");
   for (const name of ["English", "Passer en mode clair"]) {

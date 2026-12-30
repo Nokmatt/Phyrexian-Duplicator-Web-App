@@ -73,7 +73,8 @@ export const legalFr: LegalTexts = {
         {
           heading: "Ce qui reste dans le navigateur",
           paragraphs: [
-            "La langue et le thème sont gardés dans le navigateur. Aucun traceur publicitaire n'est installé.",
+            "La langue et le thème sont gardés dans le navigateur. Vos decks enregistrés y sont aussi gardés. Aucun traceur publicitaire n'est installé.",
+            "Pour effacer ces données, supprimez les données du site dans les réglages de votre navigateur : les decks, la langue et le thème enregistrés seront alors effacés.",
           ],
         },
         {
@@ -88,8 +89,9 @@ export const legalFr: LegalTexts = {
         {
           heading: "Préférences dans le navigateur",
           paragraphs: [
-            "La langue et le thème sont gardés dans le navigateur, dans le stockage local du navigateur.",
+            "La langue et le thème sont gardés dans le navigateur, dans le stockage local du navigateur. Vos decks enregistrés y sont aussi gardés.",
             "Aucun traceur publicitaire n'est installé et aucun cookie publicitaire n'est déposé.",
+            "Pour effacer ces données, supprimez les données du site dans les réglages de votre navigateur : les decks, la langue et le thème enregistrés seront alors effacés.",
           ],
         },
         {

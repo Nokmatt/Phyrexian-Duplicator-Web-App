@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
 import type { LegalPageId, LegalTexts } from "../i18n/legal.fr.ts";
+import styles from "./LegalPage.module.css";
 
 async function loadLegal(language: "en" | "fr"): Promise<LegalTexts> {
   return language === "fr"
@@ -39,15 +40,7 @@ export function LegalPage({ page }: { page: LegalPageId }) {
   const content = texts.pages[page];
   return (
     <article>
-      <p
-        role="note"
-        style={{
-          border: "1px solid var(--border)",
-          borderRadius: "var(--radius)",
-          padding: "var(--space-2) var(--space-3)",
-          background: "var(--surface)",
-        }}
-      >
+      <p className={styles.banner} role="note">
         {texts.banner}
       </p>
       <h1>{content.title}</h1>

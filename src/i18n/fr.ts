@@ -34,6 +34,9 @@ export type Texts = {
     legalNav: string;
     legalLoading: string;
     legalFailed: string;
+    errorTitle: string;
+    errorMessage: string;
+    retry: string;
     legal: {
       conditions: string;
       mentions: string;
@@ -160,6 +163,9 @@ export const fr = {
     legalNav: "Informations légales",
     legalLoading: "Chargement de la page…",
     legalFailed: "La page n'a pas pu être chargée. Recharge la page.",
+    errorTitle: "La page n'a pas pu être chargée",
+    errorMessage: "Vérifie ta connexion, puis réessaie.",
+    retry: "Réessayer",
     legal: {
       conditions: "Conditions d'utilisation",
       mentions: "Mentions légales",

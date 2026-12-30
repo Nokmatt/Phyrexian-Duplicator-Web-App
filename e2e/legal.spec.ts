@@ -49,16 +49,25 @@ for (const [path, title] of pagesEn) {
 }
 
 test("les sept liens du pied de page s'ouvrent au clavier en français", async ({ page }) => {
-  await page.goto("/");
-  await page.keyboard.press("Tab");
-  // Le premier lien est l'évitement ; on parcourt jusqu'à la navigation légale.
-  const legalNav = page.getByRole("navigation", { name: "Informations légales" });
-  await expect(legalNav.getByRole("link")).toHaveCount(7);
-  const first = legalNav.getByRole("link", { name: "Conditions d'utilisation" });
-  await first.focus();
-  await expect(first).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Conditions d'utilisation");
+  for (const [path, title] of pagesFr) {
+    await page.goto("/");
+    await page.keyboard.press("Tab");
+    let reached = false;
+    for (let i = 0; i < 40 && !reached; i++) {
+      const href = await page.evaluate(() =>
+        (document.activeElement as HTMLElement | null)?.getAttribute("href"),
+      );
+      if (href === path) {
+        reached = true;
+      } else {
+        await page.keyboard.press("Tab");
+      }
+    }
+    expect(reached, `lien ${path} atteint au clavier`).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+  }
 });
 
 test("les sept liens du pied de page sont présents en anglais", async ({ page }) => {
@@ -77,6 +86,35 @@ test("les mentions indiquent À compléter pour l'éditeur, l'hébergeur et le c
   await page.goto("/legal/mentions");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mentions légales");
   await expect(page.getByText("À compléter.", { exact: true })).toHaveCount(3);
+});
+
+test("confidentialité et cookies : decks, langue et thème gardés, et comment les effacer (français)", async ({
+  page,
+}) => {
+  for (const path of ["/legal/confidentialite", "/legal/cookies"]) {
+    await page.goto(path);
+    await expect(page.getByText(/Vos decks enregistrés/)).toBeVisible();
+    await expect(
+      page.getByText(/La langue et le thème sont gardés dans le navigateur/),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/supprimez les données du site dans les réglages de votre navigateur/),
+    ).toBeVisible();
+  }
+});
+
+test("confidentialité et cookies : decks, langue et thème gardés, et comment les effacer (anglais)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  for (const path of ["/legal/confidentialite", "/legal/cookies"]) {
+    await page.goto(path);
+    await expect(page.getByText(/Your saved decks/)).toBeVisible();
+    await expect(page.getByText(/The language and theme are kept in the browser/)).toBeVisible();
+    await expect(page.getByText(/delete the site's data in your browser's settings/)).toBeVisible();
+  }
 });
 
 test("la confidentialité écrit les faits exacts sans dire qu'aucune donnée n'est traitée", async ({
