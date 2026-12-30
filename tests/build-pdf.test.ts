@@ -1,0 +1,55 @@
+import { readFileSync } from "node:fs";
+import { PDFDocument } from "@cantoo/pdf-lib";
+import { expect, test, vi } from "vitest";
+import { cutMarks, layoutPages } from "../src/domain/sheet.ts";
+import { buildPdf } from "../src/workers/build-pdf.ts";
+
+const files: Record<string, Uint8Array> = {
+  jpg: new Uint8Array(readFileSync("tests/fixtures/card.jpg")),
+  png: new Uint8Array(readFileSync("tests/fixtures/card.png")),
+};
+const loadImage = async (url: string) => {
+  const bytes = files[url];
+  if (!bytes) throw new Error("introuvable");
+  return bytes;
+};
+const pagesOf = (urls: string[]) =>
+  layoutPages(
+    urls.map((imageUrl) => ({ imageUrl })),
+    "historique",
+  );
+const marks = cutMarks("historique");
+
+test("10 surfaces et 2 images : 2 pages A4, chaque image chargée une seule fois", async () => {
+  const load = vi.fn(loadImage);
+  const onProgress = vi.fn();
+  const urls = Array.from({ length: 10 }, (_, index) => (index % 2 ? "png" : "jpg"));
+  const bytes = await buildPdf({ pages: pagesOf(urls), marks, loadImage: load, onProgress });
+  const pdf = await PDFDocument.load(bytes);
+  expect(pdf.getPageCount()).toBe(2);
+  expect(pdf.getPage(0).getWidth()).toBeCloseTo(595.276, 3);
+  expect(pdf.getPage(0).getHeight()).toBeCloseTo(841.89, 3);
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(onProgress).toHaveBeenLastCalledWith(2, 2);
+});
+
+test("le JPEG est conservé à l'octet près", async () => {
+  const bytes = await buildPdf({ pages: pagesOf(["jpg"]), marks, loadImage, onProgress() {} });
+  expect(Buffer.from(bytes).includes(Buffer.from(files.jpg ?? []))).toBe(true);
+});
+
+test("une image introuvable ou un autre format arrête tout", async () => {
+  await expect(
+    buildPdf({ pages: pagesOf(["jpg", "absente"]), marks, loadImage, onProgress() {} }),
+  ).rejects.toThrow("introuvable");
+  const text = async () => new TextEncoder().encode("<html>");
+  await expect(
+    buildPdf({ pages: pagesOf(["x"]), marks, loadImage: text, onProgress() {} }),
+  ).rejects.toThrow("Format d'image");
+});
+
+test("aucune page : erreur claire", async () => {
+  await expect(buildPdf({ pages: [], marks, loadImage, onProgress() {} })).rejects.toThrow(
+    "Aucune page",
+  );
+});
