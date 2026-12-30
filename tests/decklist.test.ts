@@ -81,8 +81,8 @@ describe("parseDecklist", () => {
     const { entries, problems } = parseDecklist(text);
     expect(problems).toHaveLength(0);
     expect(entries).toHaveLength(2);
-    expect(entries[0]!.line).toBe(3);
-    expect(entries[1]!.line).toBe(4);
+    expect(entries[0]?.line).toBe(3);
+    expect(entries[1]?.line).toBe(4);
   });
 
   it("removes suffix without *F* and preserves name with //", () => {
@@ -90,9 +90,9 @@ describe("parseDecklist", () => {
     const { entries, problems } = parseDecklist(text);
     expect(problems).toHaveLength(0);
     expect(entries).toHaveLength(3);
-    expect(entries[0]!.name).toBe("Sol Ring");
-    expect(entries[1]!.name).toBe("Sol Ring");
-    expect(entries[2]!.name).toBe("Sol Ring");
+    expect(entries[0]?.name).toBe("Sol Ring");
+    expect(entries[1]?.name).toBe("Sol Ring");
+    expect(entries[2]?.name).toBe("Sol Ring");
   });
 
   it("negative quantity results in quantity problem", () => {
@@ -100,19 +100,19 @@ describe("parseDecklist", () => {
     const { entries, problems } = parseDecklist(text);
     expect(entries).toHaveLength(0);
     expect(problems).toHaveLength(1);
-    expect(problems[0]!.reason).toBe("quantity");
+    expect(problems[0]?.reason).toBe("quantity");
   });
 
   it("duplicate entries preserved and order kept", () => {
     const text = `1 Card X\n2 Card Y\n1 Card X`;
     const { entries } = parseDecklist(text);
     expect(entries).toHaveLength(3);
-    expect(entries[0]!.name).toBe("Card X");
-    expect(entries[1]!.name).toBe("Card Y");
-    expect(entries[2]!.name).toBe("Card X");
-    expect(entries[0]!.line).toBe(1);
-    expect(entries[1]!.line).toBe(2);
-    expect(entries[2]!.line).toBe(3);
+    expect(entries[0]?.name).toBe("Card X");
+    expect(entries[1]?.name).toBe("Card Y");
+    expect(entries[2]?.name).toBe("Card X");
+    expect(entries[0]?.line).toBe(1);
+    expect(entries[1]?.line).toBe(2);
+    expect(entries[2]?.line).toBe(3);
   });
 
   it("section keywords Commandant and Deck change section appropriately", () => {
