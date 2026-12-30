@@ -91,6 +91,28 @@ test("les nombres : 1 et 2 cartes, en français et en anglais", async () => {
   expect(en.export.missing(2)).toBe("2 cards not found will not be in the PDF.");
 });
 
+test("premier passage deviné : la langue n'est pas enregistrée", async () => {
+  const stored = stubStorage({});
+  vi.stubGlobal("navigator", { language: "fr-FR" });
+  vi.stubGlobal("document", { documentElement: { lang: "" } });
+  await expect(initializeLanguage()).resolves.toBe("fr");
+  expect(readStoredLanguage()).toBeNull();
+  expect(stored.size).toBe(0);
+});
+
+test("zéro, un et deux : pluriel anglais à zéro, singulier français à zéro", async () => {
+  const fr = await loadTexts("fr");
+  const en = await loadTexts("en");
+  expect(en.export.progress(0, 1)).toBe("0 images of 1");
+  expect(en.export.progress(1, 1)).toBe("1 image of 1");
+  expect(en.export.progress(2, 3)).toBe("2 images of 3");
+  expect(fr.export.progress(0, 1)).toBe("0 image sur 1");
+  expect(fr.export.progress(1, 1)).toBe("1 image sur 1");
+  expect(fr.export.progress(2, 3)).toBe("2 images sur 3");
+  expect(en.export.summary(0, 1, 1)).toBe("0 cards · 1 face · 1 A4 sheet");
+  expect(fr.export.summary(0, 1, 1)).toBe("0 carte · 1 face · 1 feuille A4");
+});
+
 test("les deux langues ont le bouton de l'autre langue", async () => {
   expect((await loadTexts("fr")).layout.switchLanguage).toBe("English");
   expect((await loadTexts("en")).layout.switchLanguage).toBe("Français");

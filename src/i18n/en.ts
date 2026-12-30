@@ -1,6 +1,6 @@
 import type { Texts } from "./fr.ts";
 
-const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export const en: Texts = {
   layout: {
@@ -18,6 +18,7 @@ export const en: Texts = {
     unofficial:
       "Unofficial fan site, not affiliated with Wizards of the Coast. Images provided by Scryfall.",
     switchLanguage: "Français",
+    languageFailed: "The language could not be loaded. Try again.",
   },
   duplicator: {
     listLabel: "Card list",
@@ -39,8 +40,8 @@ export const en: Texts = {
     title: "Create the PDF",
     profile: "Cutting setting",
     profiles: {
-      historique: "History (0.508 mm between cards)",
-      massicot: "Guillotine (cards stuck together)",
+      historique: "Classic (0.508 mm between cards)",
+      massicot: "Guillotine (cards touching)",
     },
     summary: (cards: number, faces: number, sheets: number) =>
       [

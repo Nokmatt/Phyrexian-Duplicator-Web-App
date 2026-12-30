@@ -44,18 +44,22 @@ export function Layout() {
 function LanguageButton() {
   const texts = useTexts().layout;
   const language = useLanguageStore((state) => state.language);
+  const loadError = useLanguageStore((state) => state.loadError);
   const setLanguage = useLanguageStore((state) => state.setLanguage);
   const next = language === "fr" ? "en" : "fr";
   return (
-    <button
-      className={styles.theme}
-      onClick={() => {
-        void setLanguage(next);
-      }}
-      type="button"
-    >
-      {texts.switchLanguage}
-    </button>
+    <>
+      <button
+        className={styles.theme}
+        onClick={() => {
+          void setLanguage(next);
+        }}
+        type="button"
+      >
+        {texts.switchLanguage}
+      </button>
+      {loadError && <p role="alert">{texts.languageFailed}</p>}
+    </>
   );
 }
 

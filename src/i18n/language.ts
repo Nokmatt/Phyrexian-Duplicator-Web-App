@@ -7,6 +7,7 @@ const KEY = "phyrexian-foundry:language";
 type LanguageState = {
   language: Language;
   texts: Texts | null;
+  loadError: boolean;
   setLanguage: (language: Language) => Promise<void>;
 };
 
@@ -53,7 +54,6 @@ function applyLanguage(language: Language): void {
   } catch {
     // Hors navigateur, il n'y a pas de page à annoter.
   }
-  persistLanguage(language);
 }
 
 /** Séquence des changements : la réponse la plus récente gagne, jamais une ancienne. */
@@ -62,22 +62,42 @@ let changeSequence = 0;
 export const useLanguageStore = create<LanguageState>((set) => ({
   language: "en",
   texts: null,
+  loadError: false,
   setLanguage: async (language) => {
     const sequence = ++changeSequence;
-    const texts = await loadTexts(language);
+    let texts: Texts;
+    try {
+      texts = await loadTexts(language);
+    } catch {
+      if (sequence === changeSequence) set({ loadError: true });
+      return;
+    }
     if (sequence !== changeSequence) return;
-    set({ language, texts });
+    set({ language, texts, loadError: false });
     applyLanguage(language);
+    // Seul un clic explicite enregistre un choix ; l'initialisation ne persiste pas.
+    persistLanguage(language);
   },
 }));
 
-/** Charge la langue de départ et la met en place avant le premier affichage. */
-export async function initializeLanguage(): Promise<Language> {
-  const language = initialLanguage();
-  const texts = await loadTexts(language);
-  useLanguageStore.setState({ language, texts });
-  applyLanguage(language);
-  return language;
+/**
+ * Charge la langue de départ. Si son fichier échoue, l'autre langue est essayée.
+ * Renvoie null si les deux fichiers échouent : l'appelant affiche alors une phrase bilingue.
+ */
+export async function initializeLanguage(): Promise<Language | null> {
+  const first = initialLanguage();
+  const second: Language = first === "fr" ? "en" : "fr";
+  for (const language of [first, second]) {
+    try {
+      const texts = await loadTexts(language);
+      useLanguageStore.setState({ language, texts, loadError: false });
+      applyLanguage(language);
+      return language;
+    } catch {
+      // L'autre langue est essayée, ou le repli bilingue prend le relais.
+    }
+  }
+  return null;
 }
 
 /** Textes de la langue affichée, lus pendant le rendu. */
@@ -85,8 +105,4 @@ export function useTexts(): Texts {
   const texts = useLanguageStore((state) => state.texts);
   if (!texts) throw new Error("Langue non chargée avant le premier affichage");
   return texts;
-}
-
-export function useLanguage(): Language {
-  return useLanguageStore((state) => state.language);
 }

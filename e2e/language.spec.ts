@@ -35,12 +35,12 @@ test("passer en anglais garde la liste, les cartes et le réglage, et met lang=e
   await page.getByLabel("Liste de cartes").fill("1 Sol Ring");
   await page.getByRole("button", { name: "Préparer les visuels" }).click();
   await expect(page.getByRole("status")).toHaveText("1 carte prête");
-  await page.getByRole("radio", { name: /Massicot/ }).check();
+  await page.getByRole("radio", { name: /Historique/ }).check();
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByLabel("Card list")).toHaveValue("1 Sol Ring");
   await expect(page.getByRole("status")).toHaveText("1 card ready");
   await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
-  await expect(page.getByRole("radio", { name: /Guillotine/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Classic/ })).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("button", { name: "Français" })).toBeVisible();
   await page.reload();
@@ -74,12 +74,53 @@ test("stockage refusé : le changement de langue fonctionne", async ({ page }) =
   await expect(page.getByLabel("Card list")).toBeVisible();
 });
 
-test("le bouton se atteint au clavier et l'anglais passe axe sans défaut", async ({ page }) => {
+test("le bouton se atteint au clavier avec Tab et l'anglais passe axe sans défaut", async ({
+  page,
+}) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "English" }).focus();
+  const button = page.getByRole("button", { name: "English" });
+  await expect(button).toBeVisible();
+  for (let i = 0; i < 10; i += 1) {
+    await page.keyboard.press("Tab");
+    if (await button.evaluate((element) => element === document.activeElement)) break;
+  }
+  await expect(button).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("fichier anglais bloqué au clic : le français reste, un message s'affiche, puis le nouvel essai réussit", async ({
+  page,
+}) => {
+  await page.route(/assets\/en-.*\.js/, (route) => route.abort());
+  await page.goto("/");
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.getByRole("alert")).toContainText("La langue n'a pas pu être chargée");
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await expect(page.getByLabel("Liste de cartes")).toBeVisible();
+  await page.unroute(/assets\/en-.*\.js/);
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByLabel("Card list")).toBeVisible();
+});
+
+test("fichier français bloqué au démarrage : l'anglais est essayé", async ({ page }) => {
+  await page.route(/assets\/fr-.*\.js/, (route) => route.abort());
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByLabel("Card list")).toBeVisible();
+});
+
+test("les deux fichiers bloqués au démarrage : une phrase bilingue s'affiche", async ({ page }) => {
+  await page.route(/assets\/(fr|en)-.*\.js/, (route) => route.abort());
+  await page.goto("/");
+  await expect(
+    page.getByText("The language could not be loaded. Please reload the page."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("La langue n'a pas pu être chargée. Recharge la page."),
+  ).toBeVisible();
 });
 
 test("pas de défilement horizontal à 320 px en anglais", async ({ page }) => {

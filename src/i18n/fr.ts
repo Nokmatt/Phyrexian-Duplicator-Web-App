@@ -16,6 +16,7 @@ export type Texts = {
     useTheme: { light: string; dark: string };
     unofficial: string;
     switchLanguage: string;
+    languageFailed: string;
   };
   duplicator: {
     listLabel: string;
@@ -65,6 +66,7 @@ export const fr = {
     unofficial:
       "Site de fans non officiel, sans lien avec Wizards of the Coast. Images fournies par Scryfall.",
     switchLanguage: "English",
+    languageFailed: "La langue n'a pas pu être chargée. Réessaie.",
   },
   duplicator: {
     listLabel: "Liste de cartes",
