@@ -1,7 +1,7 @@
-import type { Placement, Segment } from "../domain/sheet.ts";
+import type { CutMarks, Placement } from "../domain/sheet.ts";
 import { buildPdf } from "./build-pdf.ts";
 
-type StartMessage = { type: "start"; jobId: string; pages: Placement[][]; marks: Segment[] };
+type StartMessage = { type: "start"; jobId: string; pages: Placement[][]; marks: CutMarks[] };
 
 async function loadImage(url: string): Promise<Uint8Array> {
   const response = await fetch(url);

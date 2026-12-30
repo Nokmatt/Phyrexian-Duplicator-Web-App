@@ -18,7 +18,7 @@ const pagesOf = (urls: string[]) =>
     urls.map((imageUrl) => ({ imageUrl })),
     "historique",
   );
-const marks = cutMarks("historique");
+const marks = [cutMarks("historique", 9), cutMarks("historique", 1)];
 
 test("10 surfaces et 2 images : 2 pages A4, chaque image chargée une seule fois", async () => {
   const load = vi.fn(loadImage);
@@ -52,4 +52,10 @@ test("aucune page : erreur claire", async () => {
   await expect(buildPdf({ pages: [], marks, loadImage, onProgress() {} })).rejects.toThrow(
     "Aucune page",
   );
+});
+
+test("le PDF demande une impression à 100 %", async () => {
+  const bytes = await buildPdf({ pages: pagesOf(["jpg"]), marks, loadImage, onProgress() {} });
+  const pdf = await PDFDocument.load(bytes);
+  expect(pdf.catalog.getViewerPreferences()?.getPrintScaling()).toBe("None");
 });

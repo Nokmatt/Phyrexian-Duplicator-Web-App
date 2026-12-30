@@ -62,7 +62,7 @@ test("plan 1, parcours complet : 10 Sol Ring donnent un PDF de 2 pages", async (
   const network = await mockScryfall(page);
   await prepare(page, "10 Sol Ring");
   await expect(page.getByText("10 cartes · 10 faces · 2 feuilles A4")).toBeVisible();
-  await expect(page.getByLabel("Historique (0,508 mm entre les cartes)")).toBeChecked();
+  await expect(page.getByLabel("Massicot (cartes collées)")).toBeChecked();
 
   const waiting = page.waitForEvent("download");
   await create(page).click();
@@ -147,7 +147,7 @@ test("plan 4, clavier : parcours complet sans souris", async ({ page }) => {
   await expect(create(page)).toBeVisible();
   await page.keyboard.press("Tab");
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByLabel("Massicot (cartes collées)")).toBeChecked();
+  await expect(page.getByLabel("Historique (0,508 mm entre les cartes)")).toBeChecked();
   await page.keyboard.press("Tab");
   await expect(create(page)).toBeFocused();
   const waiting = page.waitForEvent("download");

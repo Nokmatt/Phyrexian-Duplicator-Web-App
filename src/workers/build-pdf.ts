@@ -1,9 +1,16 @@
-import { PDFDocument, type PDFImage, type PDFDocument as Pdf, rgb } from "@cantoo/pdf-lib";
-import { CARD, PAGE, type Placement, type Segment } from "../domain/sheet.ts";
+import {
+  grayscale,
+  PDFDocument,
+  type PDFImage,
+  type PDFDocument as Pdf,
+  PrintScaling,
+} from "@cantoo/pdf-lib";
+import { CARD, type CutMarks, PAGE, type Placement } from "../domain/sheet.ts";
 
 export type PdfInput = {
   pages: Placement[][];
-  marks: Segment[];
+  /** Traits de coupe, un ensemble par page. */
+  marks: CutMarks[];
   loadImage: (url: string) => Promise<Uint8Array>;
   onProgress: (done: number, total: number) => void;
 };
@@ -31,6 +38,8 @@ export async function buildPdf({
 }: PdfInput): Promise<Uint8Array> {
   if (pages.length === 0) throw new Error("Aucune page à imprimer");
   const pdf = await PDFDocument.create();
+  // Demande au lecteur de PDF d'imprimer à 100 % par défaut.
+  pdf.catalog.getOrCreateViewerPreferences().setPrintScaling(PrintScaling.None);
   const urls = [...new Set(pages.flat().map((placement) => placement.imageUrl))];
   const images = new Map<string, PDFImage>();
   // Une image à la fois : la mémoire reste bornée, même avec un gros deck.
@@ -38,19 +47,21 @@ export async function buildPdf({
     images.set(url, await embed(pdf, await loadImage(url)));
     onProgress(images.size, urls.length);
   }
-  for (const placements of pages) {
+  for (const [index, placements] of pages.entries()) {
     const page = pdf.addPage([PAGE.width, PAGE.height]);
     for (const { imageUrl, x, y } of placements) {
       const image = images.get(imageUrl);
       if (!image) throw new Error("Image absente du document");
       page.drawImage(image, { x, y, width: CARD.width, height: CARD.height });
     }
-    for (const { x1, y1, x2, y2 } of marks) {
+    const sheet = marks[index];
+    if (!sheet) throw new Error("Traits de coupe absents");
+    for (const { x1, y1, x2, y2 } of sheet.segments) {
       page.drawLine({
         start: { x: x1, y: y1 },
         end: { x: x2, y: y2 },
-        thickness: 0.25,
-        color: rgb(0, 0, 0),
+        thickness: sheet.width,
+        color: grayscale(sheet.gray),
       });
     }
   }

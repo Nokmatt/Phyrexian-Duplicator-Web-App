@@ -6,7 +6,7 @@ import { fr } from "../i18n/fr.ts";
 import styles from "./ExportPanel.module.css";
 
 const texts = fr.export;
-const PROFILES: PrintProfile[] = ["historique", "massicot"];
+const PROFILES: PrintProfile[] = ["massicot", "historique"];
 const FILE_NAME = "phyrexian-foundry.pdf";
 /** Délai laissé au navigateur pour lire le fichier avant de libérer sa mémoire. */
 const RELEASE_DELAY_MS = 10_000;
@@ -25,7 +25,7 @@ function download(pdf: Blob) {
 }
 
 export function ExportPanel({ entries, missingCount }: Props) {
-  const [profile, setProfile] = useState<PrintProfile>("historique");
+  const [profile, setProfile] = useState<PrintProfile>("massicot");
   const [job, setJob] = useState<Job>({ state: "idle" });
   const controller = useRef<AbortController | null>(null);
   // Une nouvelle liste retire ce panneau : l'export en cours s'arrête avec lui.
@@ -47,7 +47,7 @@ export function ExportPanel({ entries, missingCount }: Props) {
     try {
       const pdf = await createPdf(
         pages,
-        cutMarks(profile),
+        pages.map((page) => cutMarks(profile, page.length)),
         (done, total) => {
           if (!signal.aborted) setJob({ state: "running", done, total });
         },

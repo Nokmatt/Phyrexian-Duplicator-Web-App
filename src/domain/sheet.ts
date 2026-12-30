@@ -52,8 +52,17 @@ export function layoutPages(surfaces: Surface[], profile: PrintProfile): Placeme
 
 export type Segment = { x1: number; y1: number; x2: number; y2: number };
 
-const MARK_FROM_PAGE_EDGE = 3 * POINTS_PER_MM;
-const MARK_FROM_GRID = 1 * POINTS_PER_MM;
+/** Traits d'une feuille : épaisseur en points, gris de 0 (noir) à 1 (blanc). */
+export type CutMarks = { segments: Segment[]; width: number; gray: number };
+
+const MASSICOT = {
+  width: 0.15 * POINTS_PER_MM,
+  gray: 0,
+  fromCard: 1.25 * POINTS_PER_MM,
+  fromPageEdge: 1.5 * POINTS_PER_MM,
+};
+/** Mêmes traits courts que l'application de bureau, de 1 à 5 points de la carte. */
+const HISTORIQUE = { width: 0.35, gray: 0.25, near: 1, far: 5 };
 
 /** Bords des trois cartes sur un axe, sans doublon quand les cartes se touchent. */
 function cardEdges(pageSize: number, cardSize: number, gap: number): number[] {
@@ -65,23 +74,52 @@ function cardEdges(pageSize: number, cardSize: number, gap: number): number[] {
   return [...new Set(edges.map((edge) => Number(edge.toFixed(6))))];
 }
 
-/** Traits de coupe, uniquement dans les marges, jamais sur une carte. */
-export function cutMarks(profile: PrintProfile): Segment[] {
-  const gap = GAP_MM[profile] * POINTS_PER_MM;
-  const xs = cardEdges(PAGE.width, CARD.width, gap);
-  const ys = cardEdges(PAGE.height, CARD.height, gap);
-  const gridLeft = Math.min(...xs) - MARK_FROM_GRID;
-  const gridRight = Math.max(...xs) + MARK_FROM_GRID;
-  const gridBottom = Math.min(...ys) - MARK_FROM_GRID;
-  const gridTop = Math.max(...ys) + MARK_FROM_GRID;
+/** Massicot : chaque bord traverse la marge, sur la grille entière même si la page est partielle. */
+function massicotSegments(): Segment[] {
+  const { fromCard, fromPageEdge } = MASSICOT;
+  const xs = cardEdges(PAGE.width, CARD.width, 0);
+  const ys = cardEdges(PAGE.height, CARD.height, 0);
+  const left = Math.min(...xs) - fromCard;
+  const right = Math.max(...xs) + fromCard;
+  const bottom = Math.min(...ys) - fromCard;
+  const top = Math.max(...ys) + fromCard;
   return [
     ...xs.flatMap((x) => [
-      { x1: x, y1: MARK_FROM_PAGE_EDGE, x2: x, y2: gridBottom },
-      { x1: x, y1: gridTop, x2: x, y2: PAGE.height - MARK_FROM_PAGE_EDGE },
+      { x1: x, y1: fromPageEdge, x2: x, y2: bottom },
+      { x1: x, y1: top, x2: x, y2: PAGE.height - fromPageEdge },
     ]),
     ...ys.flatMap((y) => [
-      { x1: MARK_FROM_PAGE_EDGE, y1: y, x2: gridLeft, y2: y },
-      { x1: gridRight, y1: y, x2: PAGE.width - MARK_FROM_PAGE_EDGE, y2: y },
+      { x1: fromPageEdge, y1: y, x2: left, y2: y },
+      { x1: right, y1: y, x2: PAGE.width - fromPageEdge, y2: y },
     ]),
   ];
+}
+
+/** Historique : traits courts autour des cartes présentes, du côté sans carte voisine. */
+function historiqueSegments(cardCount: number): Segment[] {
+  const { near, far } = HISTORIQUE;
+  return Array.from({ length: cardCount }, (_, slot) => {
+    const { x, y } = cardPosition(slot, GAP_MM.historique);
+    const right = x + CARD.width;
+    const top = y + CARD.height;
+    const row = (x1: number, x2: number) => [y, top].map((at) => ({ x1, y1: at, x2, y2: at }));
+    const column = (y1: number, y2: number) => [x, right].map((at) => ({ x1: at, y1, x2: at, y2 }));
+    return [
+      ...(slot % 3 === 0 ? row(x - far, x - near) : []),
+      ...(slot % 3 === 2 || slot === cardCount - 1 ? row(right + near, right + far) : []),
+      ...(slot < 3 ? column(top + near, top + far) : []),
+      ...(slot + 3 >= cardCount ? column(y - far, y - near) : []),
+    ];
+  }).flat();
+}
+
+/** Traits de coupe d'une feuille, jamais sur une carte. */
+export function cutMarks(profile: PrintProfile, cardCount: number): CutMarks {
+  return profile === "massicot"
+    ? { segments: massicotSegments(), width: MASSICOT.width, gray: MASSICOT.gray }
+    : {
+        segments: historiqueSegments(cardCount),
+        width: HISTORIQUE.width,
+        gray: HISTORIQUE.gray,
+      };
 }
