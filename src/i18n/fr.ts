@@ -9,12 +9,37 @@ export const fr = {
     empty: "Les cartes de la liste s'afficheront ici.",
     loading: "Recherche des cartes…",
     ready: (count: number) => plural(count, "carte prête", "cartes prêtes"),
-    nothingToPrepare: "Aucune carte à préparer. Ajoutez au moins une ligne à la liste.",
-    unavailable: "Scryfall ne répond pas. La liste est conservée : réessayez dans un instant.",
+    nothingToPrepare: "Aucune carte à préparer. Ajoute au moins une ligne à la liste.",
+    unavailable: "Scryfall ne répond pas. La liste est conservée : réessaie dans un instant.",
     missingTitle: "Cartes introuvables",
     problemsTitle: "Lignes non comprises",
     line: (line: number, text: string) => `Ligne ${line} : ${text}`,
     reasons: { quantity: "quantité entre 1 et 500", name: "nom absent" },
     quantity: "Quantité :",
+  },
+  export: {
+    title: "Créer le PDF",
+    profile: "Réglage de coupe",
+    profiles: {
+      historique: "Historique (0,508 mm entre les cartes)",
+      massicot: "Massicot (cartes collées)",
+    },
+    summary: (cards: number, faces: number, sheets: number) =>
+      [
+        plural(cards, "carte", "cartes"),
+        plural(faces, "face", "faces"),
+        plural(sheets, "feuille A4", "feuilles A4"),
+      ].join(" · "),
+    missing: (count: number) =>
+      count > 1
+        ? `${count} cartes introuvables ne seront pas dans le PDF.`
+        : "1 carte introuvable ne sera pas dans le PDF.",
+    create: "Créer le PDF",
+    stop: "Arrêter",
+    running: "Création du PDF…",
+    progress: (done: number, total: number) => `${plural(done, "image", "images")} sur ${total}`,
+    done: "PDF prêt. Imprime-le à 100 %, sans ajustement.",
+    stopped: "Création arrêtée.",
+    failed: "Le PDF n'a pas pu être créé. La liste est conservée : réessaie dans un instant.",
   },
 } as const;

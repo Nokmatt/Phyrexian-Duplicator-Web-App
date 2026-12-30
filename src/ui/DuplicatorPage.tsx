@@ -4,6 +4,7 @@ import type { Card } from "../domain/card.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
 import { fr } from "../i18n/fr.ts";
 import styles from "./DuplicatorPage.module.css";
+import { ExportPanel } from "./ExportPanel.tsx";
 
 const texts = fr.duplicator;
 
@@ -73,6 +74,12 @@ function Results() {
         </p>
       )}
       <Problems missing={missing} problems={problems} />
+      {status === "ready" && ready.length > 0 && (
+        <ExportPanel
+          entries={ready.map(({ line, card }) => ({ quantity: line.quantity, faces: card.faces }))}
+          missingCount={missing.reduce((total, { line }) => total + line.quantity, 0)}
+        />
+      )}
       {status === "loading" && (
         <ul className={styles.grid} aria-hidden="true">
           {entries.map(({ line }) => (

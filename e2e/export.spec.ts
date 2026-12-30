@@ -1,0 +1,178 @@
+import { readFile } from "node:fs/promises";
+import AxeBuilder from "@axe-core/playwright";
+import { PDFDocument } from "@cantoo/pdf-lib";
+import { type Download, expect, type Page, test } from "@playwright/test";
+
+/** Simule Scryfall. Les réglages rendus peuvent changer pendant le test. */
+async function mockScryfall(page: Page, { imageStatus = 200, imageDelay = 0 } = {}) {
+  const network = { imageStatus, imageDelay, originals: 0 };
+  await page.route("https://api.scryfall.com/**", (route) => {
+    if (route.request().url().includes("/search")) return route.fulfill({ status: 404, json: {} });
+    const { identifiers } = route.request().postDataJSON() as { identifiers: { name: string }[] };
+    const data = identifiers
+      .filter(({ name }) => name !== "Carte Absente")
+      .map(({ name }) => ({
+        id: name,
+        name,
+        set: "cmm",
+        collector_number: "1",
+        lang: "en",
+        image_uris: {
+          normal: `https://cards.scryfall.io/normal/${encodeURIComponent(name)}.jpg`,
+          png: `https://cards.scryfall.io/png/${encodeURIComponent(name)}.png`,
+        },
+      }));
+    return route.fulfill({ json: { data, not_found: [] } });
+  });
+  await page.route("https://cards.scryfall.io/**", async (route) => {
+    if (!route.request().url().includes("/png/"))
+      return route.fulfill({ path: "tests/fixtures/card.jpg" });
+    network.originals += 1;
+    await new Promise((resolve) => setTimeout(resolve, network.imageDelay));
+    // L'arrêt de l'export coupe la requête : la réponse n'a alors plus de destinataire.
+    return route
+      .fulfill({
+        status: network.imageStatus,
+        headers: { "access-control-allow-origin": "*" },
+        path: "tests/fixtures/card.png",
+      })
+      .catch(() => {});
+  });
+  return network;
+}
+
+const create = (page: Page) => page.getByRole("button", { name: "Créer le PDF" });
+const stop = (page: Page) => page.getByRole("button", { name: "Arrêter" });
+const READY = "PDF prêt. Imprime-le à 100 %, sans ajustement.";
+
+async function prepare(page: Page, text: string) {
+  await page.goto("/");
+  await page.getByLabel("Liste de cartes").fill(text);
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(create(page)).toBeVisible();
+}
+
+function recordDownloads(page: Page) {
+  const downloads: Download[] = [];
+  page.on("download", (download) => downloads.push(download));
+  return downloads;
+}
+
+test("plan 1, parcours complet : 10 Sol Ring donnent un PDF de 2 pages", async ({ page }) => {
+  const network = await mockScryfall(page);
+  await prepare(page, "10 Sol Ring");
+  await expect(page.getByText("10 cartes · 10 faces · 2 feuilles A4")).toBeVisible();
+  await expect(page.getByLabel("Historique (0,508 mm entre les cartes)")).toBeChecked();
+
+  const waiting = page.waitForEvent("download");
+  await create(page).click();
+  const file = await waiting;
+  expect(file.suggestedFilename()).toBe("phyrexian-foundry.pdf");
+  const bytes = await readFile(await file.path());
+  expect(bytes.subarray(0, 4).toString()).toBe("%PDF");
+  expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+  await expect(page.getByText(READY)).toBeVisible();
+  expect(network.originals).toBe(1);
+});
+
+test("le réglage massicot change le PDF", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, "9 Sol Ring");
+  const sizes: number[] = [];
+  for (const profile of ["Historique", "Massicot"]) {
+    await page.getByLabel(profile).check();
+    const waiting = page.waitForEvent("download");
+    await create(page).click();
+    sizes.push((await readFile(await (await waiting).path())).length);
+    await expect(page.getByText(READY)).toBeVisible();
+  }
+  expect(sizes[0]).not.toBe(sizes[1]);
+});
+
+test("un double clic ne lance qu'un seul export", async ({ page }) => {
+  const network = await mockScryfall(page, { imageDelay: 300 });
+  const downloads = recordDownloads(page);
+  await prepare(page, "1 Sol Ring");
+  await create(page).dblclick();
+  await expect(page.getByText(READY)).toBeVisible();
+  expect(downloads).toHaveLength(1);
+  expect(network.originals).toBe(1);
+});
+
+test("plan 2, arrêt : aucun fichier, puis un nouvel export réussit", async ({ page }) => {
+  const network = await mockScryfall(page, { imageDelay: 1500 });
+  const downloads = recordDownloads(page);
+  await prepare(page, "1 Sol Ring\n1 Island");
+  await create(page).click();
+  await expect(page.getByRole("progressbar")).toBeVisible();
+  await expect(page.getByText("0 image sur 2")).toBeVisible();
+  await stop(page).click();
+  await expect(page.getByText("Création arrêtée.")).toBeVisible();
+  await expect(stop(page)).toHaveCount(0);
+  expect(downloads).toHaveLength(0);
+
+  network.imageDelay = 0;
+  await create(page).click();
+  await expect(page.getByText(READY)).toBeVisible();
+  expect(downloads).toHaveLength(1);
+});
+
+test("plan 3, erreur : image en 404, liste conservée, nouvel export possible", async ({ page }) => {
+  const network = await mockScryfall(page, { imageStatus: 404 });
+  const downloads = recordDownloads(page);
+  await prepare(page, "1 Sol Ring");
+  await create(page).click();
+  await expect(page.getByRole("alert")).toContainText("Le PDF n'a pas pu être créé");
+  await expect(page.getByLabel("Liste de cartes")).toHaveValue("1 Sol Ring");
+  expect(downloads).toHaveLength(0);
+
+  network.imageStatus = 200;
+  await create(page).click();
+  await expect(page.getByText(READY)).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("plan 4, clavier : parcours complet sans souris", async ({ page }) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("1 Sol Ring");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(create(page)).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByLabel("Massicot (cartes collées)")).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(create(page)).toBeFocused();
+  const waiting = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  await waiting;
+  await expect(create(page)).toBeFocused();
+});
+
+test("une nouvelle liste arrête l'export en cours", async ({ page }) => {
+  await mockScryfall(page, { imageDelay: 800 });
+  const downloads = recordDownloads(page);
+  await prepare(page, "1 Sol Ring");
+  await create(page).click();
+  await page.getByLabel("Liste de cartes").fill("1 Island");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(page.getByRole("img", { name: "Island" })).toBeVisible();
+  await page.waitForTimeout(1200);
+  expect(downloads).toHaveLength(0);
+});
+
+test("cartes absentes annoncées, sans défaut d'accessibilité ni débordement à 320 px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring\n2 Carte Absente");
+  await expect(page.getByText("2 cartes introuvables ne seront pas dans le PDF.")).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
+});
