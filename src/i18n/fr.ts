@@ -8,6 +8,8 @@ export const fr = {
     duplicator: "Duplicator",
     incubator: "Incubator",
     incubatorSoon: "Incubator arrive bientôt : on pourra y créer ses propres cartes.",
+    augur: "Augur",
+    augurSoon: "Augur arrivera plus tard.",
     notFound: "Page introuvable",
     backHome: "Revenir à l'accueil",
     useTheme: { light: "Passer en mode clair", dark: "Passer en mode sombre" },

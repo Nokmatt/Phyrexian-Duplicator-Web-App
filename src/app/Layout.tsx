@@ -8,7 +8,7 @@ const texts = fr.layout;
 
 export function Layout() {
   return (
-    <>
+    <div className={styles.shell}>
       <a className={styles.skip} href="#contenu">
         {texts.skip}
       </a>
@@ -26,6 +26,10 @@ export function Layout() {
             <img alt="" height={32} src="/logos/incubator.webp" width={32} />
             {texts.incubator}
           </Link>
+          <Link to="/augur">
+            <img alt="" height={32} src="/logos/augur.webp" width={32} />
+            {texts.augur}
+          </Link>
         </nav>
         <ThemeButton />
       </header>
@@ -33,7 +37,7 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className={styles.footer}>{texts.unofficial}</footer>
-    </>
+    </div>
   );
 }
 

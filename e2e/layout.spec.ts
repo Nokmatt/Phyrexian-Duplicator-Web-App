@@ -52,6 +52,37 @@ test("une adresse inconnue mène à l'accueil", async ({ page }) => {
   await expect(page.getByLabel("Liste de cartes")).toBeVisible();
 });
 
+test("l'onglet Augur ouvre une page d'attente avec son logo", async ({ page }) => {
+  await page.goto("/");
+  const link = page.getByRole("link", { name: "Augur" });
+  await link.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Augur");
+  await expect(link).toHaveAttribute("aria-current", "page");
+  const width = () => link.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth);
+  await expect.poll(width).toBe(192);
+});
+
+for (const path of ["/", "/incubator", "/augur", "/inconnu"]) {
+  for (const size of [
+    { width: 320, height: 640 },
+    { width: 1440, height: 1400 },
+  ]) {
+    test(`pied de page en bas sur ${path} à ${size.width} px`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto(path);
+      await expect(page.getByRole("contentinfo")).toHaveText(
+        "Site de fans non officiel, sans lien avec Wizards of the Coast. Images fournies par Scryfall.",
+      );
+      const gap = await page.evaluate(() => {
+        const footer = document.querySelector("footer")?.getBoundingClientRect().bottom ?? 0;
+        const end = Math.max(document.documentElement.scrollHeight, window.innerHeight);
+        return Math.abs(end - (footer + window.scrollY));
+      });
+      expect(gap).toBeLessThanOrEqual(1);
+    });
+  }
+}
+
 for (const width of [320, 1440]) {
   test(`navigation utilisable sans défilement horizontal à ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -64,7 +95,7 @@ for (const width of [320, 1440]) {
   });
 }
 
-for (const path of ["/", "/incubator"]) {
+for (const path of ["/", "/incubator", "/augur"]) {
   for (const mode of ["sombre", "clair"]) {
     test(`aucun défaut d'accessibilité détecté sur ${path} en mode ${mode}`, async ({ page }) => {
       await page.goto(path);

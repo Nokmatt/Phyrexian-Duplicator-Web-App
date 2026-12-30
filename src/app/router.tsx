@@ -35,6 +35,17 @@ const incubatorRoute = createRoute({
   ),
 });
 
+const augurRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/augur",
+  component: () => (
+    <>
+      <h1>{texts.augur}</h1>
+      <p>{texts.augurSoon}</p>
+    </>
+  ),
+});
+
 function NotFound() {
   return (
     <>
@@ -46,7 +57,7 @@ function NotFound() {
   );
 }
 
-const routeTree = rootRoute.addChildren([duplicatorRoute, incubatorRoute]);
+const routeTree = rootRoute.addChildren([duplicatorRoute, incubatorRoute, augurRoute]);
 
 export function createAppRouter(history?: RouterHistory) {
   return createRouter({ routeTree, scrollRestoration: true, ...(history ? { history } : {}) });
