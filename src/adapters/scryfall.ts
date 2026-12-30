@@ -56,9 +56,20 @@ const CardList = v.object({
 const unavailable = (cause?: unknown) => new Error("Scryfall indisponible", { cause });
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Scryfall reçoit seulement la première face d'un nom avec « // ». */
-const firstFace = (name: string) => (name.split("//")[0] ?? "").trim();
-const keyOf = (name: string) => firstFace(name).toLowerCase();
+/** Une carte à deux noms s'écrit « A // B », « A / B », « A//B » ou « A/B » selon les sites. */
+const splitFaces = (name: string) =>
+  name
+    .split(/\/+/)
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
+/** Scryfall reçoit la première face : il ne connaît pas « A // B » dans un paquet. */
+const firstFace = (name: string) => splitFaces(name)[0] ?? "";
+/**
+ * Quelques cartes ont une barre dans leur vrai nom (« Summon: Choco/Mog »).
+ * Une barre sans espaces peut donc être les deux : on demande aussi le nom entier.
+ */
+const namesToAsk = (name: string) =>
+  /[^\s/]\/+[^\s/]/.test(name) ? [name.trim(), firstFace(name)] : [firstFace(name)];
 
 type ValidCard = {
   card: Card;
@@ -67,6 +78,8 @@ type ValidCard = {
   names: string[];
   /** Noms de la carte entière et de sa première face, sans les autres faces. */
   mainNames: string[];
+  /** Noms complets, avec toutes les faces, en anglais et en français. */
+  fullNames: string[];
   imageStatus: string | undefined;
   releasedAt: string | undefined;
 };
@@ -81,9 +94,42 @@ const foldName = (value: string) =>
     .replaceAll("æ", "ae")
     .replaceAll("’", "'")
     .trim();
-const namesMatch = (requested: string, names: string[]): boolean => {
-  const wanted = new Set([foldName(requested), foldName(firstFace(requested))]);
-  return names.some((name) => wanted.has(foldName(name)));
+/** Le même nom, quelle que soit la façon d'écrire la barre. */
+const nameKey = (name: string) => splitFaces(name).map(foldName).join(" // ");
+/**
+ * À quel point la carte répond au nom demandé : 3 nom entier, 2 première face,
+ * 1 autre face, 0 autre carte. « A // B » demande les deux noms : « Start // Fire »
+ * n'est pas « Start // Finish ».
+ */
+const matchLevel = (requested: string, valid: ValidCard): number => {
+  const wanted = nameKey(requested);
+  if (valid.fullNames.some((name) => nameKey(name) === wanted)) return 3;
+  const [first, ...others] = splitFaces(requested).map(foldName);
+  if (others.length > 0) {
+    const known = new Set(valid.names.map(foldName));
+    return [first, ...others].every((part) => known.has(part ?? "")) ? 2 : 0;
+  }
+  if (valid.mainNames.some((name) => foldName(name) === first)) return 2;
+  return valid.names.some((name) => foldName(name) === first) ? 1 : 0;
+};
+/** La première carte qui répond le mieux au nom demandé. */
+const bestMatch = (requested: string, cards: ValidCard[], minimum = 1): ValidCard | undefined => {
+  let best: ValidCard | undefined;
+  let bestLevel = minimum - 1;
+  for (const valid of cards) {
+    const level = matchLevel(requested, valid);
+    if (level > bestLevel) {
+      best = valid;
+      bestLevel = level;
+    }
+  }
+  return best;
+};
+/** Recherche du nom exact. Avec une barre : la première face ou le nom entier. */
+const exactName = (name: string): string => {
+  const exact = (value: string) => `!"${value.replaceAll('"', "")}"`;
+  const first = firstFace(name);
+  return first === name.trim() ? exact(first) : `(${exact(first)} or ${exact(name.trim())})`;
 };
 /** Le meilleur tirage français : haute qualité d'abord, puis le plus récent. */
 const isBetterFrench = (candidate: ValidCard, current: ValidCard): boolean => {
@@ -133,12 +179,20 @@ function toCard(raw: unknown): ValidCard | null {
     ...faceNames({ name, printed_name }),
     ...(firstSide ? faceNames(firstSide) : []),
   ];
+  const names = [...mainNames, ...otherFaces.flatMap(faceNames)];
+  const fullNames = [
+    ...faceNames({ name, printed_name }),
+    (card_faces ?? []).map((face) => face.printed_name ?? face.name).join(" // "),
+    // Quelques tirages français portent le nom entier sur chaque face.
+    ...names.filter((faceName) => faceName.includes(" // ")),
+  ];
   return faces.length > 0
     ? {
         card: { id, name, set, number, lang, faces },
         oracleId: oracle_id,
-        names: [...mainNames, ...otherFaces.flatMap(faceNames)],
+        names,
         mainNames,
+        fullNames,
         imageStatus: image_status,
         releasedAt: released_at,
       }
@@ -201,10 +255,10 @@ const requestKey = (request: CardRequest): string =>
   request.set && request.number
     ? // Le nom fait partie de la clé : deux noms pour le même set+numéro
       // ne doivent pas partager le tirage de l'un (P1).
-      `set:${request.set.toLowerCase()}:${request.number}:${foldName(firstFace(request.name))}`
+      `set:${request.set.toLowerCase()}:${request.number}:${nameKey(request.name)}`
     : request.set
-      ? `set-name:${request.set.toLowerCase()}:${keyOf(request.name)}`
-      : `name:${keyOf(request.name)}`;
+      ? `set-name:${request.set.toLowerCase()}:${nameKey(request.name)}`
+      : `name:${nameKey(request.name)}`;
 
 const isRequested = (request: CardRequest): boolean => Boolean(request.set);
 
@@ -230,7 +284,7 @@ export async function findCards(
       });
     }
   }
-  const pending = [...unique.values()].filter((entry) => keyOf(entry.request.name) !== "");
+  const pending = [...unique.values()].filter((entry) => firstFace(entry.request.name) !== "");
 
   /** Tous les tirages français imprimables qui répondent à la recherche, page après page. */
   const searchFrench = async (query: string): Promise<ValidCard[]> => {
@@ -259,12 +313,11 @@ export async function findCards(
 
   // Paquets de 75 : { set, collector_number } si numéro, { name, set } si
   // extension seule, { name } sinon.
-  const identifiers = pending.map((entry) =>
-    entry.request.set && entry.request.number
-      ? { set: entry.request.set, collector_number: entry.request.number }
-      : entry.request.set
-        ? { name: firstFace(entry.request.name), set: entry.request.set }
-        : { name: firstFace(entry.request.name) },
+  const identifiers = pending.flatMap<Record<string, string>>(
+    ({ request: { name, set, number } }) =>
+      set && number
+        ? [{ set, collector_number: number }]
+        : namesToAsk(name).map((asked) => (set ? { name: asked, set } : { name: asked })),
   );
   for (let start = 0; start < identifiers.length; start += BATCH_SIZE) {
     const { data } = await request(`${API}/collection`, {
@@ -272,30 +325,36 @@ export async function findCards(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ identifiers: identifiers.slice(start, start + BATCH_SIZE) }),
     });
+    const cards = data.map(toCard).filter((valid) => valid !== null);
     // D'abord les éditions demandées : un nom ne doit pas capter le tirage
     // d'une édition demandée, et un nom différent ne l'octroie jamais (C3).
+    const taken = new Set<ValidCard>();
     for (const requested of [true, false]) {
-      for (const raw of data) {
-        const valid = toCard(raw);
+      for (const entry of pending) {
+        if (entry.card || entry.requested !== requested) continue;
+        const { name, set, number } = entry.request;
+        const valid = requested
+          ? bestMatch(
+              name,
+              cards.filter(
+                ({ card }) =>
+                  card.set.toLowerCase() === set?.toLowerCase() &&
+                  (number === undefined || card.number === number),
+              ),
+            )
+          : bestMatch(
+              name,
+              cards.filter((candidate) => !taken.has(candidate)),
+              2,
+            );
         if (!valid) continue;
-        const entry = pending.find(
-          (candidate) =>
-            candidate.card === null &&
-            candidate.requested === requested &&
-            (requested
-              ? candidate.request.set?.toLowerCase() === valid.card.set.toLowerCase() &&
-                (candidate.request.number === undefined ||
-                  candidate.request.number === valid.card.number) &&
-                namesMatch(candidate.request.name, valid.names)
-              : keyOf(candidate.request.name) === keyOf(valid.card.name)),
-        );
-        if (entry) apply(entry, valid);
+        apply(entry, valid);
+        if (requested) taken.add(valid);
       }
     }
-    for (const valid of data.map(toCard)) {
+    for (const valid of cards) {
       for (const entry of pending) {
         if (
-          valid &&
           entry.request.number === valid.card.number &&
           entry.request.set?.toLowerCase() === valid.card.set.toLowerCase()
         ) {
@@ -337,16 +396,14 @@ export async function findCards(
     const params = new URLSearchParams({
       unique: "prints",
       include_multilingual: "true",
-      q: `!"${firstFace(entry.request.name).replaceAll('"', "")}" lang:any -is:digital`,
+      q: `${exactName(entry.request.name)} lang:any -is:digital`,
     });
     const { data } = await request(`${API}/search?${params}`);
     // Comme en phase collection (C3) : un candidat au nom différent est sauté,
     // jamais affiché (P2).
     const candidates = data.map(toCard).filter((candidate) => candidate !== null);
     // Le nom principal d'abord : « Lightning Bolt » est aussi la deuxième face d'une autre carte.
-    const valid =
-      candidates.find((candidate) => namesMatch(entry.request.name, candidate.mainNames)) ??
-      candidates.find((candidate) => namesMatch(entry.request.name, candidate.names));
+    const valid = bestMatch(entry.request.name, candidates);
     if (!valid) continue;
     if (valid.oracleId && valid.oracleId === entry.otherName?.oracleId) {
       apply(entry, entry.otherName);

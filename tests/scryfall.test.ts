@@ -588,6 +588,52 @@ describe("findCards", () => {
     expect(api.sentNames(0)).toEqual(["Sol Ring", "Delver of Secrets"]);
   });
 
+  it.each(["/", "//", " / ", " // ", " /// "])(
+    "carte à deux noms : la barre écrite « %s » est comprise",
+    async (bar) => {
+      const room = rawCard("Funeral Room // Awakening Hall", {
+        image_uris: images("room"),
+        card_faces: [{ name: "Funeral Room" }, { name: "Awakening Hall" }],
+      });
+      const api = fakeScryfall(list(room));
+      const { results } = await findCards([{ name: `funeral room${bar}Awakening Hall` }], api);
+      expect(api.sentNames(0)).toContain("funeral room");
+      expect(results[0]?.card?.name).toBe("Funeral Room // Awakening Hall");
+      expect(api.fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("carte à deux noms : le nom français avec une barre simple est accepté", async () => {
+    const room = rawCard("Funeral Room // Awakening Hall", {
+      lang: "fr",
+      image_uris: images("room"),
+      card_faces: [
+        { name: "Funeral Room", printed_name: "Funérarium" },
+        { name: "Awakening Hall", printed_name: "Salle d'éveil" },
+      ],
+    });
+    const api = fakeScryfall(list(), list(room));
+    const { results } = await findCards([{ name: "Funérarium/Salle d’éveil" }], api);
+    expect(results[0]?.card?.name).toBe("Funeral Room // Awakening Hall");
+  });
+
+  it("carte à deux noms : une carte simple au même premier nom n'est jamais prise", async () => {
+    const api = fakeScryfall(list(rawCard("Bind")), list(rawCard("Bind")));
+    const { results } = await findCards([{ name: "Bind // Liberate" }], api);
+    expect(results[0]?.card).toBeNull();
+  });
+
+  it.each(["Summon: Choco/Mog", "SP//dr, Piloted by Peni"])(
+    "une barre dans le vrai nom est gardée : %s",
+    async (name) => {
+      const api = fakeScryfall(list(rawCard(name, { set: "fin", image_uris: images("bar") })));
+      const { results } = await findCards([{ name, set: "fin" }], api);
+      expect(api.sentNames(0)).toContain(name);
+      expect(results[0]?.card?.name).toBe(name);
+      expect(results[0]?.fallback).toBe(false);
+    },
+  );
+
   it("règle 2 : majuscules ignorées, première face acceptée, nom demandé gardé", async () => {
     const api = fakeScryfall(list(rawCard("Sol Ring"), delver));
     const { results } = await findCards(
