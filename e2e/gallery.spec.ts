@@ -136,11 +136,11 @@ test("E1: la galerie montre la grande carte et ses éditions", async ({ page }) 
   const d = await openGallery(page);
   await expect(d).toHaveAccessibleName("Sol Ring");
   await expect(d.getByRole("button", { name: "Fermer" })).toBeFocused();
-  await expect(d.getByText("Commander Masters, CMM 1, français · Haute définition")).toBeVisible();
+  await expect(d.getByText("Commander Masters, CMM 1, français · Scan net")).toBeVisible();
   await expect(d.getByRole("status")).toHaveText("4 visuels");
   await expect(d.getByRole("radio")).toHaveCount(4);
   await expect(d.getByRole("radio", { name: "Commander Masters, CMM 1, français" })).toBeVisible();
-  await expect(d.getByText("Basse définition").first()).toBeVisible();
+  await expect(d.getByText("Scan peu net").first()).toBeVisible();
 });
 
 test("E4+E2+E3: édition actuelle choisie, Appliquer inactif puis application persistante", async ({
@@ -153,7 +153,7 @@ test("E4+E2+E3: édition actuelle choisie, Appliquer inactif puis application pe
   const chosen = d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" });
   await chosen.click();
   await expect(chosen).toBeChecked();
-  await expect(d.getByText("Modern Horizons, MH1 1, anglais · Haute définition")).toBeVisible();
+  await expect(d.getByText("Modern Horizons, MH1 1, anglais · Scan net")).toBeVisible();
   await expect(d.getByRole("button", { name: "Appliquer" })).toBeEnabled();
   await d.getByRole("button", { name: "Appliquer" }).click();
   await expect(dialog(page)).toHaveCount(0);

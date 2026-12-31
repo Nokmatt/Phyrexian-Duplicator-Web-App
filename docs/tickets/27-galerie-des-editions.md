@@ -29,7 +29,7 @@ Ne pas toucher : le PDF, la bibliothèque, `src/adapters`.
 - Reprendre la logique de `CardZoom.tsx` pour `<dialog>` : `showModal`, clic sur le fond, `onClose`. Garder dans `DuplicatorPage.tsx` le numéro qui distingue une carte rouverte.
 - `CardTile` appelle `onZoom(line, faceIndex)`. La galerie reçoit `{ line, card, faceIndex, onClose }`.
 - `src/app/printings-cache.ts` garde en mémoire les listes complètes, par `oracleId` ou par nom. Une liste partielle n'est jamais gardée.
-- Vignettes avec `card.faces[0].previewUrl`, `loading="lazy"`, `content-visibility: auto`, largeur d'environ 7 rem. Une image de basse définition porte le mot « Basse définition ».
+- Vignettes avec `card.faces[0].previewUrl`, `loading="lazy"`, `content-visibility: auto`, largeur d'environ 7 rem. Une image de basse définition porte le mot « Scan peu net ».
 - Le titre de la fenêtre est le nom de la face montrée. Aucun cadre autour des cartes. Couleurs et espacements de `theme.css`. « Appliquer » a `data-variant="primary"`.
 - Largeur de la fenêtre : `min(94vw, 64rem)`, hauteur au plus `92dvh`.
 
