@@ -30,6 +30,8 @@ async function measure(url: string): Promise<ImageSize> {
   return pngSize(await response.arrayBuffer()) ?? decodedSize(url);
 }
 
+export const forgetImageSizes = () => known.clear();
+
 /** Taille réelle de l'image à imprimer. Une même image n'est mesurée qu'une fois ; un échec se retente. */
 export function imageSize(url: string): Promise<ImageSize> {
   const pending = known.get(url);

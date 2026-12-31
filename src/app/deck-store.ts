@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { forgetImageSizes } from "../adapters/image-size.ts";
 import { projectStore } from "../adapters/project-store.ts";
 import { type CardRequest, findCards, type SearchStep } from "../adapters/scryfall.ts";
 import { findFrenchToken } from "../adapters/wizards-tokens.ts";
@@ -16,6 +17,7 @@ import {
   withType,
 } from "../domain/project.ts";
 import { restoreQuantity as restoreQuantityValue } from "../domain/quantity.ts";
+import { usePrintStore } from "./print-store.ts";
 import { type CardSearch, printingsKey } from "./printings-queue.ts";
 import { printingsQueue } from "./printings-store.ts";
 
@@ -48,6 +50,8 @@ type DeckState = {
   saveState: SaveState;
   saveCorrupt: boolean;
   externalChange: boolean;
+  /** Change à chaque remise à zéro : l'écran repart de son état de départ. */
+  resets: number;
   toggleList: () => void;
   setText: (text: string) => void;
   prepare: (text: string) => Promise<void>;
@@ -60,6 +64,8 @@ type DeckState = {
   reloadExternal: () => Promise<void>;
   /** Fait d'un deck de la bibliothèque le deck en cours, enregistré comme tel. */
   openDeck: (snapshot: StoredDeckSnapshot) => void;
+  /** Vide le Duplicator et ce que le navigateur en garde. « Mes decks » reste intact. */
+  reset: () => void;
 };
 
 /** Préparation en cours. Une nouvelle préparation annule la précédente. */
@@ -114,6 +120,8 @@ let lastSavedRevision: number | undefined;
 /** État en attente d'écriture ; seul le plus récent est gardé. */
 let pendingSnapshot: Omit<ProjectSnapshot, "revision"> | null = null;
 let saving = false;
+/** Vrai jusqu'à ce qu'une écriture ait effacé les enregistrements d'avant la remise à zéro. */
+let forgetting = false;
 
 /** Le deck à l'écran, au format enregistré. */
 export function snapshotFromState(
@@ -160,11 +168,15 @@ async function flushPending() {
   saving = true;
   const input = pendingSnapshot;
   pendingSnapshot = null;
+  const forget = forgetting;
   const result = await projectStore.save(
     lastSavedRevision === undefined ? input : { ...input, baseRevision: lastSavedRevision },
+    { forget },
   );
   saving = false;
   if (result.ok) {
+    // Une remise à zéro demandée pendant cette écriture reste à faire.
+    if (forget) forgetting = false;
     lastSavedRevision = result.revision;
     useDeckStore.setState({ saveState: "saved", saveCorrupt: false });
     broadcastChannel()?.postMessage({ type: "project-changed", revision: result.revision });
@@ -242,6 +254,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   saveState: "unsaved",
   saveCorrupt: false,
   externalChange: false,
+  resets: 0,
   toggleList: () => set((state) => ({ listOpen: !state.listOpen })),
   setText: (text) => {
     set({ text });
@@ -375,6 +388,28 @@ export const useDeckStore = create<DeckState>((set) => ({
       pendingFocusLine: null,
       saveState: "unsaved",
     });
+    scheduleSave();
+  },
+  reset: () => {
+    current?.abort();
+    printingsQueue.clear();
+    settledLines.clear();
+    forgetImageSizes();
+    usePrintStore.getState().reset();
+    set((state) => ({
+      text: "",
+      status: "idle",
+      searchProgress: 0,
+      searchStep: null,
+      preparedText: null,
+      entries: [],
+      problems: [],
+      printChoices: defaultPrintChoices(),
+      pendingFocusLine: null,
+      externalChange: false,
+      resets: state.resets + 1,
+    }));
+    forgetting = true;
     scheduleSave();
   },
 }));

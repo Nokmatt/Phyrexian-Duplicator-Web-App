@@ -14,6 +14,7 @@ import { SOURCE_NAMES } from "../domain/source.ts";
 import type { Texts } from "../i18n/fr.ts";
 import { useTexts } from "../i18n/language.ts";
 import { CardTile } from "./CardTile.tsx";
+import { Confirm } from "./Confirm.tsx";
 import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
 import { ActionIcon, ListIcon } from "./icons.tsx";
@@ -26,7 +27,7 @@ import { TypeFilters } from "./TypeFilters.tsx";
 
 export function DuplicatorPage() {
   const texts = useTexts().duplicator;
-  const { loadProject, listOpen, toggleList } = useDeckStore();
+  const { loadProject, listOpen, toggleList, resets } = useDeckStore();
   useEffect(() => {
     void loadProject();
   }, [loadProject]);
@@ -49,15 +50,16 @@ export function DuplicatorPage() {
         <PrintBar />
       </div>
       <DeckForm />
-      <Results />
+      <Results key={resets} />
     </div>
   );
 }
 
 function DeckForm() {
   const texts = useTexts().duplicator;
-  const { text, setText, prepare, status, listOpen } = useDeckStore();
+  const { text, setText, prepare, status, listOpen, reset } = useDeckStore();
   const isChanged = useDeckStore(isListChanged);
+  const [isAsking, setAsking] = useState(false);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -82,10 +84,31 @@ function DeckForm() {
         onChange={(event) => setText(event.target.value)}
       />
       {/* Un seul bouton rouge à la fois : ici tant que les cartes ne suivent pas la liste. */}
-      <button type="submit" data-variant={status === "ready" && !isChanged ? undefined : "primary"}>
-        <ActionIcon action="prepare" />
-        {texts.prepare}
-      </button>
+      <div className={styles.commandsRow}>
+        <div className={styles.commands}>
+          <button
+            type="submit"
+            data-variant={status === "ready" && !isChanged ? undefined : "primary"}
+          >
+            <ActionIcon action="prepare" />
+            {texts.prepare}
+          </button>
+          <button onClick={() => setAsking(true)} title={texts.resetHint} type="button">
+            <ActionIcon action="reset" />
+            <span>{texts.reset}</span>
+          </button>
+        </div>
+      </div>
+      {isAsking && (
+        <Confirm
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            reset();
+          }}
+          text={texts.resetPrompt}
+        />
+      )}
     </form>
   );
 }

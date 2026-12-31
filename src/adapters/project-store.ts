@@ -368,7 +368,8 @@ export function createProjectStore(options: { open?: OpenDatabase } = {}) {
     }
   }
 
-  async function save(input: SaveInput): Promise<SaveResult> {
+  /** `forget` : cette écriture prend toujours la place, et efface toutes les précédentes. */
+  async function save(input: SaveInput, { forget = false } = {}): Promise<SaveResult> {
     let db: IDBPDatabase<Schema>;
     try {
       db = await database();
@@ -395,7 +396,9 @@ export function createProjectStore(options: { open?: OpenDatabase } = {}) {
         0,
       );
       const floor = Math.max(parsedCurrent?.ok ? parsedCurrent.value.revision : 0, maxExisting);
-      const revision = nextRevision(input.baseRevision ?? (floor > 0 ? floor : undefined));
+      const revision = nextRevision(
+        (forget ? undefined : input.baseRevision) ?? (floor > 0 ? floor : undefined),
+      );
       if (floor > 0 && isStaleRevision(revision, floor)) {
         // L'arrêt volontaire rejette aussi `done` : ce n'est pas une erreur à signaler.
         tx.done.catch(() => {});
@@ -416,9 +419,12 @@ export function createProjectStore(options: { open?: OpenDatabase } = {}) {
         updatedAt: savedAt,
       } satisfies ProjectPointer);
       const all = await tx.objectStore("revisions").getAll();
-      // Une révision illisible n'est jamais effacée : l'écran promet de la conserver.
+      // Une révision illisible n'est effacée que sur demande : l'écran promet de la conserver.
       const readable = all.filter((stored) => parseStoredSnapshot(stored.snapshot).ok);
-      for (const id of prunedRevisionIds(readable)) {
+      const outdated = forget
+        ? all.map(({ id }) => id).filter((id) => id !== record.id)
+        : prunedRevisionIds(readable);
+      for (const id of outdated) {
         await tx.objectStore("revisions").delete(id);
       }
       await tx.done;

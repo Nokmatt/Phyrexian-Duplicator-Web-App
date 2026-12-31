@@ -18,12 +18,22 @@ type PrintState = {
   custom: PrintSettings;
   setMode: (mode: PrintState["mode"]) => void;
   change: (changes: Partial<PrintSettings>) => void;
+  /** Revient au Massicot et oublie les réglages gardés. */
+  reset: () => void;
 };
 
 export const usePrintStore = create<PrintState>()((set, get) => ({
   mode: "massicot",
   custom: readStored(),
   setMode: (mode) => set({ mode }),
+  reset: () => {
+    set({ mode: "massicot", custom: MASSICOT });
+    try {
+      localStorage.removeItem(KEY);
+    } catch {
+      // Sans accès au navigateur, rien n'y était gardé.
+    }
+  },
   change: (changes) => {
     const custom = { ...get().custom, ...changes };
     set({ custom });

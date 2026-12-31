@@ -171,3 +171,89 @@ test("projet : le message d'enregistrement ne déplace pas la liste ni les résu
   expect(saved.y + saved.height).toBeLessThan(results.y);
   expect(results.y + results.height).toBeLessThan(field.y);
 });
+
+/** Tout ce que le navigateur garde du site : le deck en cours, « Mes decks » et les réglages. */
+const stored = (page: Page) =>
+  page.evaluate(async () => {
+    const { name = "" } = (await indexedDB.databases())[0] ?? {};
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(name);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const read = (store: string) =>
+      new Promise<unknown[]>((resolve) => {
+        const request = db.transaction(store).objectStore(store).getAll();
+        request.onsuccess = () => resolve(request.result);
+      });
+    const result = {
+      revisions: JSON.stringify(await read("revisions")),
+      library: (await read("library")).length,
+      print: localStorage.getItem("phyrexian-foundry:print"),
+    };
+    db.close();
+    return result;
+  });
+
+test("reset : vide le Duplicator et sa mémoire, garde « Mes decks »", async ({ page }) => {
+  const counter = { requests: 0 };
+  await mockScryfall(page, counter);
+  const reset = page.getByRole("button", { name: "Reset" });
+  const prepare = page.getByRole("button", { name: "Préparer les visuels" });
+  await page.goto("/");
+  await list(page).fill("4 Sol Ring");
+  await prepare.click();
+  await expect(status(page)).toHaveText("4 cartes prêtes");
+
+  // Un deck gardé dans « Mes decks » et un réglage d'impression.
+  await page.getByRole("link", { name: "Mes decks" }).first().click();
+  await page.getByRole("button", { name: "Enregistrer le deck" }).click();
+  await page.getByLabel("Nom du deck").fill("Essai");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByText("Deck enregistré.")).toBeVisible();
+  await page.getByRole("link", { name: "Duplicator" }).first().click();
+  await page.evaluate(() => localStorage.setItem("phyrexian-foundry:print", "{}"));
+
+  // Annuler ne change rien.
+  await reset.click();
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect(list(page)).toHaveValue("4 Sol Ring");
+
+  await reset.click();
+  await page.getByRole("button", { name: "Confirmer" }).click();
+  await expect(list(page)).toHaveValue("");
+  await expect(reset).toBeFocused();
+  await expect(page.getByRole("img", { name: "Sol Ring" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Créer le PDF" })).toHaveCount(0);
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await expect.poll(async () => (await stored(page)).revisions).not.toContain("Sol Ring");
+  expect(await stored(page)).toMatchObject({ library: 1, print: null });
+
+  // Rien ne revient, et la même carte se cherche de nouveau.
+  await page.reload();
+  await expect(list(page)).toHaveValue("");
+  const before = counter.requests;
+  await list(page).fill("1 Sol Ring");
+  await prepare.click();
+  await expect(status(page)).toHaveText("1 carte prête");
+  expect(counter.requests).toBeGreaterThan(before);
+});
+
+test("reset : arrête une préparation en cours", async ({ page }) => {
+  const counter = { requests: 0 };
+  await mockScryfall(page, counter);
+  await page.route("https://api.scryfall.com/cards/collection", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.fallback();
+  });
+  await page.goto("/");
+  await list(page).fill("4 Sol Ring");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(page.getByRole("progressbar")).toBeVisible();
+  await page.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Confirmer" }).click();
+  await page.waitForTimeout(1200);
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Sol Ring" })).toHaveCount(0);
+  await expect(list(page)).toHaveValue("");
+});

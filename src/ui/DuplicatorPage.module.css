@@ -64,6 +64,31 @@
   align-content: start;
 }
 
+.commandsRow {
+  container: commands / inline-size;
+}
+
+.commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.commands button[type] {
+  padding-inline: 0.625rem;
+}
+
+/* À côté du bouton rouge même dans une colonne étroite : il n'y garde que son icône. */
+@container commands (max-width: 15.5rem) {
+  .commands button[type="button"] span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 .label {
   font-weight: 600;
 }

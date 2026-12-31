@@ -162,6 +162,11 @@ export function createPrintingsQueue({
 
   return {
     stop,
+    /** Arrête tout et oublie les éditions déjà lues. */
+    clear() {
+      stop();
+      publish(NO_SEARCH);
+    },
     /** Lit toutes les cartes d'un deck. `whenRead` reçoit chaque carte dont toutes les sources ont répondu. */
     startDeck(cards: Card[], whenRead?: (search: CardSearch) => void) {
       stop();

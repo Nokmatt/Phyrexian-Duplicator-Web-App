@@ -52,6 +52,10 @@ export const en: Texts = {
     listChanged: "List changed: prepare the images again.",
     listHint: "One card per line, in French or English. Example: 4 Sol Ring",
     prepare: "Prepare the visuals",
+    reset: "Reset",
+    resetHint: "Clear the Duplicator",
+    resetPrompt:
+      "Clear the whole Duplicator? The list, the chosen visuals and the print settings will be erased. “My decks” does not change.",
     results: "Cards",
     empty: "The cards from the list will appear here.",
     loading: "Searching for cards…",

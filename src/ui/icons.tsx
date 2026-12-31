@@ -112,6 +112,8 @@ const ACTIONS = {
   open: "M3.5 18.5v-13h6l2 2.5h7v3M3.5 18.5l3-7.5h14l-3 7.5z",
   rename: "M4.5 19.5l1-4.5 10-10 3.5 3.5-10 10zM13 7.5l3.5 3.5",
   duplicate: "M8.5 8.5h11v11h-11zM15.5 5.5v-1h-11v11h1",
+  /** Une flèche qui revient au départ. */
+  reset: "M4.5 4.5v5h5M5 9.5a7.75 7.75 0 1 1-.6 5",
   delete: "M4.5 7h15M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10.5 10.5v5.5m3-5.5v5.5",
 } as const;
 

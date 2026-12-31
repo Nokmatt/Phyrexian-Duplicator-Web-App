@@ -115,6 +115,22 @@ describe("project-store", () => {
     expect(loaded.kind === "ok" && loaded.snapshot.text).toBe("2 Sol Ring");
   });
 
+  it("une remise à zéro efface toutes les révisions, même illisibles, sans être rejetée", async () => {
+    const fake = fakeDatabase();
+    const store = createProjectStore({ open: fake.open });
+    await store.save(snapshotInput);
+    await store.save(snapshotInput);
+    fake.data.revisions.set("illisible", { id: "illisible", revision: 1, snapshot: "?" });
+    const empty: SaveInput = { ...snapshotInput, text: "", status: "idle", entries: [] };
+    expect(await store.save({ ...empty, baseRevision: 0 }, { forget: true })).toEqual({
+      ok: true,
+      revision: 3,
+    });
+    expect(fake.data.revisions.size).toBe(1);
+    const loaded = await store.load();
+    expect(loaded.kind === "ok" && loaded.snapshot).toMatchObject({ text: "", entries: [] });
+  });
+
   it("E5: quota atteint → save signale quota, load reste vide", async () => {
     const fake = fakeDatabase();
     fake.setFailPutWith(new DOMException("quota", "QuotaExceededError"));

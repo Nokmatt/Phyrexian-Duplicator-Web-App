@@ -59,6 +59,9 @@ export type Texts = {
     listChanged: string;
     listHint: string;
     prepare: string;
+    reset: string;
+    resetHint: string;
+    resetPrompt: string;
     results: string;
     empty: string;
     loading: string;
@@ -319,6 +322,10 @@ export const fr = {
     listChanged: "Liste modifiée : prépare de nouveau les visuels.",
     listHint: "Une carte par ligne, en français ou en anglais. Exemple : 4 Sol Ring",
     prepare: "Préparer les visuels",
+    reset: "Reset",
+    resetHint: "Vider le Duplicator",
+    resetPrompt:
+      "Vider tout le Duplicator ? La liste, les visuels choisis et les réglages d'impression seront effacés. « Mes decks » ne change pas.",
     results: "Cartes",
     empty: "Les cartes de la liste s'afficheront ici.",
     loading: "Recherche des cartes…",

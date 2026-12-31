@@ -1,12 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { projectStore } from "../adapters/project-store.ts";
 import { snapshotFromState, useDeckStore } from "../app/deck-store.ts";
 import {
@@ -19,6 +12,7 @@ import {
 } from "../domain/project.ts";
 import type { LibraryError } from "../i18n/fr.ts";
 import { useTexts } from "../i18n/language.ts";
+import { Confirm, closeOnEscape, useBorrowedFocus } from "./Confirm.tsx";
 import { type DeckAction, DeckRow } from "./DeckRow.tsx";
 import { ActionIcon } from "./icons.tsx";
 import styles from "./LibraryPage.module.css";
@@ -292,41 +286,6 @@ export function LibraryPage() {
         </ul>
       )}
     </>
-  );
-}
-
-/** Le focus entre à l'ouverture, puis revient d'où il venait. */
-function useBorrowedFocus<Element extends HTMLElement>() {
-  const target = useRef<Element>(null);
-  useEffect(() => {
-    const previous = document.activeElement;
-    target.current?.focus();
-    return () => {
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
-    };
-  }, []);
-  return target;
-}
-
-const closeOnEscape = (onCancel: () => void) => (event: KeyboardEvent) => {
-  if (event.key === "Escape") onCancel();
-};
-
-type ConfirmProps = { text: string; onConfirm: () => void; onCancel: () => void };
-function Confirm({ text, onConfirm, onCancel }: ConfirmProps) {
-  const texts = useTexts().library;
-  // « Annuler » d'abord : une touche Entrée de trop ne supprime rien.
-  const cancelButton = useBorrowedFocus<HTMLButtonElement>();
-  return (
-    <div className={styles.sheet} onKeyDown={closeOnEscape(onCancel)} role="alert">
-      <p>{text}</p>
-      <button onClick={onCancel} ref={cancelButton} type="button">
-        {texts.cancel}
-      </button>
-      <button data-variant="primary" onClick={onConfirm} type="button">
-        {texts.confirm}
-      </button>
-    </div>
   );
 }
 
