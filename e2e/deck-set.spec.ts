@@ -150,6 +150,20 @@ test("E4, E6 et E7 : garder ou remplacer un choix, enchaîner deux extensions, s
   await expect(page.getByLabel(/quantité de Gamma/i).and(page.locator("input"))).toHaveValue("2");
 });
 
+test("E4 : un deck importé d'un site, avec ses éditions écrites, change sans réglage", async ({
+  page,
+}) => {
+  await mock(page);
+  await prepare(page, "1 Alpha (OLD) 1\n1 Beta (OLD) 1\n1 Gamma (OLD) 1");
+  await opener(page).click();
+  await choose(page, "new");
+  await expect(panel(page).getByRole("status")).toHaveText(
+    "2 cartes changent de visuel, 1 carte reste comme elle est.",
+  );
+  await panel(page).getByRole("button", { name: "Appliquer" }).click();
+  await expect.poll(() => visuals(page)).toEqual(["Alpha-new-fr", "Beta-new-en", "Gamma-old-en"]);
+});
+
 test("E2 et E8 : la fenêtre dit que la recherche continue, puis la liste se remplit", async ({
   page,
 }) => {

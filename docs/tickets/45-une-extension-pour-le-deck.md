@@ -25,7 +25,7 @@ Ne pas toucher : `src/adapters`, `src/ui/PrintingGallery.tsx`, le PDF.
 ## Décisions déjà prises
 
 - Aucune requête en plus : les éditions déjà lues par `usePrintingsStore` suffisent.
-- Un « choix à la main » est un visuel choisi dans la galerie depuis l'ouverture du deck, ou plusieurs visuels différents parmi les exemplaires. Une édition écrite dans la liste compte aussi. `deck-store` garde déjà `settledLines`, mais il y met toutes les cartes d'un deck rouvert : distinguer les deux cas.
+- Un « choix à la main » est un visuel choisi dans la galerie depuis l'ouverture du deck, ou plusieurs visuels différents parmi les exemplaires. Une édition écrite dans la liste compte aussi, sauf si plus de la moitié des cartes en ont une : le deck vient alors d'un site, et ces éditions ne sont pas un choix. `deck-store` garde déjà `settledLines`, mais il y met toutes les cartes d'un deck rouvert : distinguer les deux cas.
 - `planDeckSet(entries, printingsOf, set, { keepChosen })` est une fonction pure qui rend les changements et les comptes. L'écran et le `store` l'utilisent tous les deux.
 - Le code affiché au-dessus du poids permis à l'ouverture se charge à la demande. Il reste environ 4 ko.
 

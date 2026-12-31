@@ -36,11 +36,22 @@ const isConcerned = ({ card, line }: DeckSetEntry) => card !== null && line.sect
 const shownCards = (entry: DeckSetEntry) =>
   Array.from({ length: Math.max(entry.line.quantity, 1) }, (_, copy) => cardOfCopy(entry, copy));
 
+/**
+ * Un deck importé d'un site écrit une édition pour chaque carte : ce n'est pas un choix.
+ * Quelques éditions écrites dans une liste en sont un.
+ */
+const hasFewWrittenSets = (entries: DeckSetEntry[]) =>
+  entries.filter(({ line }) => line.set !== undefined).length * 2 <= entries.length;
+
 /** Choisi dans la galerie, écrit dans la liste, ou plusieurs visuels parmi les exemplaires. */
-function isChosen(entry: DeckSetEntry, manualLines: ReadonlySet<number>): boolean {
+function isChosen(
+  entry: DeckSetEntry,
+  manualLines: ReadonlySet<number>,
+  isWrittenChosen: boolean,
+): boolean {
   return (
     manualLines.has(entry.line.line) ||
-    entry.line.set !== undefined ||
+    (isWrittenChosen && entry.line.set !== undefined) ||
     new Set(shownCards(entry).map((card) => card?.id)).size > 1
   );
 }
@@ -69,10 +80,12 @@ export function planDeckSet<E extends DeckSetEntry>(
   { keepChosen, manualLines }: { keepChosen: boolean; manualLines: ReadonlySet<number> },
 ): DeckSetPlan {
   const plan: DeckSetPlan = { changes: [], unchanged: 0, chosen: 0 };
-  for (const entry of entries.filter(isConcerned)) {
+  const concerned = entries.filter(isConcerned);
+  const isWrittenChosen = hasFewWrittenSets(concerned);
+  for (const entry of concerned) {
     const card = pickSetPrinting(printingsOf(entry), set);
     const isSame = !card || shownCards(entry).every((shown) => shown?.id === card.id);
-    const chosen = !isSame && isChosen(entry, manualLines);
+    const chosen = !isSame && isChosen(entry, manualLines, isWrittenChosen);
     if (chosen) plan.chosen += 1;
     if (isSame || (chosen && keepChosen)) plan.unchanged += 1;
     else plan.changes.push({ line: entry.line.line, card });

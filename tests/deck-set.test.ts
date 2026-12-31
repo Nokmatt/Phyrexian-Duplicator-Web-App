@@ -100,6 +100,16 @@ describe("E4 : les choix de la personne", () => {
     expect(plan).toMatchObject({ unchanged: 0, chosen: 3 });
   });
 
+  it("les éditions d'un deck importé d'un site n'en sont pas, un visuel de la galerie si", () => {
+    const imported = [1, 2, 3].map((line) => entry(line, old(`${line}`), { set: "zzz" }));
+    const plan = planDeckSet([...imported, entry(4, old("d"))], known, "abc", {
+      keepChosen: true,
+      manualLines,
+    });
+    expect(plan.changes.map(({ line }) => line)).toEqual([2, 3, 4]);
+    expect(plan).toMatchObject({ unchanged: 1, chosen: 1 });
+  });
+
   it("ne comptent pas quand le visuel est déjà le bon", () => {
     const plan = planDeckSet([entry(1, card("new"))], known, "abc", {
       keepChosen: false,
