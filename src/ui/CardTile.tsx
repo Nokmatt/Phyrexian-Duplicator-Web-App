@@ -1,12 +1,14 @@
 import { Fragment, useState } from "react";
 import { useDeckStore } from "../app/deck-store.ts";
-import type { Card } from "../domain/card.ts";
+import type { Card, CardFace } from "../domain/card.ts";
 import { decreaseQuantity, increaseQuantity, parseQuantity } from "../domain/quantity.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./DuplicatorPage.module.css";
 import { ManaCost } from "./ManaCost.tsx";
 
-export function CardTile({ card, line, quantity }: { card: Card; line: number; quantity: number }) {
+type Props = { card: Card; line: number; quantity: number; onZoom: (face: CardFace) => void };
+
+export function CardTile({ card, line, quantity, onZoom }: Props) {
   const texts = useTexts().duplicator;
   const setQuantity = useDeckStore((state) => state.setQuantity);
   const [draft, setDraft] = useState<string | null>(null);
@@ -39,6 +41,12 @@ export function CardTile({ card, line, quantity }: { card: Card; line: number; q
           </div>
           <div className={styles.art}>
             <img alt={face.name} height={680} loading="lazy" src={face.previewUrl} width={488} />
+            <button
+              aria-haspopup="dialog"
+              aria-label={texts.enlarge(face.name)}
+              onClick={() => onZoom(face)}
+              type="button"
+            />
           </div>
         </Fragment>
       ))}

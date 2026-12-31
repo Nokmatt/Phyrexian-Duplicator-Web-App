@@ -1,11 +1,13 @@
 import type { FormEvent } from "react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
+import type { CardFace } from "../domain/card.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
 import { isPrintGroup, type PrintChoices } from "../domain/project.ts";
 import { totalQuantity } from "../domain/quantity.ts";
 import { useTexts } from "../i18n/language.ts";
 import { CardTile } from "./CardTile.tsx";
+import { CardZoom } from "./CardZoom.tsx";
 import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
 import { ListIcon } from "./icons.tsx";
@@ -145,9 +147,14 @@ function Results() {
     printChoices,
     setPrintChoice,
   } = useDeckStore();
+  const [zoomed, setZoomed] = useState<CardFace | null>(null);
   const found = entries.filter(({ card }) => card !== null);
   const ready = found.filter(({ line }) => line.quantity > 0);
   const removed = found.filter(({ line }) => line.quantity === 0);
+  const commanders = ready
+    .filter(({ line }) => line.section === "commander")
+    .map(({ card }) => card?.name)
+    .join(" · ");
   const missing = status === "ready" ? entries.filter(({ card }) => !card) : [];
   const fallbacks =
     status === "ready" ? entries.filter(({ card, fallback }) => card && fallback) : [];
@@ -204,6 +211,9 @@ function Results() {
                       {texts.printAlso(texts.sections[section])}
                     </label>
                   )}
+                  {section === "main" && commanders && (
+                    <p className={styles.commander}>{texts.commander(commanders)}</p>
+                  )}
                 </SectionHeading>
                 <ul className={styles.grid}>
                   {group.map(({ line, card }) => (
@@ -211,6 +221,7 @@ function Results() {
                       card={card as NonNullable<typeof card>}
                       key={line.line}
                       line={line.line}
+                      onZoom={setZoomed}
                       quantity={line.quantity}
                     />
                   ))}
@@ -220,6 +231,7 @@ function Results() {
           },
         )}
       {removed.length > 0 && <RemovedList removed={removed} />}
+      {zoomed && <CardZoom face={zoomed} onClose={() => setZoomed(null)} />}
     </section>
   );
 }

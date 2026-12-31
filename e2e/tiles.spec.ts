@@ -89,3 +89,40 @@ test("le coût de mana s'affiche et se lit, dans l'ordre imprimé", async ({ pag
   await expect(tile("Delver").getByRole("img", { name: /^Coût/ })).toHaveCount(1);
   await expect(tile("Opt").getByRole("img", { name: /^Coût inconnu/ })).toHaveText("?");
 });
+
+test("une carte s'agrandit, tient à l'écran, se ferme et rend le focus", async ({ page }) => {
+  await prepare(page, ["Sol Ring", "Delver of Secrets"]);
+  const dialog = page.getByRole("dialog");
+  const back = page.getByRole("button", { name: "Agrandir Insectile Aberration" });
+  for (const size of [
+    { width: 320, height: 568 },
+    { width: 844, height: 390 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(size);
+    await back.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveAccessibleName("Insectile Aberration");
+    await expect(dialog.getByRole("button", { name: "Fermer" })).toBeFocused();
+    const box = await dialog.boundingBox();
+    expect(box?.y).toBeGreaterThanOrEqual(0);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(size.height);
+    const inside = await dialog.evaluate((element) => element.scrollHeight - element.clientHeight);
+    expect(inside).toBe(0);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(back).toBeFocused();
+  }
+  await page.getByRole("button", { name: "Agrandir Sol Ring" }).click();
+  await expect(dialog).toHaveAccessibleName("Sol Ring");
+  await page.mouse.click(5, 5);
+  await expect(dialog).toHaveCount(0);
+});
+
+test("le commandant écrit dans la liste s'affiche, sinon rien n'est inventé", async ({ page }) => {
+  await prepare(page, ["Sol Ring", "Opt"]);
+  await expect(page.getByText("Commandant :")).toHaveCount(0);
+  await page.getByLabel("Liste de cartes").fill("Commandant\n1 Atraxa\n\nDeck\n1 Sol Ring");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(page.getByText("Commandant : Atraxa")).toBeVisible();
+});

@@ -53,6 +53,9 @@ export type Texts = {
   duplicator: {
     listLabel: string;
     hideList: string;
+    enlarge: (name: string) => string;
+    close: string;
+    commander: (names: string) => string;
     listChanged: string;
     listHint: string;
     prepare: string;
@@ -222,6 +225,9 @@ export const fr = {
   duplicator: {
     listLabel: "Liste de cartes",
     hideList: "Replier la liste",
+    enlarge: (name: string) => `Agrandir ${name}`,
+    close: "Fermer",
+    commander: (names: string) => `Commandant : ${names}`,
     listChanged: "Liste modifiée : prépare de nouveau les visuels.",
     listHint: "Une carte par ligne, en français ou en anglais. Exemple : 4 Sol Ring",
     prepare: "Préparer les visuels",

@@ -1,0 +1,54 @@
+.dialog {
+  width: min(94vw, 25rem);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.dialog::backdrop {
+  background: rgb(9 7 11 / 84%);
+}
+
+.content {
+  padding: 0.75rem 1.25rem 1.25rem;
+}
+
+.head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+.head h2 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.head button {
+  flex: none;
+  width: var(--target);
+  min-height: var(--target);
+  margin-inline-end: -0.75rem;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+
+/* La carte tient toujours en entier, même sur un écran bas. */
+.content img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: calc(100dvh - 8rem);
+  margin-inline: auto;
+  border-radius: 4.75% / 3.5%;
+}

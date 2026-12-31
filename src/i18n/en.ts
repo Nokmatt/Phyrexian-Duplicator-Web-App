@@ -46,6 +46,9 @@ export const en: Texts = {
   duplicator: {
     listLabel: "Card list",
     hideList: "Hide the list",
+    enlarge: (name) => `Enlarge ${name}`,
+    close: "Close",
+    commander: (names) => `Commander: ${names}`,
     listChanged: "List changed: prepare the images again.",
     listHint: "One card per line, in French or English. Example: 4 Sol Ring",
     prepare: "Prepare the visuals",
