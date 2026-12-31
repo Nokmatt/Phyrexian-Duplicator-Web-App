@@ -1,9 +1,10 @@
 import type { FormEvent } from "react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { SearchStep } from "../adapters/scryfall.ts";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
 import { deckProgress } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
+import { arrange, matchesSearch, type Order } from "../domain/arrange.ts";
 import type { Card } from "../domain/card.ts";
 import { type CardGroup, cardGroup } from "../domain/card-type.ts";
 import { printRuns } from "../domain/copies.ts";
@@ -14,6 +15,7 @@ import { totalQuantity } from "../domain/quantity.ts";
 import { SOURCE_NAMES } from "../domain/source.ts";
 import type { Texts } from "../i18n/fr.ts";
 import { useTexts } from "../i18n/language.ts";
+import { ArrangeBar } from "./ArrangeBar.tsx";
 import { CardTile } from "./CardTile.tsx";
 import { Confirm } from "./Confirm.tsx";
 import styles from "./DuplicatorPage.module.css";
@@ -270,9 +272,17 @@ function Results() {
   useEffect(() => {
     if (!hasBlurry) setOnlyBlurry(false);
   }, [hasBlurry]);
+  const [query, setQuery] = useState("");
+  const [order, setOrder] = useState<Order>("list");
   const visibleReady = (onlyBlurry && hasBlurry ? blurry : ready).filter(
-    (entry) => activeTypes.size === 0 || activeTypes.has(entryGroup(entry)),
+    (entry) =>
+      (activeTypes.size === 0 || activeTypes.has(entryGroup(entry))) && matchesSearch(entry, query),
   );
+  const showAll = () => {
+    setActiveTypes(new Set());
+    setOnlyBlurry(false);
+    setQuery("");
+  };
   const counts: Partial<Record<CardGroup, number>> = {};
   for (const entry of found) {
     const group = entryGroup(entry);
@@ -291,11 +301,20 @@ function Results() {
     if (status !== "loading") return;
     setActiveTypes(new Set());
     setOnlyBlurry(false);
+    setQuery("");
+    setOrder("list");
   }, [status]);
   const removed = found.filter(({ line }) => line.quantity === 0);
-  const onScreen = SECTIONS.flatMap((section) =>
-    visibleReady.filter(({ line }) => line.section === section),
-  );
+  const sections = SECTIONS.map((section) => ({
+    section,
+    blocks: arrange(
+      visibleReady.filter(({ line }) => line.section === section),
+      order,
+      entryGroup,
+    ).filter((block) => block.entries.length > 0),
+  })).filter(({ blocks }) => blocks.length > 0);
+  // « Appliquer et suivante » suit l'ordre de l'écran.
+  const onScreen = sections.flatMap(({ blocks }) => blocks.flatMap((block) => block.entries));
   const next = zoomed
     ? onScreen[onScreen.findIndex(({ line }) => line.line === zoomed.line) + 1]
     : undefined;
@@ -367,8 +386,8 @@ function Results() {
           </span>
           <button
             onClick={() => {
+              showAll();
               setOnlyBlurry(!onlyBlurry);
-              setActiveTypes(new Set());
             }}
             type="button"
           >
@@ -380,53 +399,68 @@ function Results() {
         <TypeFilters
           active={activeTypes}
           counts={counts}
+          isFiltered={activeTypes.size > 0 || query.trim() !== ""}
           onClear={() => setActiveTypes(new Set())}
           onToggle={toggleType}
           visibleCount={visibleReady.reduce((sum, { line }) => sum + line.quantity, 0)}
-        />
+        >
+          <ArrangeBar onOrder={setOrder} onQuery={setQuery} order={order} query={query} />
+        </TypeFilters>
       )}
-      {visibleReady.length > 0 &&
-        SECTIONS.map((section) => {
-          const group = visibleReady.filter(({ line }) => line.section === section);
-          if (group.length === 0) return null;
-          return (
-            <div className={styles.group} key={section}>
-              <SectionHeading title={texts.sections[section]}>
-                {isPrintGroup(section) && (
-                  <label className={styles.also}>
-                    <input
-                      checked={printChoices[section]}
-                      onChange={(event) => setPrintChoice(section, event.target.checked)}
-                      type="checkbox"
-                    />
-                    {texts.printAlso(texts.sections[section])}
-                  </label>
+      {status === "ready" && visibleReady.length === 0 && ready.length > 0 && (
+        <p className={styles.blurryNote}>
+          <span>{texts.arrange.none}</span>
+          <button onClick={showAll} type="button">
+            {texts.arrange.clear}
+          </button>
+        </p>
+      )}
+      {sections.map(({ section, blocks }) => {
+        return (
+          <div className={styles.group} key={section}>
+            <SectionHeading title={texts.sections[section]}>
+              {isPrintGroup(section) && (
+                <label className={styles.also}>
+                  <input
+                    checked={printChoices[section]}
+                    onChange={(event) => setPrintChoice(section, event.target.checked)}
+                    type="checkbox"
+                  />
+                  {texts.printAlso(texts.sections[section])}
+                </label>
+              )}
+              {section === "main" && commanders && (
+                <p className={styles.commander}>{texts.commander(commanders)}</p>
+              )}
+            </SectionHeading>
+            {blocks.map((block) => (
+              <Fragment key={block.group}>
+                {block.group && (
+                  <h3 className={styles.typeTitle}>{texts.typeFilters.groups[block.group]}</h3>
                 )}
-                {section === "main" && commanders && (
-                  <p className={styles.commander}>{texts.commander(commanders)}</p>
-                )}
-              </SectionHeading>
-              <ul className={styles.grid}>
-                {group.map((entry) => {
-                  const { line, card } = entry;
-                  const runs = printRuns(entry, line.quantity);
-                  if (!card || !runs[0]) return null;
-                  return (
-                    <CardTile
-                      card={runs[0].card}
-                      isBlurry={blurryCopies(entry) > 0}
-                      key={line.line}
-                      line={line.line}
-                      onZoom={(faceIndex) => zoom(line.line, faceIndex, card)}
-                      quantity={line.quantity}
-                      visuals={new Set(runs.map((run) => run.card.id)).size}
-                    />
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
+                <ul className={styles.grid}>
+                  {block.entries.map((entry) => {
+                    const { line, card } = entry;
+                    const runs = printRuns(entry, line.quantity);
+                    if (!card || !runs[0]) return null;
+                    return (
+                      <CardTile
+                        card={runs[0].card}
+                        isBlurry={blurryCopies(entry) > 0}
+                        key={line.line}
+                        line={line.line}
+                        onZoom={(faceIndex) => zoom(line.line, faceIndex, card)}
+                        quantity={line.quantity}
+                        visuals={new Set(runs.map((run) => run.card.id)).size}
+                      />
+                    );
+                  })}
+                </ul>
+              </Fragment>
+            ))}
+          </div>
+        );
+      })}
       {removed.length > 0 && <RemovedList removed={removed} />}
       {zoomed && (
         <PrintingGallery

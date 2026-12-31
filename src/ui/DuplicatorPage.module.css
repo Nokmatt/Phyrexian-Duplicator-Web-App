@@ -329,6 +329,11 @@
   text-underline-offset: 0.125rem;
 }
 
+.typeTitle {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 .blurryNote {
   display: flex;
   flex-wrap: wrap;

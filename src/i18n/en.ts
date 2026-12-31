@@ -116,6 +116,14 @@ export const en: Texts = {
       showAll: "Show all cards",
     },
     printAlso: (section: string) => `Also print: ${section}`,
+    arrange: {
+      search: "Search for a card",
+      placeholder: "Search",
+      order: "Card order",
+      orders: { list: "List", name: "Name", type: "Type", mana: "Mana" },
+      none: "No card matches.",
+      clear: "Clear",
+    },
     typeFilters: {
       clear: "Remove type filters",
       reading: "Reading the card types, for the filters",

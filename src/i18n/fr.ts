@@ -110,6 +110,14 @@ export type Texts = {
       show: string;
       showAll: string;
     };
+    arrange: {
+      search: string;
+      placeholder: string;
+      order: string;
+      orders: Record<"list" | "name" | "type" | "mana", string>;
+      none: string;
+      clear: string;
+    };
     typeFilters: {
       clear: string;
       reading: string;
@@ -407,6 +415,14 @@ export const fr = {
       showAll: "Voir toutes les cartes",
     },
     printAlso: (section: string) => `Imprimer aussi : ${section}`,
+    arrange: {
+      search: "Chercher une carte",
+      placeholder: "Chercher",
+      order: "Ordre des cartes",
+      orders: { list: "Liste", name: "Nom", type: "Type", mana: "Coût" },
+      none: "Aucune carte ne correspond.",
+      clear: "Effacer",
+    },
     typeFilters: {
       clear: "Retirer les filtres de type",
       reading: "Lecture des types de cartes, pour les filtres",

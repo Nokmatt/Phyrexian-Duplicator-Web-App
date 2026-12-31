@@ -329,3 +329,37 @@ for (const theme of ["dark", "light"] as const)
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     }
   });
+
+const tileNames = (page: Page) =>
+  tiles(page)
+    .locator('img[alt]:not([alt=""]):not([src^="/mana/"])')
+    .evaluateAll((images) => images.map((element) => element.getAttribute("alt")));
+
+test("Chercher et trier E11+E12+E13 : la frappe filtre, l'ordre change, « Effacer » remontre tout", async ({
+  page,
+}) => {
+  await prepare(page, ["Sol Ring", LONG, "Island", "Opt"]);
+  const search = page.getByRole("searchbox", { name: "Chercher une carte" });
+  const order = page.getByRole("combobox", { name: "Ordre des cartes" });
+  await search.fill("sól r");
+  await expect(tiles(page)).toHaveCount(1);
+  await expect(page.getByText("1 carte visible")).toBeVisible();
+  await search.fill("dragon");
+  await expect(tiles(page)).toHaveCount(0);
+  await expect(page.getByText("Aucune carte ne correspond.")).toBeVisible();
+  // Chercher ne change pas ce qui s'imprime.
+  await expect(page.getByText("4 cartes prêtes · 4 faces · 1 feuille A4")).toBeVisible();
+  await page.getByRole("button", { name: "Effacer" }).click();
+  await expect(search).toHaveValue("");
+  await expect(tiles(page)).toHaveCount(4);
+
+  await order.selectOption("Nom");
+  expect(await tileNames(page)).toEqual([LONG, "Island", "Opt", "Sol Ring"]);
+  await order.selectOption("Coût");
+  expect((await tileNames(page)).slice(0, 3)).toEqual(["Island", "Sol Ring", LONG]);
+
+  // La carte suivante est celle de l'écran, pas celle de la liste.
+  await page.getByRole("button", { name: "Agrandir Island" }).click();
+  await page.getByRole("button", { name: "Appliquer et suivante" }).click();
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("Sol Ring");
+});

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { CardGroup } from "../domain/card-type.ts";
 import { CARD_GROUPS } from "../domain/card-type.ts";
 import { useTexts } from "../i18n/language.ts";
@@ -10,15 +11,27 @@ type Props = {
   counts: TypeCounts;
   active: ReadonlySet<CardGroup>;
   visibleCount: number;
+  /** Une partie des cartes est cachée, par un type ou par la recherche. */
+  isFiltered: boolean;
+  /** Sur la même ligne, après les types. */
+  children: ReactNode;
   onToggle: (group: CardGroup) => void;
   onClear: () => void;
 };
 
-export function TypeFilters({ counts, active, visibleCount, onToggle, onClear }: Props) {
+export function TypeFilters({
+  counts,
+  active,
+  visibleCount,
+  isFiltered,
+  onToggle,
+  onClear,
+  children,
+}: Props) {
   const labels = useTexts().duplicator.typeFilters;
-  const present = CARD_GROUPS.filter((group) => (counts[group] ?? 0) > 0 || active.has(group));
+  const known = CARD_GROUPS.filter((group) => (counts[group] ?? 0) > 0 || active.has(group));
   // « Autres cartes » tout seul ne trie rien : un ancien deck, dont les types sont inconnus.
-  if (present.every((group) => group === "other") && active.size === 0) return null;
+  const present = known.some((group) => group !== "other") || active.size > 0 ? known : [];
   return (
     <div className={styles.filters}>
       {active.size > 0 && (
@@ -47,8 +60,9 @@ export function TypeFilters({ counts, active, visibleCount, onToggle, onClear }:
         </button>
       ))}
       <p className={styles.visible} aria-live="polite">
-        {active.size > 0 && labels.visible(visibleCount)}
+        {isFiltered && labels.visible(visibleCount)}
       </p>
+      {children}
     </div>
   );
 }
