@@ -150,6 +150,18 @@ export const en: Texts = {
       none: "No card matches.",
       clear: "Clear",
     },
+    tokens: {
+      add: "Add the tokens",
+      hint: "Finds the tokens the cards in the deck create",
+      reading: "Looking for the deck's tokens",
+      added: (count) =>
+        count === 0
+          ? "No token to add."
+          : count === 1
+            ? "1 token added to the list."
+            : `${count} tokens added to the list.`,
+      failed: "The token search failed. The list has not changed. Try again in a moment.",
+    },
     readingInfo: "Reading the card details: types and blurry images",
     typeFilters: {
       clear: "Remove type filters",

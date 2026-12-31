@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { findInfo, lacksInfo } from "../adapters/card-info.ts";
 import { DeckLinkError, type DeckLinkReason, readDeckLink } from "../adapters/deck-links.ts";
+import { findDeckTokens } from "../adapters/deck-tokens.ts";
 import { forgetImageSizes } from "../adapters/image-size.ts";
 import { projectStore } from "../adapters/project-store.ts";
 import { type CardRequest, findCards, type SearchStep } from "../adapters/scryfall.ts";
@@ -8,6 +9,7 @@ import { findFrenchToken } from "../adapters/wizards-tokens.ts";
 import type { Card } from "../domain/card.ts";
 import { type CopyChoices, chooseCopyCard, resizeCopies } from "../domain/copies.ts";
 import { type DeckLink, parseDeckLink } from "../domain/deck-link.ts";
+import { appendTokens, missingTokens } from "../domain/deck-tokens.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
 import type { OnlyFace } from "../domain/faces.ts";
 import {
@@ -49,6 +51,8 @@ type DeckState = {
   /** Site du deck en cours de lecture, quand la liste est un lien. */
   linkSite: DeckLink["site"] | null;
   linkError: { site: DeckLink["site"]; reason: DeckLinkReason } | null;
+  /** Recherche des jetons du deck, puis le nombre de jetons ajoutés. */
+  tokenSearch: { value: number } | { added: number } | "failed" | null;
   /** Texte des cartes à l'écran ; `null` s'il n'est pas connu. */
   preparedText: string | null;
   /** Liste dépliée à côté des cartes. */
@@ -66,6 +70,8 @@ type DeckState = {
   toggleList: () => void;
   setText: (text: string) => void;
   prepare: (text: string) => Promise<void>;
+  /** Ajoute à la liste les jetons que créent les cartes du deck, puis la prépare. */
+  addTokens: () => Promise<void>;
   setPrintChoice: (group: PrintGroup, print: boolean) => void;
   setQuantity: (line: number, quantity: number) => void;
   /** Pour tous les exemplaires de la ligne. */
@@ -89,6 +95,11 @@ let current: AbortController | null = null;
 
 /** Lignes dont l'édition a été choisie, par la personne ou par sa liste : elles ne changent plus. */
 const settledLines = new Set<number>();
+
+/** Jetons ajoutés par l'application : leur édition est écrite, mais personne ne l'a choisie. */
+const unchosenTokens = new Set<string>();
+const editionKey = ({ name, set, number }: Pick<DeckLine, "name" | "set" | "number">) =>
+  [name, set, number].join("|").toLowerCase();
 
 /** Un deck rouvert ne dit plus d'où vient chaque visuel : tous valent un choix de la personne. */
 function settleAll(entries: DeckEntry[]) {
@@ -140,7 +151,7 @@ function takeBetterPrinting({ card: searched, printings }: CardSearch) {
 /** Arrête la préparation ou la lecture en cours. */
 function stopReading() {
   current?.abort();
-  useDeckStore.setState({ infoProgress: null, linkSite: null, linkError: null });
+  useDeckStore.setState({ infoProgress: null, linkSite: null, linkError: null, tokenSearch: null });
 }
 
 /** Un jeton d'un ancien deck ne se cherche que par son image : son nom seul est ambigu. */
@@ -330,6 +341,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   searchProgress: 0,
   searchStep: null,
   infoProgress: null,
+  tokenSearch: null,
   linkSite: null,
   linkError: null,
   preparedText: null,
@@ -411,8 +423,11 @@ export const useDeckStore = create<DeckState>((set) => ({
           : { results: [] };
       if (signal.aborted) return;
       const found = new Map(wanted.map(({ line }, index) => [line, results[index]]));
-      for (const { line, set: edition } of wanted)
-        if (edition !== undefined || found.get(line)?.flavor) settledLines.add(line);
+      for (const wantedLine of wanted) {
+        const { line, set: edition } = wantedLine;
+        const isChosen = edition !== undefined && !unchosenTokens.has(editionKey(wantedLine));
+        if (isChosen || found.get(line)?.flavor) settledLines.add(line);
+      }
       // Les cartes gardées sont à l'écran pendant la recherche : leurs derniers changements restent.
       const entries = useDeckStore.getState().entries.map((entry) => {
         const result = found.get(entry.line.line);
@@ -424,6 +439,37 @@ export const useDeckStore = create<DeckState>((set) => ({
     } catch {
       // Les cartes gardées restent affichées ; seules les lignes nouvelles ont échoué.
       if (!signal.aborted) set({ status: "error" });
+    }
+  },
+  addTokens: async () => {
+    stopReading();
+    current = new AbortController();
+    const { signal } = current;
+    set({ tokenSearch: { value: 0 } });
+    try {
+      const sources = useDeckStore
+        .getState()
+        .entries.flatMap(({ line, card }) =>
+          card && line.section !== "tokens" && line.section !== "maybeboard" ? [card] : [],
+        );
+      const tokens = await findDeckTokens(sources, {
+        signal,
+        onProgress: (value) => {
+          if (!signal.aborted) set({ tokenSearch: { value } });
+        },
+      });
+      if (signal.aborted) return;
+      const { text, entries, prepare } = useDeckStore.getState();
+      const missing = missingTokens(tokens, entries);
+      if (missing.length > 0) {
+        for (const token of missing) unchosenTokens.add(editionKey(token));
+        const list = appendTokens(text, missing);
+        set({ text: list });
+        void prepare(list);
+      }
+      set({ tokenSearch: { added: missing.length } });
+    } catch {
+      if (!signal.aborted) set({ tokenSearch: "failed" });
     }
   },
   setPrintChoice: (group, print) => {

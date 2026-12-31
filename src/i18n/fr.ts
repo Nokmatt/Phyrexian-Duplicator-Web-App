@@ -133,6 +133,13 @@ export type Texts = {
       clear: string;
     };
     readingInfo: string;
+    tokens: {
+      add: string;
+      hint: string;
+      reading: string;
+      added: (count: number) => string;
+      failed: string;
+    };
     typeFilters: {
       clear: string;
       visible: (count: number) => string;
@@ -476,6 +483,19 @@ export const fr = {
       orders: { list: "Liste", name: "Nom", type: "Type", mana: "Coût" },
       none: "Aucune carte ne correspond.",
       clear: "Effacer",
+    },
+    tokens: {
+      add: "Ajouter les jetons",
+      hint: "Trouve les jetons que créent les cartes du deck",
+      reading: "Recherche des jetons du deck",
+      added: (count: number) =>
+        count === 0
+          ? "Aucun jeton à ajouter."
+          : count === 1
+            ? "1 jeton ajouté à la liste."
+            : `${count} jetons ajoutés à la liste.`,
+      failed:
+        "La recherche des jetons a échoué. La liste n'a pas changé. Réessaie dans un instant.",
     },
     readingInfo: "Lecture des informations des cartes : types et images floues",
     typeFilters: {

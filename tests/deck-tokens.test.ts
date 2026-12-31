@@ -1,0 +1,114 @@
+import { describe, expect, it, vi } from "vitest";
+import { findDeckTokens } from "../src/adapters/deck-tokens.ts";
+import type { Card } from "../src/domain/card.ts";
+import { appendTokens, missingTokens } from "../src/domain/deck-tokens.ts";
+import { parseDecklist } from "../src/domain/decklist.ts";
+
+const card = (name: string, oracleId?: string): Card => ({
+  id: name,
+  name,
+  set: "cmm",
+  number: "1",
+  lang: "fr",
+  faces: [],
+  ...(oracleId ? { oracleId } : {}),
+});
+const raw = (id: string, name: string, oracleId: string, all_parts?: object[]) => ({
+  id,
+  name,
+  oracle_id: oracleId,
+  set: "tcmm",
+  collector_number: id.replace(/\D/g, "") || "1",
+  lang: "en",
+  image_uris: {
+    normal: "https://cards.scryfall.io/normal/a.jpg",
+    png: "https://cards.scryfall.io/png/a.png",
+  },
+  ...(all_parts ? { all_parts } : {}),
+});
+const part = (id: string, component: string, name: string, type_line: string) => ({
+  id,
+  component,
+  name,
+  type_line,
+});
+const TREASURE = { name: "Treasure", set: "tcmm", number: "48", oracleId: "o-treasure" };
+
+describe("jetons du deck", () => {
+  it("E2+E3 : jetons, emblèmes et cartes d'aide, une fois chacun, jamais une carte du jeu", async () => {
+    const pages = [
+      [
+        raw("s1", "Smothering Tithe", "o1", [
+          part("s1", "combo_piece", "Smothering Tithe", "Enchantment"),
+          part("t48", "token", "Treasure", "Token Artifact — Treasure"),
+        ]),
+        raw("s2", "Palace Jailer", "o2", [
+          part("t22", "token", "Treasure", "Token Artifact — Treasure"),
+          part("t16", "combo_piece", "The Monarch", "Card"),
+          part("t80", "combo_piece", "Elspeth Emblem", "Emblem — Elspeth"),
+          part("t13", "combo_piece", "Innistrad Checklist", "Card"),
+          part("m1", "meld_part", "Brisela", "Legendary Creature"),
+        ]),
+        raw("s3", "Island", "o3"),
+      ],
+      [
+        raw("t48", "Treasure", "o-treasure"),
+        raw("t22", "Treasure", "o-treasure"),
+        raw("t16", "The Monarch", "o-monarch"),
+        raw("t80", "Elspeth Emblem", "o-emblem"),
+      ],
+    ];
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ data: pages.shift() }),
+    );
+    const onProgress = vi.fn();
+    const tokens = await findDeckTokens(
+      [card("Smothering Tithe", "o1"), card("Smothering Tithe", "o1"), card("Palace Jailer")],
+      { fetch, wait: async () => {}, onProgress },
+    );
+    const asked = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).identifiers);
+    expect(asked).toEqual([
+      [{ oracle_id: "o1" }, { name: "Palace Jailer" }],
+      [{ id: "t48" }, { id: "t22" }, { id: "t16" }, { id: "t80" }],
+    ]);
+    expect(tokens.map(({ name }) => name)).toEqual(["Treasure", "The Monarch", "Elspeth Emblem"]);
+    expect(tokens[0]).toEqual(TREASURE);
+    expect(onProgress.mock.lastCall).toEqual([1]);
+  });
+
+  it("E2 : un deck sans jeton ne demande rien de plus", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ data: [raw("s3", "Island", "o3")] }),
+    );
+    expect(await findDeckTokens([card("Island")], { fetch, wait: async () => {} })).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("E3 : les jetons s'écrivent dans leur section, et se relisent", () => {
+    const soldier = { name: "Soldier", set: "tfrc", number: "3", oracleId: "o-soldier" };
+    const text = appendTokens("1 Smothering Tithe\n\nSideboard\n1 Opt\n", [TREASURE, soldier]);
+    expect(text).toBe(
+      "1 Smothering Tithe\n\nSideboard\n1 Opt\n\nTokens\n1 Treasure (TCMM) 48\n1 Soldier (TFRC) 3",
+    );
+    const { entries, problems } = parseDecklist(text);
+    expect(problems).toEqual([]);
+    expect(entries.map(({ name, section }) => `${section} ${name}`)).toEqual([
+      "main Smothering Tithe",
+      "sideboard Opt",
+      "tokens Treasure",
+      "tokens Soldier",
+    ]);
+  });
+
+  it("E3+E4 : un jeton déjà là est reconnu, un autre jeton du même nom est ajouté", () => {
+    const [line] = parseDecklist("Tokens\n2 Treasure").entries;
+    if (!line) throw new Error("ligne absente");
+    const other = { ...TREASURE, oracleId: "o-other", number: "9" };
+    const present = [{ line, card: card("Treasure", "o-treasure") }];
+    expect(missingTokens([TREASURE, other], present)).toEqual([other]);
+    expect(missingTokens([TREASURE], [{ line, card: null }])).toEqual([]);
+    expect(missingTokens([TREASURE], [{ line: { ...line, section: "main" }, card: null }])).toEqual(
+      [TREASURE],
+    );
+  });
+});

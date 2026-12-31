@@ -65,6 +65,8 @@ const SITE_NAMES = { archidekt: "Archidekt", moxfield: "Moxfield", edhrec: "EDHR
 function DeckForm() {
   const texts = useTexts().duplicator;
   const { text, setText, prepare, status, listOpen, reset, linkSite, linkError } = useDeckStore();
+  const { tokenSearch, addTokens } = useDeckStore();
+  const hasCards = useDeckStore(({ entries }) => entries.some(({ card }) => card));
   const isChanged = useDeckStore(isListChanged);
   const [isAsking, setAsking] = useState(false);
   const [previousText, setPreviousText] = useState<string | null>(null);
@@ -182,6 +184,18 @@ function DeckForm() {
           }}
           type="file"
         />
+        {status === "ready" && hasCards && !isChanged && (
+          <button
+            disabled={
+              tokenSearch !== null && typeof tokenSearch === "object" && "value" in tokenSearch
+            }
+            onClick={() => void addTokens()}
+            title={texts.tokens.hint}
+            type="button"
+          >
+            {texts.tokens.add}
+          </button>
+        )}
         {previousText !== null && (
           <button
             onClick={() => {
@@ -195,6 +209,19 @@ function DeckForm() {
           </button>
         )}
       </div>
+      {tokenSearch === "failed" ? (
+        <p className={styles.error} role="alert">
+          {texts.tokens.failed}
+        </p>
+      ) : tokenSearch && "value" in tokenSearch ? (
+        <LoadingBar
+          detail={texts.tokens.reading}
+          label={texts.tokens.reading}
+          value={tokenSearch.value}
+        />
+      ) : (
+        tokenSearch && <p role="status">{texts.tokens.added(tokenSearch.added)}</p>
+      )}
       {isAsking && (
         <Confirm
           onCancel={() => setAsking(false)}
