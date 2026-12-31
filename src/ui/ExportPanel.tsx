@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPdf } from "../adapters/pdf-client.ts";
 import { usePrintStore } from "../app/print-store.ts";
-import type { CardFace } from "../domain/card.ts";
+import { type CardFace, GATHERER_UNAVAILABLE } from "../domain/card.ts";
 import { listSurfaces, MASSICOT, planPages, printProblems } from "../domain/sheet.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./ExportPanel.module.css";
@@ -16,7 +16,7 @@ const RELEASE_DELAY_MS = 10_000;
 const LIST_CHANGED = "list-changed";
 
 type Job =
-  | { state: "idle" | "stopped" | "changed" | "failed" }
+  | { state: "idle" | "stopped" | "changed" | "failed" | "failedGatherer" }
   | { state: "done"; url: string; tab: "opened" | "blocked" | "none" }
   | { state: "running"; done: number; total: number };
 type Props = {
@@ -113,10 +113,13 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
       const tab = !navigator.pdfViewerEnabled ? "none" : openInTab(url) ? "opened" : "blocked";
       download(url);
       setJob({ state: "done", url, tab });
-    } catch {
-      setJob({
-        state: !signal.aborted ? "failed" : signal.reason === LIST_CHANGED ? "changed" : "stopped",
-      });
+    } catch (error) {
+      if (signal.aborted) {
+        setJob({ state: signal.reason === LIST_CHANGED ? "changed" : "stopped" });
+      } else {
+        const noHelper = error instanceof Error && error.message === GATHERER_UNAVAILABLE;
+        setJob({ state: noHelper ? "failedGatherer" : "failed" });
+      }
     } finally {
       controller.current = null;
     }
@@ -132,6 +135,7 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
     stopped: texts.stopped,
     changed: texts.changed,
     failed: "",
+    failedGatherer: "",
   };
 
   return (
@@ -201,9 +205,9 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
       </button>
 
       {missingCount > 0 && <p className={styles.note}>{texts.missing(missingCount)}</p>}
-      {job.state === "failed" && (
+      {(job.state === "failed" || job.state === "failedGatherer") && (
         <p className={styles.note} role="alert">
-          {texts.failed}
+          {texts[job.state]}
         </p>
       )}
       {/* Hors du panneau : un réglage impossible reste expliqué quand le panneau est replié. */}

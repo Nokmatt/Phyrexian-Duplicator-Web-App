@@ -1,10 +1,21 @@
+import { GATHERER_IMAGE_ORIGIN, GATHERER_UNAVAILABLE } from "../domain/card.ts";
 import type { PrintPage } from "../domain/sheet.ts";
 import { buildPdf } from "./build-pdf.ts";
 
 type StartMessage = { type: "start"; jobId: string; pages: PrintPage[] };
 
 async function loadImage(url: string): Promise<Uint8Array> {
-  const response = await fetch(url);
+  const isGatherer = url.startsWith(GATHERER_IMAGE_ORIGIN);
+  const response = await fetch(
+    isGatherer ? `/aide/gatherer/image/${url.slice(GATHERER_IMAGE_ORIGIN.length)}` : url,
+  );
+  // L'aide répond par une image, ou par du JSON en cas de panne. Tout le reste, 200 ou 404, est une
+  // page du site servie sans elle.
+  if (
+    isGatherer &&
+    !/^(image\/|application\/json)/.test(response.headers.get("content-type") ?? "")
+  )
+    throw new Error(GATHERER_UNAVAILABLE);
   if (!response.ok) throw new Error(`Image indisponible (${response.status})`);
   return new Uint8Array(await response.arrayBuffer());
 }

@@ -112,6 +112,8 @@ export type Texts = {
       complete: (count: number) => string;
       noOther: string;
       error: string;
+      gathererError: string;
+      gathererAbsent: string;
       retry: string;
       thumbnails: string;
       edition: (setName: string, set: string, number: string, language: string) => string;
@@ -216,6 +218,7 @@ export type Texts = {
     stopped: string;
     changed: string;
     failed: string;
+    failedGatherer: string;
   };
 };
 
@@ -333,6 +336,8 @@ export const fr = {
       complete: (count: number) => `${count} visuels`,
       noOther: "Aucune autre édition trouvée.",
       error: "La recherche des éditions a échoué. Les visuels déjà reçus restent utilisables.",
+      gathererError: "Gatherer ne répond pas.",
+      gathererAbsent: "Gatherer n'a pas cette carte : seuls les visuels de Scryfall sont proposés.",
       retry: "Réessayer",
       thumbnails: "Éditions",
       edition: (setName: string, set: string, number: string, language: string) =>
@@ -474,5 +479,7 @@ export const fr = {
     stopped: "Création arrêtée.",
     changed: "La liste a changé pendant la création : relance le PDF.",
     failed: "Le PDF n'a pas pu être créé. La liste est conservée : réessaie dans un instant.",
+    failedGatherer:
+      "Ce deck contient des visuels de Gatherer. Ouvre le site avec son lanceur pour créer le PDF.",
   },
 } as const;

@@ -1,6 +1,8 @@
 /** Seule origine admise pour une image, qu'elle vienne du réseau, du stockage ou d'un fichier. */
 export const CARD_IMAGE_ORIGIN = "https://cards.scryfall.io/";
 export const GATHERER_IMAGE_ORIGIN = "https://gatherer-static.wizards.com/Cards/";
+/** Marqueur transmis à l'écran : une image Gatherer sans l'aide ne peut pas être téléchargée. */
+export const GATHERER_UNAVAILABLE = "gatherer-unavailable";
 const GATHERER_IMAGE_PATTERN =
   /^https:\/\/gatherer-static\.wizards\.com\/Cards\/medium\/[0-9a-fA-F]{64}\.png$/;
 /** Seule liste d'origines admises : Scryfall, ou Gatherer au fichier `medium/<64 hex>.png`. */

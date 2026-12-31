@@ -115,6 +115,8 @@ export const en: Texts = {
       complete: (count: number) => `${count} visuals`,
       noOther: "No other edition found.",
       error: "The edition search failed. Visuals already received remain usable.",
+      gathererError: "Gatherer is not responding.",
+      gathererAbsent: "Gatherer does not have this card: only Scryfall visuals are offered.",
       retry: "Try again",
       thumbnails: "Editions",
       edition: (setName: string, set: string, number: string, language: string) =>
@@ -251,5 +253,7 @@ export const en: Texts = {
     stopped: "Creation stopped.",
     changed: "The list changed during creation: create the PDF again.",
     failed: "The PDF could not be created. The list is kept: try again in a moment.",
+    failedGatherer:
+      "This deck contains Gatherer visuals. Open the site with its launcher to create the PDF.",
   },
 };

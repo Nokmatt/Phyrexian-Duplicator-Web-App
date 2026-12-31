@@ -328,3 +328,201 @@ test("« Image floue » s'explique au survol, et un clic dessus choisit l'éditi
   await expect(thumb.getByRole("radio")).toBeChecked();
   await expect(d.getByText("Image floue : le scan fourni par Scryfall")).toBeVisible();
 });
+
+const GATHERER_FILE = (letter: string) => `medium/${letter.repeat(64)}.png`;
+const gathererEdition = (letter: string, lang: string, oracleName = "Sol Ring") => ({
+  id: `g-${letter}`,
+  name: oracleName,
+  oracleName,
+  set: "9ED",
+  setName: "Ninth Edition",
+  number: letter,
+  lang,
+  releasedAt: "2005-07-29",
+  faces: [{ name: oracleName, file: GATHERER_FILE(letter) }],
+});
+
+/** L'aide locale : deux pages en français, une en anglais. À poser après `mockScryfall`. */
+async function mockHelper(page: Page) {
+  const state = {
+    answer: "ok" as "ok" | "down" | "absent",
+    images: 0,
+    secondPage: Promise.resolve(),
+  };
+  await page.route("https://cards.scryfall.io/**", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      path: "tests/fixtures/card.png",
+    }),
+  );
+  await page.route("https://gatherer-static.wizards.com/**", (route) =>
+    route.fulfill({ path: "tests/fixtures/card.png" }),
+  );
+  await page.route(/\/aide\/etat$/, (route) => route.fulfill({ json: { version: 1 } }));
+  await page.route(/\/aide\/gatherer\/image\//, (route) => {
+    state.images += 1;
+    return route.fulfill({ path: "tests/fixtures/card.png" });
+  });
+  await page.route(/\/aide\/gatherer\/editions\?/, async (route) => {
+    if (state.answer === "absent") return route.fulfill({ status: 404, json: { erreur: "carte" } });
+    const params = new URL(route.request().url()).searchParams;
+    const number = Number(params.get("page"));
+    if (params.get("lang") === "en") {
+      if (state.answer === "down")
+        return route.fulfill({ status: 502, json: { erreur: "gatherer" } });
+      return route.fulfill({
+        json: { page: 1, pages: 1, editions: [gathererEdition("c", "en")] },
+      });
+    }
+    if (number === 2) await state.secondPage;
+    return route.fulfill({
+      json: { page: number, pages: 2, editions: [gathererEdition(number === 1 ? "a" : "b", "fr")] },
+    });
+  });
+  return state;
+}
+
+const GATHERER_FRENCH = "Ninth Edition, 9ED a, français";
+
+async function chooseGatherer(page: Page) {
+  const d = await openGallery(page);
+  await expect(d.getByRole("status")).toHaveText("7 visuels");
+  await d.getByRole("radio", { name: GATHERER_FRENCH }).check();
+  await d.getByRole("button", { name: "Appliquer" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+test("Gatherer E1 : sans l'aide, une seule demande d'état et rien d'autre", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith("/aide/")) asked.push(pathname);
+  });
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring\n1 Delver of Secrets");
+  for (const face of ["Sol Ring", "Delver of Secrets"]) {
+    const d = await openGallery(page, face);
+    await expect(d.getByRole("status")).toHaveText(/^\d visuels$/);
+    await expect(d.getByText(/Gatherer/)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+  }
+  expect(asked).toEqual(["/aide/etat"]);
+});
+
+test("Gatherer E1+E2+E3 : ses éditions suivent celles de Scryfall, l'étape s'affiche en direct", async ({
+  page,
+}) => {
+  const scryfall = await mockScryfall(page);
+  scryfall.delaySecondPage = 500;
+  const helper = await mockHelper(page);
+  let release = () => {};
+  helper.secondPage = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await prepare(page, "1 Sol Ring");
+  const d = await openGallery(page);
+  await expect(d.getByText("Scryfall · Sol Ring")).toBeVisible();
+  await expect(d.getByText("Gatherer · français · page 1 sur 2 · Sol Ring")).toBeVisible();
+  // Les visuels déjà là restent utilisables pendant la lecture.
+  await expect(d.getByRole("progressbar")).toBeVisible();
+  await d.getByRole("radio", { name: GATHERER_FRENCH }).check();
+  release();
+  await expect(d.getByText("Ninth Edition, 9ED a, français · Gatherer")).toBeVisible();
+  await expect(d.getByRole("status")).toHaveText("7 visuels");
+  await expect(d.getByRole("progressbar")).toHaveCount(0);
+  await expect(d.getByRole("radio", { name: GATHERER_FRENCH })).toHaveAccessibleDescription(
+    /Gatherer · FR/,
+  );
+  const order = await d.getByRole("radio").evaluateAll((all) => all.map((r) => r.ariaLabel));
+  expect(order.slice(4)).toEqual([
+    "Ninth Edition, 9ED a, français",
+    "Ninth Edition, 9ED b, français",
+    "Ninth Edition, 9ED c, anglais",
+  ]);
+});
+
+test("Gatherer E4 : une panne garde les visuels, Réessayer ne relance que Gatherer", async ({
+  page,
+}) => {
+  const scryfall = await mockScryfall(page);
+  const helper = await mockHelper(page);
+  helper.answer = "down";
+  await prepare(page, "1 Sol Ring");
+  const d = await openGallery(page);
+  await expect(d.getByRole("alert")).toContainText("Gatherer ne répond pas.");
+  await expect(d.getByRole("radio")).toHaveCount(6);
+  const before = scryfall.printRequests;
+  helper.answer = "ok";
+  await d.getByRole("button", { name: "Réessayer" }).click();
+  await expect(d.getByRole("status")).toHaveText("7 visuels");
+  await expect(d.getByRole("radio")).toHaveCount(7);
+  await expect(d.getByRole("alert")).toHaveCount(0);
+  expect(scryfall.printRequests).toBe(before);
+});
+
+test("Gatherer E4 : une carte absente le dit, sans bouton", async ({ page }) => {
+  await mockScryfall(page);
+  const helper = await mockHelper(page);
+  helper.answer = "absent";
+  await prepare(page, "1 Sol Ring");
+  const d = await openGallery(page);
+  await expect(d.getByText("Gatherer n'a pas cette carte")).toBeVisible();
+  await expect(d.getByRole("radio")).toHaveCount(4);
+  await expect(d.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
+});
+
+test("Gatherer E5 : une panne de Scryfall n'empêche pas Gatherer", async ({ page }) => {
+  const scryfall = await mockScryfall(page);
+  await mockHelper(page);
+  await prepare(page, "1 Sol Ring");
+  scryfall.failSecondPage = true;
+  const d = await openGallery(page);
+  await expect(d.getByRole("alert")).toContainText("échoué");
+  await expect(d.getByRole("radio")).toHaveCount(5);
+  scryfall.failSecondPage = false;
+  await d.getByRole("button", { name: "Réessayer" }).click();
+  await expect(d.getByRole("status")).toHaveText("7 visuels");
+});
+
+test("Gatherer E6 : une édition se choisit, reste après rechargement et s'imprime", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  const helper = await mockHelper(page);
+  await prepare(page, "2 Sol Ring");
+  await chooseGatherer(page);
+  await expect(editionLine(page)).toContainText("9ED a · FR");
+  await expect(editionLine(page)).toContainText("Gatherer");
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await page.reload();
+  await expect(editionLine(page)).toContainText("9ED a · FR");
+  await expect(page.getByRole("img", { name: "Sol Ring" })).toHaveAttribute(
+    "src",
+    `https://gatherer-static.wizards.com/Cards/${GATHERER_FILE("a")}`,
+  );
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Créer le PDF" }).click();
+  await waiting;
+  expect(helper.images).toBe(1);
+});
+
+for (const status of [200, 404]) {
+  test(`Gatherer E7 : sans l'aide (page du site en ${status}), le PDF dit quoi faire`, async ({
+    page,
+  }) => {
+    await mockScryfall(page);
+    await mockHelper(page);
+    await prepare(page, "1 Sol Ring");
+    await chooseGatherer(page);
+    await page.route(/\/aide\//, (route) =>
+      route.fulfill({ status, contentType: "text/html", body: "<h1>accueil</h1>" }),
+    );
+    await page.reload();
+    await expect(editionLine(page)).toContainText("Gatherer");
+    await page.getByRole("button", { name: "Créer le PDF" }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "Ce deck contient des visuels de Gatherer. Ouvre le site avec son lanceur pour créer le PDF.",
+    );
+  });
+}
