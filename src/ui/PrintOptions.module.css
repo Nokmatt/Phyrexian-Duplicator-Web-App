@@ -54,6 +54,7 @@
 }
 
 .field input[type="range"] {
+  height: var(--control);
   width: 100%;
   min-width: 0;
   accent-color: var(--accent);

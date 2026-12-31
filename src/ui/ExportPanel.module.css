@@ -82,3 +82,10 @@
   margin: 0;
   color: var(--danger);
 }
+
+/* Au doigt, la bordure s'ajoute aux 44 px au lieu de les entamer. */
+@media (pointer: coarse) {
+  .modes label {
+    min-height: var(--control);
+  }
+}

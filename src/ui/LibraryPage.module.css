@@ -221,6 +221,12 @@
 }
 
 @media (max-width: 51.875rem) {
+  .date {
+    display: none;
+  }
+}
+
+@media (max-width: 41.25rem) {
   .deck {
     grid-template-areas:
       "cover name name menu"
@@ -233,18 +239,12 @@
     font-size: 1.0625rem;
   }
 
-  .date {
-    display: none;
-  }
-
   .cover img {
     left: 0.9375rem;
     width: 4rem;
     height: 5.5625rem;
   }
-}
 
-@media (max-width: 41.25rem) {
   .sheet label {
     flex: 1 0 100%;
   }
