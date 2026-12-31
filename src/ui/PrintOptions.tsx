@@ -165,6 +165,14 @@ export function PrintOptions({ disabled, pages, problems }: Props) {
             >
               {texts.rulerShort}
             </Toggle>
+            <Toggle
+              checked={custom.light}
+              icon="light"
+              onChange={(checked) => change({ light: checked })}
+              title={texts.lightHint}
+            >
+              {texts.light}
+            </Toggle>
           </fieldset>
         </div>
         <p className={styles.hint}>{texts.fixed}</p>

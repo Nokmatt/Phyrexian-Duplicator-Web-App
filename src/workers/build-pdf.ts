@@ -7,6 +7,7 @@ import {
   StandardFonts,
 } from "@cantoo/pdf-lib";
 import { CARD, PAGE, type PrintPage, type Segment } from "../domain/sheet.ts";
+import { isPng } from "./lighten.ts";
 
 export type PdfInput = {
   pages: PrintPage[];
@@ -18,7 +19,6 @@ export type PdfInput = {
 const RULER = { width: 0.5, tick: 3 };
 /** Images téléchargées en même temps. */
 const READ_AHEAD = 4;
-const PNG_START = [0x89, 0x50, 0x4e, 0x47];
 const JPEG_START = [0xff, 0xd8, 0xff];
 
 function startsWith(bytes: Uint8Array, signature: number[]): boolean {
@@ -27,7 +27,7 @@ function startsWith(bytes: Uint8Array, signature: number[]): boolean {
 
 /** Incorpore l'image d'origine. Le format vient des octets, car une adresse peut mentir. */
 function embed(pdf: Pdf, bytes: Uint8Array): Promise<PDFImage> {
-  if (startsWith(bytes, PNG_START)) return pdf.embedPng(bytes);
+  if (isPng(bytes)) return pdf.embedPng(bytes);
   if (startsWith(bytes, JPEG_START)) return pdf.embedJpg(bytes);
   throw new Error("Format d'image non pris en charge");
 }

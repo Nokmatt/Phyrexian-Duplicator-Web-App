@@ -31,6 +31,8 @@ export function createPdf(
   pages: PrintPage[],
   onProgress: (done: number, total: number) => void,
   signal: AbortSignal,
+  /** Images PNG enregistrées en JPEG : un fichier bien plus petit. */
+  light = false,
 ): Promise<Blob> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
@@ -70,6 +72,6 @@ export function createPdf(
         resolve(new Blob([message.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }));
       }
     });
-    worker.postMessage({ type: "start", jobId, pages });
+    worker.postMessage({ type: "start", jobId, pages, light });
   });
 }

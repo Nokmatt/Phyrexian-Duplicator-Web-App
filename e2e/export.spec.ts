@@ -272,6 +272,31 @@ test("Dos E1 à E4 : une image de l'appareil devient le dos, reste, puis se reti
   await expect(chosen).toHaveCount(0);
 });
 
+test("Léger E1 à E4 : les PNG passent en JPEG seulement si la pastille est active", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring");
+  const jpegs = async () => {
+    const waiting = page.waitForEvent("download");
+    await create(page).click();
+    const bytes = await readFile(await (await waiting).path());
+    return bytes.toString("latin1").split("/DCTDecode").length - 1;
+  };
+  await page.getByLabel("Personnalisé").check();
+  expect(await jpegs()).toBe(0);
+  await page.getByLabel("Fichier léger").check();
+  await expect(page.getByText(READY)).toHaveCount(0);
+  expect(await jpegs()).toBe(1);
+
+  await page.reload();
+  // Massicot garde toujours les images d'origine.
+  await expect(page.getByLabel("Massicot (cartes collées)")).toBeChecked();
+  expect(await jpegs()).toBe(0);
+  await page.getByLabel("Personnalisé").check();
+  await expect(page.getByLabel("Fichier léger")).toBeChecked();
+});
+
 test("un double clic ne lance qu'un seul export", async ({ page }) => {
   const network = await mockScryfall(page, { imageDelay: 300 });
   const downloads = recordDownloads(page);

@@ -313,6 +313,8 @@ export type Texts = {
     duplexHint: string;
     ruler: string;
     rulerShort: string;
+    light: string;
+    lightHint: string;
     back: Record<"choose" | "change" | "classic" | "current" | "failed", string>;
     resetMassicot: string;
     resetDesktop: string;
@@ -714,6 +716,8 @@ export const fr = {
     duplexHint:
       "Retourne la feuille sur le bord long. Une carte à une seule face reçoit le dos classique, ou le tien.",
     rulerShort: "Mire de 50 mm",
+    light: "Fichier léger",
+    lightHint: "Images en JPEG de haute qualité : un fichier bien plus petit, créé plus vite",
     back: {
       choose: "Choisir un autre dos",
       change: "Changer le dos",

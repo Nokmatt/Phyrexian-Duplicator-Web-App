@@ -140,6 +140,8 @@ const ACTIONS = {
   /** Deux feuilles dos à dos, puis une règle. */
   duplex: "M4.5 5.5h6v13h-6zM13.5 5.5h6v13h-6zM12 3.5v17",
   ruler: "M3.5 8.5h17v7h-17zM7.5 8.5v3M12 8.5v4M16.5 8.5v3",
+  /** Une feuille et une flèche vers le bas : un fichier moins lourd. */
+  light: "M6 3.5h8l4 4v13H6zM12 9v7M9.5 13.5l2.5 2.5 2.5-2.5",
 } as const;
 
 /** Une carte avec une croix rouge : la suppression d'une carte entière. */

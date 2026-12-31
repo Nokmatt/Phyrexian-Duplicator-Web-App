@@ -119,6 +119,7 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
           if (!signal.aborted) setJob({ state: "running", done, total });
         },
         signal,
+        settings.light,
       );
       if (signal.aborted) return;
       releaseFile();

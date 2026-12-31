@@ -169,6 +169,6 @@ test("réglages relus : les valeurs illisibles reprennent celles de Massicot", (
   expect(readPrintSettings({ gapMm: 2, marks: "x", thicknessMm: "gros", duplex: 1 })).toEqual(
     custom({ gapMm: 2 }),
   );
-  const saved = custom({ marks: "short", duplex: true, ruler: true, offsetXMm: -1 });
+  const saved = custom({ marks: "short", duplex: true, ruler: true, light: true, offsetXMm: -1 });
   expect(readPrintSettings(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
 });

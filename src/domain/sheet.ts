@@ -25,6 +25,8 @@ export type PrintSettings = Record<PrintField, number> & {
   duplex: boolean;
   /** Mire de 50 mm sur la première feuille, pour vérifier l'échelle de l'imprimante. */
   ruler: boolean;
+  /** Images en JPEG : un fichier bien plus petit. */
+  light: boolean;
 };
 
 export const MASSICOT: PrintSettings = {
@@ -39,6 +41,7 @@ export const MASSICOT: PrintSettings = {
   backOffsetXMm: 0,
   backOffsetYMm: 0,
   ruler: false,
+  light: false,
 };
 /** Rendu de l'application de bureau. */
 export const HISTORIQUE: PrintSettings = { ...MASSICOT, gapMm: 0.508, marks: "short" };
@@ -115,6 +118,7 @@ export function readPrintSettings(raw: unknown): PrintSettings {
   if (saved.marks === "short" || saved.marks === "none") settings.marks = saved.marks;
   settings.duplex = saved.duplex === true;
   settings.ruler = saved.ruler === true;
+  settings.light = saved.light === true;
   return settings;
 }
 

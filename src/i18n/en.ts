@@ -358,6 +358,8 @@ export const en: Texts = {
     duplexHint:
       "Flip the sheet on the long edge. A single-faced card gets the classic back, or yours.",
     rulerShort: "50 mm ruler",
+    light: "Light file",
+    lightHint: "High quality JPEG images: a much smaller file, created faster",
     back: {
       choose: "Choose another back",
       change: "Change the back",
