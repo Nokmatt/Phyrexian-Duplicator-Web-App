@@ -16,7 +16,7 @@
 
 - **Couleurs, espacements et arrondis** : uniquement les variables de `src/app/theme.css`. Bouton principal : `data-variant="primary"`, un seul par écran.
 - **Cinq états** pour chaque donnée chargée : vide, attente, partiel, erreur, succès. Une réponse visible en moins de 0,1 s après un clic.
-- **Une barre à chaque chargement** : `LoadingBar` (`src/ui/LoadingBar.tsx`), avec un pourcentage dès que la durée se mesure. Jamais un texte seul.
+- **Une barre à chaque chargement** : `LoadingBar` (`src/ui/LoadingBar.tsx`), avec un pourcentage dès que la durée se mesure, et toujours le temps passé. Jamais un texte seul.
 - **Rien ne saute** : la place des images et des messages est réservée. Vérifier 320, 390, 768 et 1 440 px.
 - **Sobre** : pas de fenêtre surgissante pour une information, pas d'animation décorative, une phrase courte par message.
 

@@ -12,10 +12,8 @@
   color: var(--text-muted);
 }
 
-.detail progress {
-  flex: 0 1 10rem;
-  height: 0.5rem;
-  accent-color: var(--accent);
+.loading {
+  flex: 0 1 16rem;
 }
 
 /* Deux choix côte à côte ; un trait rouge marque le choix en cours. */

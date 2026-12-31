@@ -327,14 +327,19 @@ export async function findCards(
 ): Promise<LookupResult> {
   const request = createClient(options);
   const { signal } = options;
-  let steps = 0;
   let progress = 0;
-  /** Une étape faite. `left` : ce qui reste, estimé au mieux, donc corrigé à chaque phase. */
+  /** Part déjà comptée de l'étape en cours. */
+  let counted = 0;
+  /**
+   * Avance de `part` dans l'étape en cours. `left` : les étapes d'après, estimées au mieux.
+   * Chaque avancée prend sa part de ce qui reste : la barre bouge toujours, même quand
+   * l'estimation grandit en route.
+   */
   const advance = (left: number, part = 1) => {
-    const done = steps + part;
-    progress = Math.max(progress, done / (done + Math.max(left, 0) + 1 - part));
+    const delta = part - counted;
+    progress += ((1 - progress) * delta) / (delta + 1 - part + Math.max(left, 0) || 1);
+    counted = part === 1 ? 0 : part;
     options.onProgress?.(progress);
-    if (part === 1) steps += 1;
   };
 
   // Une demande par clé : les doublons partagent le même tirage, dans l'ordre d'entrée.

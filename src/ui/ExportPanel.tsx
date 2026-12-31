@@ -5,6 +5,7 @@ import type { CardFace } from "../domain/card.ts";
 import { listSurfaces, MASSICOT, planPages, printProblems } from "../domain/sheet.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./ExportPanel.module.css";
+import { LoadingBar } from "./LoadingBar.tsx";
 import { PrintOptions, PrintProblems } from "./PrintOptions.tsx";
 
 const MODES = ["massicot", "custom"] as const;
@@ -102,7 +103,9 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
       <div className={styles.detail}>
         {isRunning ? (
           <>
-            <progress aria-label={texts.running} max={job.total} value={job.done} />
+            <div className={styles.loading}>
+              <LoadingBar label={texts.running} value={job.total > 0 ? job.done / job.total : 0} />
+            </div>
             <span>{texts.progress(job.done, job.total)}</span>
           </>
         ) : (

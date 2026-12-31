@@ -8,14 +8,49 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Dessinée par nous : la barre du navigateur a une partie vide blanche, même en sombre. */
 .loading progress {
   flex: 1;
   min-width: 0;
-  height: 0.5rem;
-  accent-color: var(--accent);
+  height: 0.375rem;
+  border: 0;
+  border-radius: var(--radius);
+  appearance: none;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.loading progress::-webkit-progress-bar {
+  background: none;
+}
+
+.loading progress::-webkit-progress-value {
+  background: var(--accent);
+  transition: inline-size 0.3s;
+}
+
+.loading progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
+/* Durée inconnue : un segment va et vient. */
+.loading progress:indeterminate {
+  background: linear-gradient(var(--accent) 0 0) 0 / 30% 100% no-repeat var(--border);
+  animation: sweep 1.2s ease-in-out infinite alternate;
+}
+
+.loading progress:indeterminate::-moz-progress-bar {
+  background: none;
+}
+
+@keyframes sweep {
+  to {
+    background-position-x: 100%;
+  }
 }
 
 .loading span {
-  min-width: 3.5ch;
+  min-width: 10ch;
   text-align: end;
+  white-space: nowrap;
 }

@@ -113,7 +113,7 @@ test("plan 4, partiel : cartes absentes et lignes non comprises sont signalées"
 });
 
 test("la recherche des cartes montre une barre qui avance, puis la retire", async ({ page }) => {
-  await mockScryfall(page, { delay: 200 });
+  await mockScryfall(page, { delay: 700 });
   await page.goto("/");
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await list(page).fill(Array.from({ length: 100 }, (_, index) => `1 Card ${index}`).join("\n"));
@@ -129,6 +129,7 @@ test("la recherche des cartes montre une barre qui avance, puis la retire", asyn
   await button(page).click();
   const bar = page.getByRole("progressbar", { name: "Recherche des cartes…" });
   await expect(bar).toBeVisible();
+  await expect(bar.locator("+ span")).toHaveText(/^\d+ % · 1 s$/);
   await expect(status(page)).toHaveText("100 cartes prêtes", { timeout: 30_000 });
   const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
   expect(seen.length).toBeGreaterThanOrEqual(3);
