@@ -36,21 +36,24 @@ export function Layout() {
       </a>
       <header className={styles.header}>
         <Link className={styles.brand} to="/">
-          <img alt="" height={48} src="/logos/foundry.webp" width={48} />
+          <img alt="" height={38} src="/logos/foundry.webp" width={38} />
           <span>{layout.brand}</span>
         </Link>
         <nav aria-label={layout.navigation} className={styles.nav}>
           <Link to="/">
-            <img alt="" height={32} src="/logos/duplicator.webp" width={32} />
+            <img alt="" height={26} src="/logos/duplicator.webp" width={26} />
             {layout.duplicator}
           </Link>
-          <Link to="/library">{layout.library}</Link>
+          <Link to="/library">
+            <img alt="" height={26} src="/logos/decks.webp" width={26} />
+            {layout.library}
+          </Link>
           <Link to="/incubator">
-            <img alt="" height={32} src="/logos/incubator.webp" width={32} />
+            <img alt="" height={26} src="/logos/incubator.webp" width={26} />
             {layout.incubator}
           </Link>
           <Link to="/augur">
-            <img alt="" height={32} src="/logos/augur.webp" width={32} />
+            <img alt="" height={26} src="/logos/augur.webp" width={26} />
             {layout.augur}
           </Link>
         </nav>

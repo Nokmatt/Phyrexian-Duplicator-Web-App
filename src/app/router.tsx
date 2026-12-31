@@ -38,7 +38,7 @@ const duplicatorRoute = createRoute({
     const texts = useTexts().layout;
     return (
       <>
-        <PageTitle slogan={texts.slogans.duplicator} title={texts.duplicator} />
+        <PageTitle tool="duplicator" slogan={texts.slogans.duplicator} title={texts.duplicator} />
         <DuplicatorPage />
       </>
     );
@@ -52,7 +52,7 @@ const incubatorRoute = createRoute({
     const texts = useTexts().layout;
     return (
       <>
-        <PageTitle slogan={texts.slogans.incubator} title={texts.incubator} />
+        <PageTitle tool="incubator" slogan={texts.slogans.incubator} title={texts.incubator} />
         <p>{texts.incubatorSoon}</p>
       </>
     );
@@ -66,7 +66,7 @@ const augurRoute = createRoute({
     const texts = useTexts().layout;
     return (
       <>
-        <PageTitle slogan={texts.slogans.augur} title={texts.augur} />
+        <PageTitle tool="augur" slogan={texts.slogans.augur} title={texts.augur} />
         <p>{texts.augurSoon}</p>
       </>
     );
@@ -80,7 +80,7 @@ const libraryRoute = createRoute({
     const texts = useTexts().library;
     return (
       <>
-        <PageTitle slogan={texts.slogan} title={texts.title} />
+        <PageTitle tool="decks" slogan={texts.slogan} title={texts.title} />
         <LibraryPage />
       </>
     );

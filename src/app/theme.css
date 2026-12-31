@@ -1,43 +1,72 @@
 /*
- * Couleurs du cahier (EXI-04) : ivoire #fff1da, obsidienne #151519, vermillon #e62c32.
- * Les autres tons en sont dérivés : taupe pour les bords, lie-de-vin pour les surfaces.
- * Les écrans utilisent ces variables, jamais une couleur en dur, et ne teintent jamais une carte.
+ * Direction artistique de Foundry : obsidienne, ivoire, vermillon, lignes fines, angles à peine adoucis.
+ * Les cartes passent d'abord : les écrans utilisent ces variables, jamais une valeur en dur,
+ * et ne teintent jamais une carte ni un symbole de mana. Règles d'usage : docs/apparence.md.
  */
 :root {
   color-scheme: dark;
-  --ivory: #fff1da;
-  --obsidian: #151519;
-  --vermilion: #e62c32;
-  --bg: var(--obsidian);
-  --surface: #1f1b20;
-  --surface-raised: #2d2429;
-  --border: #8d7970;
-  --text: var(--ivory);
-  --text-muted: #cbb9a9;
-  --accent: var(--vermilion);
-  /* Vermillon un peu assombri : le blanc y atteint un contraste de 4,5:1. */
-  --accent-fill: #d5262c;
-  --on-accent: #ffffff;
+  --bg: #141316;
+  /* En-tête, champs et boutons. */
+  --surface: #1b191d;
+  /* Menus, messages et places réservées. */
+  --surface-raised: #201e22;
+  --hover: #312d31;
+  /* Bandeau du nom d'une carte. */
+  --band: #28252a;
+  /* Séparateur, bord d'un bouton, puis bord d'un champ (3:1 au moins sur son fond). */
+  --line: #373338;
+  --rim: #534b4c;
+  --border: #7a6e6e;
+  --text: #f2ebe0;
+  --title: #fff0d6;
+  --text-muted: #beb5ae;
+  --accent: #ed3a40;
+  --accent-fill: #c7242b;
+  --accent-hover: #d5262c;
+  --on-accent: #fffaf6;
   --danger: #ff9a93;
+  --ok: #89c5a5;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 1rem;
   --space-4: 1.5rem;
   --space-5: 2.5rem;
-  --radius: 0.75rem;
-  --font: system-ui, "Segoe UI", sans-serif;
+  --gutter: clamp(0.75rem, 3vw, 2.75rem);
+  --page: 102.5rem;
+  --radius: 3px;
+  /* Hauteur visible d'une commande. Au toucher, elle devient la zone de 44 px. */
+  --control: 2.0625rem;
+  --target: 2.75rem;
+  --font: "Segoe UI", system-ui, sans-serif;
+  --font-title: Georgia, serif;
+  --text-small: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-section: 1.0625rem;
   --duration: 160ms;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: var(--ivory);
+  --bg: #f6f3eb;
   --surface: #fffaf1;
-  --surface-raised: #f5e2c6;
-  --border: #85705f;
-  --text: var(--obsidian);
-  --text-muted: #5c4a42;
-  --danger: #a3161c;
+  --surface-raised: #ece8de;
+  --hover: #e2dace;
+  --band: #e9e3d9;
+  --line: #d5cabc;
+  --rim: #a6998d;
+  --border: #8a7d70;
+  --text: #201c21;
+  --title: #2d2120;
+  --text-muted: #675f5b;
+  --accent: #b72128;
+  --danger: #ab131c;
+  --ok: #337354;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control: var(--target);
+  }
 }
 
 * {
@@ -49,52 +78,109 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  line-height: 1.5;
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
 }
 
 main {
-  max-width: 90rem;
-  margin-inline: auto;
-  padding: var(--space-4) var(--space-3);
+  padding: 0 max(var(--gutter), (100% - var(--page)) / 2 + var(--gutter)) var(--space-4);
 }
 
 h1 {
-  font-size: clamp(1.75rem, 1.2rem + 2.5vw, 2.75rem);
-  line-height: 1.15;
+  margin: var(--space-4) 0 var(--space-3);
+  color: var(--title);
+  font: 600 1.875rem / 1.12 var(--font-title);
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  color: var(--title);
+  font-size: var(--text-section);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+a {
+  color: var(--text);
 }
 
 button,
 input,
 select,
 textarea {
-  font: inherit;
   color: inherit;
+  font: inherit;
+}
+
+/* Un doigt sur un champ de moins de 16 px ferait zoomer la page sur iPhone. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
 }
 
 button {
-  min-height: 2.75rem;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  /* Un bouton a la largeur de son libellé, même dans une grille. */
+  justify-self: start;
+  min-height: var(--control);
+  padding: 0 0.75rem;
+  border: 1px solid var(--rim);
   border-radius: var(--radius);
-  background: var(--surface-raised);
+  background: var(--surface);
+  font-size: var(--text-small);
+  font-weight: 500;
   cursor: pointer;
-  transition: border-color var(--duration);
+  transition: background-color var(--duration);
 }
 
 button:hover {
-  border-color: var(--accent);
+  background: var(--hover);
 }
 
+/* L'action de l'étape : une seule par écran, reconnaissable à son angle coupé. */
 button[data-variant="primary"] {
-  border-color: transparent;
+  min-height: max(2.1875rem, var(--control));
+  padding: 0 1.0625rem;
+  border: 0;
   background: var(--accent-fill);
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
   color: var(--on-accent);
   font-weight: 600;
 }
 
+button[data-variant="primary"]:hover {
+  background: var(--accent-hover);
+}
+
+button:is(:disabled, [aria-disabled="true"]),
+button[data-variant="primary"]:is(:disabled, [aria-disabled="true"]) {
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  cursor: default;
+}
+
 :focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* L'angle coupé masquerait un contour extérieur. */
+button[data-variant="primary"]:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
+}
+
+@media (max-width: 41.25rem) {
+  h1 {
+    font-size: 1.625rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -102,8 +188,4 @@ button[data-variant="primary"] {
     transition: none;
     animation: none;
   }
-}
-
-a {
-  color: var(--text);
 }

@@ -1,10 +1,15 @@
 import styles from "./PageTitle.module.css";
 
-/** Titre d'un onglet et son slogan. */
-export function PageTitle({ title, slogan }: { title: string; slogan: string }) {
+type Tool = "duplicator" | "decks" | "incubator" | "augur";
+
+/** Titre d'un onglet, précédé du même emblème que dans la navigation, et son slogan. */
+export function PageTitle({ tool, title, slogan }: { tool: Tool; title: string; slogan: string }) {
   return (
     <div className={styles.title}>
-      <h1>{title}</h1>
+      <h1>
+        <img alt="" height={34} src={`/logos/${tool}.webp`} width={34} />
+        {title}
+      </h1>
       <p>{slogan}</p>
     </div>
   );

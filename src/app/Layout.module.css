@@ -1,59 +1,78 @@
 /* Le pied de page reste en bas de l'écran, même quand la page est courte. */
 .shell {
   display: grid;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: auto 1fr auto;
   grid-template-columns: minmax(0, 1fr);
   min-height: 100dvh;
 }
 
-.shell > main {
-  width: 100%;
-}
-
 .header {
   display: flex;
-  flex-wrap: wrap;
+  gap: 0 clamp(1rem, 2.4vw, 2.25rem);
   align-items: center;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 3px solid var(--accent);
+  min-height: 3.75rem;
+  padding-inline: max(var(--gutter), (100% - var(--page)) / 2 + var(--gutter));
+  border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 
 .header a {
   display: inline-flex;
-  align-items: center;
   gap: var(--space-2);
-  min-height: 2.75rem;
-  color: var(--text);
+  align-items: center;
+  min-height: var(--target);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .brand {
-  font-size: 1.125rem;
-  font-weight: 700;
+  color: var(--title);
+  font: 600 1.1875rem / 1 var(--font-title);
+  letter-spacing: -0.02em;
 }
 
 .nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
+  gap: clamp(1rem, 2.1vw, 2.25rem);
+  align-self: stretch;
 }
 
 .nav a {
-  border-bottom: 3px solid transparent;
+  position: relative;
+  color: var(--text-muted);
+  font-weight: 500;
 }
 
 .nav a:hover,
 .nav a[aria-current="page"] {
-  border-bottom-color: var(--accent);
+  color: var(--title);
+}
+
+/* Onglet actif : un trait et sa pointe, posés sur le filet de l'en-tête. */
+.nav a[aria-current="page"]::before,
+.nav a[aria-current="page"]::after {
+  position: absolute;
+  background: var(--accent);
+  content: "";
+}
+
+.nav a[aria-current="page"]::before {
+  inset: auto 0 -1px;
+  height: 2px;
+}
+
+.nav a[aria-current="page"]::after {
+  bottom: -3px;
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
 }
 
 .settings {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
   margin-inline-start: auto;
 }
 
@@ -62,61 +81,21 @@
 }
 
 /* Petit dessin, mais zone de clic de 44 px. */
-.flag {
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  padding: 0;
-  border-color: transparent;
-  background: none;
-}
-
-.flag svg {
-  border-radius: 2px;
-  outline: 1px solid var(--border);
-}
-
+.flag,
 .switch {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 3.75rem;
-  padding: 0 0.5rem;
+  min-height: var(--target);
+  padding: 0;
   border: 0;
   background: none;
 }
 
-/* La piste, puis le rond placé sur le soleil ou sur la lune. */
-.switch::before,
-.switch::after {
-  position: absolute;
-  content: "";
+.flag {
+  width: var(--target);
 }
 
-.switch::before {
-  inset: 0.5rem 0;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-raised);
-}
-
-.switch::after {
-  top: 0.625rem;
-  left: 0.125rem;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 50%;
-  background: var(--accent-fill);
-  transition: transform var(--duration);
-}
-
-.switch[data-theme-shown="dark"]::after {
-  transform: translateX(2rem);
-}
-
-.switch:hover::before {
-  border-color: var(--accent);
+.flag svg {
+  border-radius: 1px;
+  outline: 1px solid var(--rim);
 }
 
 .switch svg {
@@ -124,9 +103,55 @@
   color: var(--text-muted);
 }
 
+.flag:hover svg {
+  outline-color: var(--accent);
+}
+
+.switch {
+  position: relative;
+  justify-content: space-between;
+  width: 3.25rem;
+  padding: 0 0.5625rem;
+}
+
+.flag:hover,
+.switch:hover {
+  background: none;
+}
+
+/* La piste, puis le rond placé sur le soleil ou sur la lune. */
+.switch::before,
+.switch::after {
+  position: absolute;
+  border-radius: 999px;
+  content: "";
+}
+
+.switch::before {
+  inset: 0.625rem 0.25rem;
+  border: 1px solid var(--border);
+}
+
+.switch::after {
+  top: 0.8125rem;
+  left: 0.4375rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  background: var(--hover);
+  transition: transform var(--duration);
+}
+
+.switch[data-theme-shown="dark"]::after {
+  transform: translateX(1.25rem);
+}
+
+.switch:hover::before {
+  border-color: var(--accent);
+}
+
 .switch[data-theme-shown="light"] svg:first-child,
 .switch[data-theme-shown="dark"] svg:last-child {
-  color: var(--on-accent);
+  color: var(--title);
 }
 
 .skip {
@@ -135,9 +160,52 @@
   z-index: 1;
   padding: var(--space-2) var(--space-3);
   background: var(--surface-raised);
-  color: var(--text);
 }
 
 .skip:not(:focus) {
   clip-path: inset(50%);
+}
+
+@media (max-width: 60rem) {
+  .brand span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
+/* Téléphone : la marque et les réglages, puis les onglets sur toute la largeur. */
+@media (max-width: 41.25rem) {
+  .header {
+    flex-wrap: wrap;
+    padding-top: var(--space-1);
+  }
+
+  .brand {
+    font-size: 0.9375rem;
+  }
+
+  .brand img {
+    width: 1.9375rem;
+    height: 1.9375rem;
+  }
+
+  .brand span {
+    position: static;
+    clip-path: none;
+  }
+
+  .nav {
+    flex: 1 0 100%;
+    gap: var(--space-1);
+    order: 1;
+  }
+
+  .nav a {
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1875rem;
+    justify-content: center;
+    min-height: 3.4375rem;
+    font-size: 0.75rem;
+  }
 }

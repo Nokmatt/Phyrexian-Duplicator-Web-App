@@ -39,7 +39,7 @@ export function LegalPage({ page }: { page: LegalPageId }) {
   }
   const content = texts.pages[page];
   return (
-    <article>
+    <article className={styles.page}>
       <p className={styles.banner} role="note">
         {texts.banner}
       </p>

@@ -11,10 +11,6 @@
   margin: 0;
 }
 
-.panel h2 {
-  font-size: 1.25rem;
-}
-
 .summary,
 .message {
   color: var(--text-muted);
@@ -59,9 +55,6 @@
 }
 
 .actions button[aria-disabled="true"] {
-  border-color: var(--border);
-  background: var(--surface-raised);
-  color: var(--text-muted);
   cursor: progress;
 }
 

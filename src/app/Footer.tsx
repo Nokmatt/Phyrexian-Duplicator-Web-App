@@ -5,7 +5,7 @@ import styles from "./Footer.module.css";
 export function Footer() {
   const texts = useTexts().layout;
   return (
-    <>
+    <div className={styles.bottom}>
       <nav aria-label={texts.legalNav} className={styles.links}>
         <Link to="/legal/conditions">{texts.legal.conditions}</Link>
         <Link to="/legal/mentions">{texts.legal.mentions}</Link>
@@ -15,7 +15,7 @@ export function Footer() {
         <Link to="/legal/credits">{texts.legal.credits}</Link>
         <Link to="/legal/contact">{texts.legal.contact}</Link>
       </nav>
-      <footer className={styles.footer}>{texts.unofficial}</footer>
-    </>
+      <footer>{texts.unofficial}</footer>
+    </div>
   );
 }

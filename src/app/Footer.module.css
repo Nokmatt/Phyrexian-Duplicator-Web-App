@@ -1,17 +1,28 @@
+.bottom {
+  margin-inline: max(var(--gutter), (100% - var(--page)) / 2 + var(--gutter));
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: 0.71875rem;
+  text-align: center;
+}
+
+.bottom footer {
+  padding-block: var(--space-1) 0.75rem;
+}
+
 .links {
   display: flex;
   flex-wrap: wrap;
+  gap: 0 0.6875rem;
   justify-content: center;
-  gap: 0 var(--space-3);
-  padding: var(--space-5) var(--space-3) 0;
-  font-size: 0.75rem;
 }
 
 .links a {
   display: inline-flex;
   align-items: center;
   min-height: 1.5rem;
-  color: var(--text-muted);
+  color: inherit;
   text-decoration: none;
 }
 
@@ -19,11 +30,4 @@
 .links a[aria-current="page"] {
   color: var(--text);
   text-decoration: underline;
-}
-
-.footer {
-  padding: var(--space-1) var(--space-3) var(--space-2);
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  text-align: center;
 }
