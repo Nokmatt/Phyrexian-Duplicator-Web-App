@@ -130,7 +130,7 @@ export const legalFr: LegalTexts = {
         {
           heading: "Images",
           paragraphs: [
-            "Les images de cartes sont fournies par Scryfall. Les noms de cartes et les images sont demandés à Scryfall.",
+            "Les images de cartes viennent de Scryfall. Quand l'aide locale est lancée, elles viennent aussi de Gatherer et du site de Wizards of the Coast. Aucun de ces sites n'est partenaire de celui-ci.",
           ],
         },
         {

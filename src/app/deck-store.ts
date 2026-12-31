@@ -77,7 +77,7 @@ type DeckState = {
   reloadExternal: () => Promise<void>;
   /** Fait d'un deck de la bibliothèque le deck en cours, enregistré comme tel. */
   openDeck: (snapshot: StoredDeckSnapshot) => void;
-  /** Vide le Duplicator et ce que le navigateur en garde. « Mes decks » reste intact. */
+  /** Vide le Duplicator et ce que le navigateur en garde. « Vault » reste intact. */
   reset: () => void;
 };
 

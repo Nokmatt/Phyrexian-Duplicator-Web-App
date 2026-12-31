@@ -286,7 +286,7 @@ test("E5: une réserve seule explique quoi cocher", async ({ page }) => {
   await expect(status(page)).toHaveText("2 cartes prêtes");
 });
 
-test("A6: les cases suivent le deck : rechargement, « Mes decks », copie, export et import", async ({
+test("A6: les cases suivent le deck : rechargement, « Vault », copie, export et import", async ({
   page,
 }) => {
   await mockScryfall(page);
@@ -303,7 +303,7 @@ test("A6: les cases suivent le deck : rechargement, « Mes decks », copie, expo
   await page.reload();
   await kept();
 
-  const library = page.getByRole("link", { name: "Mes decks" });
+  const library = page.getByRole("link", { name: "Vault" });
   await library.click();
   await page.getByRole("button", { name: "Enregistrer le deck" }).click();
   await page.getByLabel("Nom du deck").fill("Cases");

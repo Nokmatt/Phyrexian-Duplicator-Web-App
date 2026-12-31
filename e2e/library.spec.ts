@@ -216,7 +216,7 @@ async function mockScryfall(page: Page) {
   );
   return counter;
 }
-const openLibrary = (page: Page) => page.getByRole("link", { name: "Mes decks" }).click();
+const openLibrary = (page: Page) => page.getByRole("link", { name: "Vault" }).click();
 async function saveHere(page: Page, name: string) {
   await openLibrary(page);
   await askToSave(page);

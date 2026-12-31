@@ -10,7 +10,7 @@ export const en: Texts = {
     skip: "Skip to content",
     navigation: "Tools",
     duplicator: "Duplicator",
-    library: "My decks",
+    library: "Vault",
     slogans: {
       duplicator: "Prepare, select & print.",
       incubator: "Create, customize & transform.",
@@ -24,7 +24,7 @@ export const en: Texts = {
     backHome: "Back to home",
     useTheme: { light: "Switch to light mode", dark: "Switch to dark mode" },
     unofficial:
-      "Unofficial fan site, not affiliated with Wizards of the Coast. Images provided by Scryfall.",
+      "Unofficial fan site, not affiliated with Wizards of the Coast. Images from Scryfall, Gatherer and the Wizards website.",
     switchLanguage: "Français",
     languageFailed: "The language could not be loaded. Try again.",
     legalNav: "Legal information",
@@ -81,7 +81,7 @@ export const en: Texts = {
     reset: "Reset",
     resetHint: "Clear the Duplicator",
     resetPrompt:
-      "Clear the whole Duplicator? The list, the chosen visuals and the print settings will be erased. “My decks” does not change.",
+      "Clear the whole Duplicator? The list, the chosen visuals and the print settings will be erased. “Vault” does not change.",
     results: "Cards",
     empty: "The cards from the list will appear here.",
     loading: "Searching for cards…",
@@ -253,7 +253,7 @@ export const en: Texts = {
     reload: "Reload the saved deck",
   },
   library: {
-    title: "My decks",
+    title: "Vault",
     slogan: "Your decks saved on this device.",
     saveCurrent: "Save the deck",
     nameLabel: "Deck name",
@@ -264,7 +264,7 @@ export const en: Texts = {
     cancel: "Cancel",
     nothingToSave: "No current deck: prepare a list in Duplicator first.",
     copyWord: "copy",
-    openPrompt: "The current deck has changes that are not in “My decks”. Replace it?",
+    openPrompt: "The current deck has changes that are not in “Vault”. Replace it?",
     empty: "No deck saved yet.",
     loading: "Loading your decks…",
     errors: {

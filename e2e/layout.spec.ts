@@ -71,7 +71,7 @@ for (const path of ["/", "/incubator", "/augur", "/inconnu"]) {
       await page.setViewportSize(size);
       await page.goto(path);
       await expect(page.getByRole("contentinfo")).toHaveText(
-        "Site de fans non officiel, sans lien avec Wizards of the Coast. Images fournies par Scryfall.",
+        "Site de fans non officiel, sans lien avec Wizards of the Coast. Images issues de Scryfall, de Gatherer et du site de Wizards.",
       );
       const gap = await page.evaluate(() => {
         const footer = document.querySelector("footer")?.getBoundingClientRect().bottom ?? 0;
@@ -124,11 +124,11 @@ for (const [path, french, english] of [
 
 for (const [path, french, english] of [
   ["/", "Duplicator · Phyrexian Foundry", "Duplicator · Phyrexian Foundry"],
-  ["/library", "Mes decks · Phyrexian Foundry", "My decks · Phyrexian Foundry"],
+  ["/library", "Vault · Phyrexian Foundry", "Vault · Phyrexian Foundry"],
   ["/incubator", "Incubator · Phyrexian Foundry", "Incubator · Phyrexian Foundry"],
   ["/augur", "Augur · Phyrexian Foundry", "Augur · Phyrexian Foundry"],
   ["/legal/cookies", "Cookies · Phyrexian Foundry", "Cookies · Phyrexian Foundry"],
-  ["/library/", "Mes decks · Phyrexian Foundry", "My decks · Phyrexian Foundry"],
+  ["/library/", "Vault · Phyrexian Foundry", "Vault · Phyrexian Foundry"],
   ["/inconnu", "Page introuvable · Phyrexian Foundry", "Page not found · Phyrexian Foundry"],
 ] as const) {
   test(`titre de l'onglet de ${path} dans les deux langues`, async ({ page }) => {

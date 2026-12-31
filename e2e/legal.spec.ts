@@ -29,7 +29,7 @@ for (const [path, title] of pagesFr) {
       page.getByText("Texte provisoire, à compléter avant la mise en ligne"),
     ).toBeVisible();
     await expect(page.getByRole("contentinfo")).toHaveText(
-      "Site de fans non officiel, sans lien avec Wizards of the Coast. Images fournies par Scryfall.",
+      "Site de fans non officiel, sans lien avec Wizards of the Coast. Images issues de Scryfall, de Gatherer et du site de Wizards.",
     );
   });
 }
@@ -43,7 +43,7 @@ for (const [path, title] of pagesEn) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
     await expect(page.getByText("Draft text, to be completed before launch")).toBeVisible();
     await expect(page.getByRole("contentinfo")).toHaveText(
-      "Unofficial fan site, not affiliated with Wizards of the Coast. Images provided by Scryfall.",
+      "Unofficial fan site, not affiliated with Wizards of the Coast. Images from Scryfall, Gatherer and the Wizards website.",
     );
   });
 }

@@ -175,7 +175,7 @@ test("projet : le message d'enregistrement ne déplace pas la liste ni les résu
   expect(results.y + results.height).toBeLessThan(field.y);
 });
 
-/** Tout ce que le navigateur garde du site : le deck en cours, « Mes decks » et les réglages. */
+/** Tout ce que le navigateur garde du site : le deck en cours, « Vault » et les réglages. */
 const stored = (page: Page) =>
   page.evaluate(async () => {
     const { name = "" } = (await indexedDB.databases())[0] ?? {};
@@ -198,7 +198,7 @@ const stored = (page: Page) =>
     return result;
   });
 
-test("reset : vide le Duplicator et sa mémoire, garde « Mes decks »", async ({ page }) => {
+test("reset : vide le Duplicator et sa mémoire, garde « Vault »", async ({ page }) => {
   const counter = { requests: 0 };
   await mockScryfall(page, counter);
   const reset = page.getByRole("button", { name: "Reset" });
@@ -208,8 +208,8 @@ test("reset : vide le Duplicator et sa mémoire, garde « Mes decks »", async (
   await prepare.click();
   await expect(status(page)).toHaveText("4 cartes prêtes");
 
-  // Un deck gardé dans « Mes decks » et un réglage d'impression.
-  await page.getByRole("link", { name: "Mes decks" }).first().click();
+  // Un deck gardé dans « Vault » et un réglage d'impression.
+  await page.getByRole("link", { name: "Vault" }).first().click();
   await page.getByRole("button", { name: "Enregistrer le deck" }).click();
   await page.getByLabel("Nom du deck").fill("Essai");
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
@@ -274,8 +274,8 @@ test("un deck déjà enregistré retrouve ses filtres, ses images floues et ses 
   await expect(filter).toBeVisible();
   await expect(blurry).toBeVisible();
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
-  // Le même deck, gardé aussi dans « Mes decks ».
-  await page.getByRole("link", { name: "Mes decks" }).first().click();
+  // Le même deck, gardé aussi dans « Vault ».
+  await page.getByRole("link", { name: "Vault" }).first().click();
   await page.getByRole("button", { name: "Enregistrer le deck" }).click();
   await page.getByLabel("Nom du deck").fill("Ancien");
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
@@ -322,7 +322,7 @@ test("un deck déjà enregistré retrouve ses filtres, ses images floues et ses 
   await expect(blurry).toBeVisible();
   expect(counter.requests).toBe(1);
 
-  await page.getByRole("link", { name: "Mes decks" }).first().click();
+  await page.getByRole("link", { name: "Vault" }).first().click();
   await page.getByRole("button", { name: "Ouvrir" }).click();
   await expect(filter).toBeVisible();
   await expect(blurry).toBeVisible();

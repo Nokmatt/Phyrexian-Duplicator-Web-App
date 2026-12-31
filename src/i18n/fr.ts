@@ -325,7 +325,7 @@ export const fr = {
     skip: "Aller au contenu",
     navigation: "Outils",
     duplicator: "Duplicator",
-    library: "Mes decks",
+    library: "Vault",
     slogans: {
       duplicator: "Préparez, choisissez, imprimez.",
       incubator: "Personnalisez, créez, modifiez.",
@@ -339,7 +339,7 @@ export const fr = {
     backHome: "Revenir à l'accueil",
     useTheme: { light: "Passer en mode clair", dark: "Passer en mode sombre" },
     unofficial:
-      "Site de fans non officiel, sans lien avec Wizards of the Coast. Images fournies par Scryfall.",
+      "Site de fans non officiel, sans lien avec Wizards of the Coast. Images issues de Scryfall, de Gatherer et du site de Wizards.",
     switchLanguage: "English",
     languageFailed: "La langue n'a pas pu être chargée. Réessaie.",
     legalNav: "Informations légales",
@@ -399,7 +399,7 @@ export const fr = {
     reset: "Reset",
     resetHint: "Vider le Duplicator",
     resetPrompt:
-      "Vider tout le Duplicator ? La liste, les visuels choisis et les réglages d'impression seront effacés. « Mes decks » ne change pas.",
+      "Vider tout le Duplicator ? La liste, les visuels choisis et les réglages d'impression seront effacés. « Vault » ne change pas.",
     results: "Cartes",
     empty: "Les cartes de la liste s'afficheront ici.",
     loading: "Recherche des cartes…",
@@ -575,7 +575,7 @@ export const fr = {
     reload: "Recharger le deck enregistré",
   },
   library: {
-    title: "Mes decks",
+    title: "Vault",
     slogan: "Tes decks enregistrés sur cet appareil.",
     saveCurrent: "Enregistrer le deck",
     nameLabel: "Nom du deck",
@@ -586,8 +586,7 @@ export const fr = {
     cancel: "Annuler",
     nothingToSave: "Aucun deck en cours : prépare d'abord une liste dans Duplicator.",
     copyWord: "copie",
-    openPrompt:
-      "Le deck en cours a des changements qui ne sont pas dans « Mes decks ». Le remplacer ?",
+    openPrompt: "Le deck en cours a des changements qui ne sont pas dans « Vault ». Le remplacer ?",
     empty: "Aucun deck enregistré pour l'instant.",
     loading: "Chargement de tes decks…",
     errors: {
