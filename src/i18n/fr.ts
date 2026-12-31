@@ -72,6 +72,12 @@ export type Texts = {
       page: (number: number, total: number) => string;
       pause: (seconds: number) => string;
     };
+    editions: {
+      title: string;
+      label: string;
+      incomplete: (count: number, source: string) => string;
+      noAide: string;
+    };
     ready: (count: number) => string;
     nothingToPrepare: string;
     unavailable: string;
@@ -302,6 +308,13 @@ export const fr = {
       page: (number: number, total: number) => `page ${number} sur ${total}`,
       pause: (seconds: number) =>
         `Scryfall demande une pause de ${seconds} s, la recherche reprend ensuite`,
+    },
+    editions: {
+      title: "Éditions",
+      label: "Recherche de toutes les éditions…",
+      incomplete: (count: number, source: string) =>
+        `${plural(count, "carte incomplète", "cartes incomplètes")} chez ${source}.`,
+      noAide: "Gatherer n'est pas disponible ici : seules les éditions de Scryfall sont proposées.",
     },
     ready: (count: number) => plural(count, "carte prête", "cartes prêtes"),
     nothingToPrepare: "Aucune carte à préparer. Ajoute au moins une ligne à la liste.",

@@ -95,14 +95,21 @@ const PageBody = v.object({
 type ValidEdition = v.InferOutput<typeof GathererPrinting>;
 
 function toPrinting(source: Card, edition: ValidEdition): Printing | null {
-  if (source.faces.length === 0 || edition.faces.length !== source.faces.length) return null;
+  // Une carte que Scryfall ne connaît pas n'a pas encore de face : celles de Gatherer servent.
+  const known = source.faces.length > 0 ? source.faces : edition.faces;
+  if (edition.faces.length !== known.length) return null;
   const accepted = new Set([foldName(source.name), foldName(source.name.split(/\/+/)[0] ?? "")]);
   if (!accepted.has(foldName(edition.oracleName))) return null;
-  const faces = source.faces.map((face, index) => {
+  const faces = known.map((face, index) => {
     const editionFace = edition.faces[index];
     if (editionFace === undefined) return null;
     const url = `${GATHERER_IMAGE_ORIGIN}${editionFace.file}`;
-    return { name: face.name, previewUrl: url, originalUrl: url, parts: face.parts };
+    return {
+      name: face.name,
+      previewUrl: url,
+      originalUrl: url,
+      parts: "parts" in face ? face.parts : undefined,
+    };
   });
   if (faces.includes(null)) return null;
   return {

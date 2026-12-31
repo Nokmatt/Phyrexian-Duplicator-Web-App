@@ -1,111 +1,60 @@
 import type { Card } from "../domain/card.ts";
-import { type Printing, sortPrintings } from "../domain/printing.ts";
+import type { Printing } from "../domain/printing.ts";
+import type { ImageSource } from "../domain/source.ts";
 import { GathererError, hasAide, listGathererPrintings } from "./gatherer.ts";
 import { listPrintings } from "./printings.ts";
 
-export type GathererStep = { lang: "fr" | "en"; page: number; pages: number };
+export type GathererPage = { lang: "fr" | "en"; page: number; pages: number };
 
-/** Une page reçue, d'une source : la liste cumulée, et l'étape de Gatherer si elle existe. */
-export type AllPrintingsStep = {
-  source: "scryfall" | "gatherer";
+export type SourceStep = {
+  /** Tout ce qui est reçu depuis le début de cette recherche. */
   printings: Printing[];
-  progress?: number;
-  gatherer?: GathererStep;
+  /** De 0 à 1. Absent : la source ne donne pas le total. */
+  progress?: number | undefined;
+  page?: GathererPage | undefined;
 };
 
-export type AllPrintingsOptions = {
-  signal?: AbortSignal;
-  /** Recherche Gatherer seule, sur une liste Scryfall déjà reçue (« Réessayer » ne relance que Gatherer). */
-  only?: "gatherer";
-  basePrintings?: Printing[];
-  onStep?: (step: AllPrintingsStep) => void;
-};
+/** `unknown` : la source n'a pas cette carte. `no-aide` : Gatherer ne se lit pas sans l'aide locale. */
+export type SourceOutcome = "done" | "unknown" | "no-aide";
+export type SourceResult = { outcome: SourceOutcome; printings: Printing[] };
 
-/** `down` : panne de Gatherer, visuels déjà reçus gardés. `unknown` : carte absente de Gatherer. */
-export type GathererOutcome = "ok" | "down" | "unknown" | "no-aide";
-
-export type AllPrintingsResult = {
-  printings: Printing[];
-  scryfallFailed: boolean;
-  gatherer: GathererOutcome;
-};
-
-/**
- * Scryfall en entier, puis Gatherer en entier, sans React.
- * Dans la liste, la langue passe avant la source : tout le français d'abord, puis tout l'anglais.
- * Une panne d'une source n'empêche pas l'autre ; le résultat final les distingue.
- * L'abandon (fenêtre fermée) relance l'erreur d'abandon, sans résultat partiel.
- */
-export async function listAllPrintings(
+/** Toutes les éditions d'une carte dans une source. Une panne ou un arrêt lance une erreur. */
+export type SourceSearch = (
   card: Card,
-  options: AllPrintingsOptions = {},
-): Promise<AllPrintingsResult> {
-  const { signal } = options;
-  const aide = hasAide();
-  // Avec les deux sources, chacune vaut la moitié de la barre : elle ne recule jamais.
-  let both = false;
-  void aide.then((present) => {
-    both = present;
-  });
-  // Une panne au milieu a pu laisser des éditions de Gatherer : elles sont relues, donc pas gardées deux fois.
-  let collected: Printing[] =
-    options.only === "gatherer"
-      ? (options.basePrintings ?? []).filter(({ source }) => source !== "gatherer")
-      : [];
-  let scryfallFailed = false;
+  options: { signal: AbortSignal; onStep: (step: SourceStep) => void },
+) => Promise<SourceResult>;
 
-  if (options.only !== "gatherer") {
-    try {
-      const scryfall = await listPrintings(card, {
-        ...(signal ? { signal } : {}),
-        onPage: (printings, progress) => {
-          collected = sortPrintings(printings);
-          options.onStep?.({
-            source: "scryfall",
-            printings: collected,
-            ...(progress !== undefined ? { progress: both ? progress / 2 : progress } : {}),
-          });
-        },
-      });
-      collected = sortPrintings(scryfall);
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      scryfallFailed = true;
-    }
+const searchScryfall: SourceSearch = async (card, { signal, onStep }) => ({
+  outcome: "done",
+  printings: await listPrintings(card, {
+    signal,
+    onPage: (printings, progress) => onStep({ printings, progress }),
+  }),
+});
+
+const searchGatherer: SourceSearch = async (card, { signal, onStep }) => {
+  if (!(await hasAide())) return { outcome: "no-aide", printings: [] };
+  signal.throwIfAborted();
+  try {
+    const printings = await listGathererPrintings(card, {
+      signal,
+      onPage: (found, page) =>
+        onStep({
+          printings: found,
+          // Le français puis l'anglais : chaque langue vaut la moitié.
+          progress: ((page.lang === "fr" ? 0 : 1) + page.page / page.pages) / 2,
+          page,
+        }),
+    });
+    return { outcome: printings.length > 0 ? "done" : "unknown", printings };
+  } catch (error) {
+    if (error instanceof GathererError && error.reason === "unknown")
+      return { outcome: "unknown", printings: [] };
+    throw error;
   }
+};
 
-  const present = await aide;
-  // Sans cela, une fenêtre fermée ici laisserait croire à une liste complète.
-  signal?.throwIfAborted();
-  if (present) {
-    const base = collected;
-    try {
-      const gatherer = await listGathererPrintings(card, {
-        ...(signal ? { signal } : {}),
-        onPage: (found, info) => {
-          collected = sortPrintings([...base, ...found]);
-          const read = ((info.lang === "fr" ? 0 : 1) + info.page / info.pages) / 2;
-          options.onStep?.({
-            source: "gatherer",
-            printings: collected,
-            progress: options.only === "gatherer" ? read : 0.5 + read / 2,
-            gatherer: info,
-          });
-        },
-      });
-      return {
-        printings: sortPrintings([...base, ...gatherer]),
-        scryfallFailed,
-        gatherer: gatherer.length > 0 ? "ok" : "unknown",
-      };
-    } catch (error) {
-      if (error instanceof GathererError) {
-        return { printings: collected, scryfallFailed, gatherer: error.reason };
-      }
-      if (signal?.aborted) throw error;
-      return { printings: collected, scryfallFailed, gatherer: "down" };
-    }
-  }
-
-  return { printings: collected, scryfallFailed, gatherer: "no-aide" };
-}
+export const searchSource: Record<ImageSource, SourceSearch> = {
+  scryfall: searchScryfall,
+  gatherer: searchGatherer,
+};

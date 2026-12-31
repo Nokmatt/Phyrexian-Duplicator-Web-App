@@ -11,6 +11,8 @@ type State = {
   printRequests: number;
   failSecondPage: boolean;
   delaySecondPage: number;
+  /** Faux : seule la lecture de toutes les éditions trouve le français. */
+  frenchForDeck: boolean;
 };
 
 function rawCard(
@@ -50,11 +52,19 @@ const SOL_PAGE_2 = () => [
 const DELVER_FACES = ["Delver of Secrets", "Insectile Aberration"];
 
 async function mockScryfall(page: Page) {
-  const state: State = { printRequests: 0, failSecondPage: false, delaySecondPage: 0 };
+  const state: State = {
+    printRequests: 0,
+    failSecondPage: false,
+    delaySecondPage: 0,
+    frenchForDeck: true,
+  };
   await page.route("https://api.scryfall.com/**", async (route) => {
     const url = route.request().url();
     if (url.includes("/cards/search") && url.includes("unique=prints")) {
-      state.printRequests += 1;
+      // La lecture de toutes les éditions, à distinguer de la recherche du français pour le deck.
+      const isFullRead = /digital|page=2/.test(url);
+      if (!isFullRead && !state.frenchForDeck) return route.fulfill({ status: 404, json: {} });
+      if (isFullRead) state.printRequests += 1;
       const pageParam = new URL(url).searchParams.get("page");
       if (pageParam === "2") {
         if (state.delaySecondPage) await new Promise((r) => setTimeout(r, state.delaySecondPage));
@@ -100,6 +110,10 @@ async function mockScryfall(page: Page) {
       identifiers: Array<{ name?: string; set?: string; collector_number?: string }>;
     };
     const data = identifiers.flatMap((identifier) => {
+      if (identifier.set === "cmm" && identifier.collector_number === "1")
+        return [rawCard("Sol Ring", "cmm", "1", "en")];
+      if (identifier.set === "cmm" && identifier.collector_number === "396")
+        return [rawCard(DELVER, "cmm", "396", "en", { faces: DELVER_FACES })];
       if (!identifier.name) return [];
       if (identifier.name === "Delver of Secrets")
         return [rawCard(DELVER, "cmm", "396", "en", { faces: DELVER_FACES })];
@@ -114,7 +128,16 @@ async function mockScryfall(page: Page) {
   return state;
 }
 
-async function prepare(page: Page, text: string) {
+/** Avec l'extension écrite, la recherche des éditions ne change jamais la carte du deck. */
+const prepare = (page: Page, text: string) =>
+  prepareExactly(
+    page,
+    text
+      .replace(/Sol Ring$/gm, "Sol Ring (CMM) 1")
+      .replace(/Delver of Secrets$/gm, "Delver of Secrets (CMM) 396"),
+  );
+
+async function prepareExactly(page: Page, text: string) {
   await page.goto("/");
   await page.getByLabel("Liste de cartes").fill(text);
   await page.getByRole("button", { name: "Préparer les visuels" }).click();
@@ -347,6 +370,7 @@ const gathererEdition = (letter: string, lang: string, oracleName = "Sol Ring") 
 async function mockHelper(page: Page) {
   const state = {
     answer: "ok" as "ok" | "down" | "absent",
+    requests: 0,
     images: 0,
     secondPage: Promise.resolve(),
   };
@@ -365,6 +389,7 @@ async function mockHelper(page: Page) {
     return route.fulfill({ path: "tests/fixtures/card.png" });
   });
   await page.route(/\/aide\/gatherer\/editions\?/, async (route) => {
+    state.requests += 1;
     if (state.answer === "absent") return route.fulfill({ status: 404, json: { erreur: "carte" } });
     const params = new URL(route.request().url()).searchParams;
     const number = Number(params.get("page"));
@@ -422,8 +447,10 @@ test("Gatherer E1+E2+E3 : tout le français d'abord, puis tout l'anglais, l'éta
     release = resolve;
   });
   await prepare(page, "1 Sol Ring");
+  await expect(
+    page.getByText(/^Éditions · carte 1 sur 1 · (Scryfall|Gatherer) · .*Sol Ring$/),
+  ).toBeVisible();
   const d = await openGallery(page);
-  await expect(d.getByText("Scryfall · Sol Ring")).toBeVisible();
   await expect(d.getByText("Gatherer · français · page 1 sur 2 · Sol Ring")).toBeVisible();
   // Les visuels déjà là restent utilisables pendant la lecture.
   await expect(d.getByRole("progressbar")).toBeVisible();
@@ -649,4 +676,93 @@ test("Filtres E7 : le lien vers Scryfall s'ouvre à part, et le bloc est fermé 
   await d.getByRole("radio").last().scrollIntoViewIfNeeded();
   await expect(d.getByRole("radio").last()).toBeInViewport();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+const editions = (page: Page) =>
+  page.getByRole("progressbar", { name: "Recherche de toutes les éditions…" });
+
+test("Deck E1+E3+E7 : la préparation lit les deux sources, la galerie s'ouvre complète sans requête", async ({
+  page,
+}) => {
+  const scryfall = await mockScryfall(page);
+  scryfall.frenchForDeck = false;
+  const helper = await mockHelper(page);
+  await prepare(page, "1 Sol Ring\n1 Sol Ring\n1 Delver of Secrets");
+  await expect(editions(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Créer le PDF" })).toBeEnabled();
+  await expect(editions(page)).toHaveCount(0, { timeout: 15_000 });
+  // Deux pages pour chacune des deux cartes : le doublon n'est pas relu.
+  expect(scryfall.printRequests).toBe(4);
+  const read = helper.requests;
+  await page.getByRole("button", { name: "Agrandir Sol Ring" }).first().click();
+  await expect(dialog(page).getByRole("status")).toHaveText("7 visuels");
+  await expect(dialog(page).getByRole("progressbar")).toHaveCount(0);
+  expect([scryfall.printRequests, helper.requests]).toEqual([4, read]);
+});
+
+test("Deck E5+E6 : le français remplace l'anglais, sauf une extension écrite ou un choix de la personne", async ({
+  page,
+}) => {
+  const scryfall = await mockScryfall(page);
+  scryfall.frenchForDeck = false;
+  await mockHelper(page);
+  await prepareExactly(page, "1 Sol Ring\n1 Sol Ring (CMM) 1");
+  const lines = page.getByRole("listitem").filter({ hasText: "Sol Ring" });
+  await expect(editions(page)).toHaveCount(0, { timeout: 15_000 });
+  await expect(lines.nth(0)).toContainText("9ED a · FR");
+  await expect(lines.nth(1)).toContainText("CMM 1 · EN");
+
+  // Un choix fait pendant la recherche est gardé.
+  let release = () => {};
+  const helper = await mockHelper(page);
+  helper.secondPage = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await prepareExactly(page, "1 Sol Ring");
+  const d = await openGallery(page);
+  await d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" }).check();
+  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  release();
+  await expect(editions(page)).toHaveCount(0, { timeout: 15_000 });
+  await expect(editionLine(page)).toContainText("2ED 1 · EN");
+});
+
+test("Deck E5 : une carte inconnue de Scryfall prend l'édition de Gatherer", async ({ page }) => {
+  await mockScryfall(page);
+  await mockHelper(page);
+  await page.route(/\/aide\/gatherer\/editions\?/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const editions = params.get("lang") === "fr" ? [gathererEdition("d", "fr", "Carte Rare")] : [];
+    return params.get("nom") === "Carte Rare"
+      ? route.fulfill({ json: { page: 1, pages: 1, editions } })
+      : route.fulfill({ status: 404, json: { erreur: "carte" } });
+  });
+  await page.route(/api\.scryfall\.com.*unique=prints/, (route) =>
+    route.fulfill({ status: 404, json: {} }),
+  );
+  await prepareExactly(page, "1 Sol Ring\n1 Carte Rare");
+  await expect(page.getByRole("img", { name: "Carte Rare" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("listitem").filter({ hasText: "Carte Rare" })).toHaveCount(1);
+  await expect(page.getByText("9ED d · FR")).toBeVisible();
+});
+
+test("Deck E8+E11 : les cartes incomplètes se relancent, l'aide absente se dit", async ({
+  page,
+}) => {
+  const scryfall = await mockScryfall(page);
+  const helper = await mockHelper(page);
+  helper.answer = "down";
+  await prepare(page, "1 Sol Ring\n1 Delver of Secrets");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("cartes incomplètes chez Gatherer.", { timeout: 15_000 });
+  const before = scryfall.printRequests;
+  helper.answer = "ok";
+  await alert.getByRole("button", { name: "Réessayer" }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(editions(page)).toHaveCount(0);
+  expect(scryfall.printRequests).toBe(before);
+
+  await page.route(/\/aide\/etat$/, (route) => route.fulfill({ status: 404 }));
+  await prepare(page, "1 Sol Ring");
+  await expect(page.getByText("Gatherer n'est pas disponible ici", { exact: false })).toBeVisible();
 });

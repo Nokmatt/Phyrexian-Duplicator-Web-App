@@ -66,6 +66,13 @@ export const en: Texts = {
       page: (number, total) => `page ${number} of ${total}`,
       pause: (seconds) => `Scryfall asks for a ${seconds} s pause, the search resumes after it`,
     },
+    editions: {
+      title: "Editions",
+      label: "Searching for all editions…",
+      incomplete: (count, source) =>
+        `${plural(count, "incomplete card", "incomplete cards")} on ${source}.`,
+      noAide: "Gatherer is not available here: only Scryfall editions are offered.",
+    },
     ready: (count: number) => plural(count, "card ready", "cards ready"),
     nothingToPrepare: "No card to prepare. Add at least one line to the list.",
     unavailable: "Scryfall is not responding. The list is kept: try again in a moment.",

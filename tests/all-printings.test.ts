@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type AllPrintingsStep, listAllPrintings } from "../src/adapters/all-printings.ts";
+import { searchSource } from "../src/adapters/all-printings.ts";
+import {
+  type CardSearch,
+  createPrintingsQueue,
+  isRead,
+  type PrintingsState,
+  printingsKey,
+} from "../src/app/printings-queue.ts";
 import type { Card } from "../src/domain/card.ts";
 
 const HEX = "a".repeat(64);
@@ -60,213 +67,165 @@ function stubFetch(handler: (url: string) => Response | Promise<Response>) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("listAllPrintings", () => {
-  it("E1+E3: Scryfall d'abord, puis Gatherer, une étape par page", async () => {
-    const fetchMock = stubFetch((url) => {
-      if (url === "/aide/etat") return Response.json({ version: 1 });
-      if (url.includes("api.scryfall.com"))
-        return Response.json({ data: [scryfallCard], total_cards: 1 });
-      if (url.includes("/aide/gatherer/editions")) {
-        const lang = new URL(url, "http://site.test").searchParams.get("lang");
-        return Response.json({
-          page: 1,
-          pages: 1,
-          editions: lang === "fr" ? [gathererEdition] : [],
-        });
-      }
-      throw new Error(`requête inattendue ${url}`);
+/** La vraie recherche des deux sources, derrière la file. Garde chaque état de la carte. */
+function open() {
+  const states: CardSearch[] = [];
+  const onChange = ({ cards }: PrintingsState) => {
+    const now = cards[printingsKey(card)];
+    if (now && now !== states.at(-1)) states.push(now);
+  };
+  const queue = createPrintingsQueue({ search: searchSource, onChange });
+  const read = () =>
+    vi.waitFor(() => {
+      const now = states.at(-1);
+      if (!now || !isRead(now)) throw new Error("recherche en cours");
+      return now;
     });
-    const steps: AllPrintingsStep[] = [];
-    const result = await listAllPrintings(card, { onStep: (step) => steps.push(step) });
-    expect(result.gatherer).toBe("ok");
-    expect(result.scryfallFailed).toBe(false);
-    expect(result.printings.map((p) => p.source)).toEqual(["gatherer", "scryfall"]);
-    expect(steps.map((s) => s.source)).toEqual(["scryfall", "gatherer", "gatherer"]);
-    expect(steps.at(-1)?.gatherer).toEqual({ lang: "en", page: 1, pages: 1 });
+  return { queue, states, read };
+}
+
+async function readAll() {
+  const { queue, read } = open();
+  queue.request(card);
+  return read();
+}
+
+const sources = ({ printings }: CardSearch) => printings.map(({ source }) => source);
+const langOf = (url: string) => new URL(url, "http://site.test").searchParams.get("lang");
+const scryfallPage = () => Response.json({ data: [scryfallCard], total_cards: 1 });
+const onePage = (editions: unknown[]) => Response.json({ page: 1, pages: 1, editions });
+
+/** L'aide présente, Scryfall en marche ; `gatherer` répond pour les éditions. */
+const answer = (gatherer: (url: string) => Response, scryfall = scryfallPage) =>
+  stubFetch((url) => {
+    if (url === "/aide/etat") return Response.json({ version: 1 });
+    if (url.includes("api.scryfall.com")) return scryfall();
+    if (url.includes("/aide/gatherer/editions")) return gatherer(url);
+    throw new Error(`requête inattendue ${url}`);
+  });
+const frenchOnly = (url: string) => onePage(langOf(url) === "fr" ? [gathererEdition] : []);
+
+describe("toutes les éditions d'une carte", () => {
+  it("E1+E3: les deux sources, une étape par page", async () => {
+    const fetchMock = answer(frenchOnly);
+    const { queue, states, read } = open();
+    queue.request(card);
+    const end = await read();
+    expect([end.scryfall.status, end.gatherer.status]).toEqual(["done", "done"]);
+    expect(sources(end)).toEqual(["gatherer", "scryfall"]);
+    const pages = states.flatMap(({ gatherer }) => gatherer.page ?? []);
+    expect(pages).toContainEqual({ lang: "fr", page: 1, pages: 1 });
+    expect(pages).toContainEqual({ lang: "en", page: 1, pages: 1 });
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it("E1: sans l'aide, aucune requête Gatherer", async () => {
     const fetchMock = stubFetch((url) => {
       if (url === "/aide/etat") throw new TypeError("Failed to fetch");
-      if (url.includes("api.scryfall.com"))
-        return Response.json({ data: [scryfallCard], total_cards: 1 });
+      if (url.includes("api.scryfall.com")) return scryfallPage();
       throw new Error(`requête inattendue ${url}`);
     });
-    const result = await listAllPrintings(card);
-    expect(result.gatherer).toBe("no-aide");
-    expect(result.printings).toHaveLength(1);
-    expect(fetchMock.mock.calls.map((c) => String(c[0]))).not.toContain(
-      expect.stringContaining("/aide/gatherer/editions"),
-    );
+    const end = await readAll();
+    expect(end.gatherer.status).toBe("no-aide");
+    expect(end.printings).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("editions"))).toEqual([]);
   });
 
   it("E4: panne Gatherer garde Scryfall ; carte absente donne unknown", async () => {
-    stubFetch((url) => {
-      if (url === "/aide/etat") return Response.json({ version: 1 });
-      if (url.includes("api.scryfall.com"))
-        return Response.json({ data: [scryfallCard], total_cards: 1 });
-      return new Response("panne", { status: 503 });
-    });
-    const down = await listAllPrintings(card);
-    expect(down.gatherer).toBe("down");
-    expect(down.printings.map((p) => p.source)).toEqual(["scryfall"]);
-
-    stubFetch((url) => {
-      if (url === "/aide/etat") return Response.json({ version: 1 });
-      if (url.includes("api.scryfall.com"))
-        return Response.json({ data: [scryfallCard], total_cards: 1 });
-      return new Response("absente", { status: 404 });
-    });
-    const unknown = await listAllPrintings(card);
-    expect(unknown.gatherer).toBe("unknown");
+    answer(() => new Response("panne", { status: 503 }));
+    const down = await readAll();
+    expect(down.gatherer.status).toBe("failed");
+    expect(sources(down)).toEqual(["scryfall"]);
+    answer(() => new Response("absente", { status: 404 }));
+    const unknown = await readAll();
+    expect(unknown.gatherer.status).toBe("unknown");
     expect(unknown.printings).toHaveLength(1);
   });
 
   it("E5: panne Scryfall n'empêche pas Gatherer", async () => {
-    stubFetch((url) => {
-      if (url === "/aide/etat") return Response.json({ version: 1 });
-      if (url.includes("api.scryfall.com")) return new Response("panne", { status: 503 });
-      if (url.includes("/aide/gatherer/editions")) {
-        const lang = new URL(url, "http://site.test").searchParams.get("lang");
-        return Response.json({
-          page: 1,
-          pages: 1,
-          editions: lang === "fr" ? [gathererEdition] : [],
-        });
-      }
-      throw new Error(`requête inattendue ${url}`);
-    });
-    const result = await listAllPrintings(card);
-    expect(result.scryfallFailed).toBe(true);
-    expect(result.gatherer).toBe("ok");
-    expect(result.printings.map((p) => p.source)).toEqual(["gatherer"]);
+    answer(frenchOnly, () => new Response("panne", { status: 503 }));
+    const end = await readAll();
+    expect([end.scryfall.status, end.gatherer.status]).toEqual(["failed", "done"]);
+    expect(sources(end)).toEqual(["gatherer"]);
   });
 
-  it("« Réessayer » Gatherer seul ne relance pas Scryfall", async () => {
-    const fetchMock = stubFetch((url) => {
-      if (url === "/aide/etat") return Response.json({ version: 1 });
-      if (url.includes("/aide/gatherer/editions")) {
-        const lang = new URL(url, "http://site.test").searchParams.get("lang");
-        return Response.json({
-          page: 1,
-          pages: 1,
-          editions: lang === "fr" ? [gathererEdition] : [],
-        });
-      }
-      throw new Error(`requête inattendue ${url}`);
-    });
-    const result = await listAllPrintings(card, {
-      only: "gatherer",
-      basePrintings: [
-        {
-          card,
-          source: "scryfall",
-          setName: "Commander Masters",
-          releasedAt: "",
-          fullArt: false,
-          foil: false,
-          highRes: true,
-        },
-      ],
-    });
-    expect(result.printings.map((p) => p.source)).toEqual(["gatherer", "scryfall"]);
-    expect(
-      fetchMock.mock.calls.map((c) => String(c[0])).some((url) => url.includes("api.scryfall.com")),
-    ).toBe(false);
-  });
-
-  it("E4: « Réessayer » après une panne au milieu ne double aucune édition", async () => {
+  it("E4: « Réessayer » ne relance que Gatherer et ne double aucune édition", async () => {
     let down = true;
-    const seen: number[] = [];
-    stubFetch((url) => {
-      if (url === "/aide/etat") return Response.json({ version: 1 });
-      if (url.includes("api.scryfall.com"))
-        return Response.json({ data: [scryfallCard], total_cards: 1 });
-      const lang = new URL(url, "http://site.test").searchParams.get("lang");
-      if (lang === "en" && down) return new Response("panne", { status: 502 });
-      return Response.json({ page: 1, pages: 1, editions: lang === "fr" ? [gathererEdition] : [] });
-    });
-    const first = await listAllPrintings(card);
-    expect(first.gatherer).toBe("down");
-    expect(first.printings.map((p) => p.source)).toEqual(["gatherer", "scryfall"]);
+    const fetchMock = answer((url) =>
+      langOf(url) === "en" && down ? new Response("panne", { status: 502 }) : frenchOnly(url),
+    );
+    const { queue, states, read } = open();
+    queue.request(card);
+    const first = await read();
+    expect(first.gatherer.status).toBe("failed");
+    expect(sources(first)).toEqual(["gatherer", "scryfall"]);
     down = false;
-    const second = await listAllPrintings(card, {
-      only: "gatherer",
-      basePrintings: first.printings,
-      onStep: ({ printings }) => seen.push(printings.length),
-    });
+    const before = states.length;
+    queue.retryCard(card);
+    const second = await read();
+    expect(second.gatherer.status).toBe("done");
+    expect(states.slice(before).map(({ printings }) => printings.length)).not.toContain(3);
     expect(second.printings).toHaveLength(2);
-    expect(seen).toEqual([2, 2]);
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).includes("api.scryfall.com")),
+    ).toHaveLength(1);
   });
 
-  it("E3: la barre avance sur les deux sources sans jamais reculer", async () => {
-    stubFetch((url) => {
-      if (url === "/aide/etat") return Response.json({ version: 1 });
-      if (url.includes("api.scryfall.com"))
-        return Response.json({ data: [scryfallCard], total_cards: 1 });
+  it("E3: l'avancement de Gatherer ne recule jamais", async () => {
+    answer((url) => {
       const page = Number(new URL(url, "http://site.test").searchParams.get("page"));
       return Response.json({ page, pages: 2, editions: [{ ...gathererEdition, id: url }] });
     });
-    const progress: (number | undefined)[] = [];
-    await listAllPrintings(card, { onStep: (step) => progress.push(step.progress) });
-    expect(progress).toEqual([0.5, 0.625, 0.75, 0.875, 1]);
+    const { queue, states, read } = open();
+    queue.request(card);
+    await read();
+    const progress = states
+      .filter(({ gatherer }) => gatherer.status === "running")
+      .map(({ gatherer }) => gatherer.progress);
+    expect([...new Set(progress)]).toEqual([0, 0.25, 0.5, 0.75, 1]);
   });
 
   it("E4: des pages lisibles mais sans cette carte valent une carte absente", async () => {
-    stubFetch((url) => {
-      if (url === "/aide/etat") return Response.json({ version: 1 });
-      if (url.includes("api.scryfall.com"))
-        return Response.json({ data: [scryfallCard], total_cards: 1 });
-      return Response.json({ page: 1, pages: 1, editions: [] });
-    });
-    expect((await listAllPrintings(card)).gatherer).toBe("unknown");
+    answer(() => onePage([]));
+    expect((await readAll()).gatherer.status).toBe("unknown");
   });
 
-  it("un arrêt entre les deux sources ne rend jamais une liste incomplète", async () => {
-    const controller = new AbortController();
-    stubFetch((url) => {
-      if (url === "/aide/etat") return Response.json({ version: 1 });
-      if (url.includes("api.scryfall.com"))
-        return Response.json({ data: [scryfallCard], total_cards: 1 });
-      throw new Error(`requête inattendue ${url}`);
-    });
-    const search = listAllPrintings(card, {
-      signal: controller.signal,
-      onStep: () => controller.abort(),
-    });
-    await expect(search).rejects.toThrow();
+  it("un arrêt ne laisse jamais une liste incomplète, et la recherche peut reprendre", async () => {
+    answer(frenchOnly);
+    const { queue, states, read } = open();
+    queue.request(card);
+    await vi.waitFor(() => expect(states.at(-1)?.scryfall.status).toBe("done"));
+    queue.stop();
+    const stopped = states.at(-1);
+    if (stopped?.gatherer.status === "pending") expect(sources(stopped)).toEqual(["scryfall"]);
+    queue.request(card);
+    expect(sources(await read())).toEqual(["gatherer", "scryfall"]);
   });
 
   it("la langue passe avant la source : tout le français, puis tout l'anglais, par date", async () => {
-    stubFetch((url) => {
-      if (url === "/aide/etat") return Response.json({ version: 1 });
-      if (url.includes("api.scryfall.com"))
-        return Response.json({
+    const edition = (id: string, lang: string, releasedAt: string) => ({
+      ...gathererEdition,
+      id,
+      lang,
+      releasedAt,
+    });
+    answer(
+      (url) =>
+        onePage(
+          langOf(url) === "fr"
+            ? [edition("fr-2022", "fr", "2022-01-01"), edition("fr-2010", "fr", "2010-01-01")]
+            : [edition("en-2025", "en", "2025-01-01")],
+        ),
+      () =>
+        Response.json({
           data: [
             { ...scryfallCard, id: "s-en-2024", released_at: "2024-01-01" },
             { ...scryfallCard, id: "s-fr-2020", lang: "fr", released_at: "2020-01-01" },
           ],
           total_cards: 2,
-        });
-      const lang = new URL(url, "http://site.test").searchParams.get("lang");
-      const edition = (id: string, releasedAt: string) => ({
-        ...gathererEdition,
-        id,
-        lang,
-        releasedAt,
-      });
-      return Response.json({
-        page: 1,
-        pages: 1,
-        editions:
-          lang === "fr"
-            ? [edition("fr-2022", "2022-01-01"), edition("fr-2010", "2010-01-01")]
-            : [edition("en-2025", "2025-01-01")],
-      });
-    });
-    const { printings } = await listAllPrintings(card);
-    expect(printings.map((printing) => printing.card.id)).toEqual([
+        }),
+    );
+    expect((await readAll()).printings.map((printing) => printing.card.id)).toEqual([
       "gatherer:fr-2022",
       "s-fr-2020",
       "gatherer:fr-2010",

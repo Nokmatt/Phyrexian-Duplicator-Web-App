@@ -8,6 +8,8 @@ export type CardLookupResult = {
   card: Card | null;
   /** Vrai quand l'édition demandée n'existe pas et que la carte vient d'une recherche par nom. */
   fallback: boolean;
+  /** Vrai quand le tirage trouvé porte le nom demandé comme nom alternatif. */
+  flavor: boolean;
 };
 export type LookupResult = { results: CardLookupResult[] };
 export type LookupOptions = {
@@ -271,10 +273,28 @@ export function toCard(raw: unknown): ValidCard | null {
     : null;
 }
 
+/** Délai partagé par tous les clients qui utilisent le même `fetch` : une requête toutes les 550 ms pour tout le site. */
+const rateGates = new Map<typeof fetch, { nextAt: number; chain: Promise<void> }>();
+
 /** Fait les requêtes l'une après l'autre, avec les pauses demandées. Un 404 rend une liste vide. */
 export function createClient(options: LookupOptions) {
   const { fetch: send = fetch, wait = pause, signal } = options;
-  let isFirst = true;
+  const gate = (() => {
+    const existing = rateGates.get(send);
+    if (existing) return existing;
+    const created = { nextAt: 0, chain: Promise.resolve() };
+    rateGates.set(send, created);
+    return created;
+  })();
+  const acquire = (): Promise<void> => {
+    const slot = gate.chain.then(async () => {
+      const delay = Math.max(0, gate.nextAt - Date.now());
+      if (delay > 0) await wait(PAUSE_MS);
+      gate.nextAt = Date.now() + PAUSE_MS;
+    });
+    gate.chain = slot.catch(() => undefined);
+    return slot;
+  };
 
   async function attempt(url: string, init: RequestInit): Promise<Response> {
     signal?.throwIfAborted();
@@ -290,9 +310,7 @@ export function createClient(options: LookupOptions) {
     url: string,
     init: RequestInit = {},
   ): Promise<{ data: unknown[]; nextPage?: string | undefined; total?: number | undefined }> => {
-    if (!isFirst) await wait(PAUSE_MS);
-    isFirst = false;
-
+    await acquire();
     let response = await attempt(url, init);
     if (response.status === 429) {
       await wait(RATE_LIMIT_PAUSE_MS);
@@ -660,6 +678,7 @@ export async function findCards(
         request: raw,
         card: entry?.card ?? null,
         fallback: entry?.fallback ?? false,
+        flavor: entry?.flavor ?? false,
       };
     }),
   };

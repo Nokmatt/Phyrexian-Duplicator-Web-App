@@ -14,6 +14,8 @@ import {
   type StoredDeckSnapshot,
 } from "../domain/project.ts";
 import { restoreQuantity as restoreQuantityValue } from "../domain/quantity.ts";
+import { type CardSearch, printingsKey } from "./printings-queue.ts";
+import { printingsQueue } from "./printings-store.ts";
 
 export type DeckEntry = {
   line: DeckLine;
@@ -60,6 +62,29 @@ type DeckState = {
 
 /** Préparation en cours. Une nouvelle préparation annule la précédente. */
 let current: AbortController | null = null;
+
+/** Lignes dont l'édition a été choisie, par la personne ou par sa liste : elles ne changent plus. */
+const settledLines = new Set<number>();
+
+/** Une carte absente de Scryfall se cherche encore, par son nom. */
+const cardToSearch = ({ line, card }: DeckEntry): Card =>
+  card ?? { id: "", name: line.name, set: "", number: "", lang: "", faces: [] };
+
+/** Une fois les deux sources lues : le français le plus récent, ou l'anglais si la carte manquait. */
+function takeBetterPrinting({ card: searched, printings }: CardSearch) {
+  const best = printings[0];
+  if (!best) return;
+  const isBetter = (entry: DeckEntry) =>
+    !settledLines.has(entry.line.line) &&
+    printingsKey(cardToSearch(entry)) === printingsKey(searched) &&
+    (entry.card === null || (entry.card.lang !== "fr" && best.card.lang === "fr"));
+  const { entries } = useDeckStore.getState();
+  if (!entries.some(isBetter)) return;
+  useDeckStore.setState({
+    entries: entries.map((entry) => (isBetter(entry) ? { ...entry, card: best.card } : entry)),
+  });
+  scheduleSave();
+}
 
 /** Dernière révision connue, pour rejeter une écriture en retard. */
 let lastSavedRevision: number | undefined;
@@ -147,6 +172,7 @@ const preparedTextOf = ({ text, entries }: Pick<ProjectSnapshot, "text" | "entri
   matchesList(text, entries) ? text : null;
 
 async function applyLoaded(snapshot: ProjectSnapshot): Promise<boolean> {
+  printingsQueue.stop();
   lastSavedRevision = snapshot.revision;
   useDeckStore.setState({
     text: snapshot.text,
@@ -202,6 +228,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     current?.abort();
     current = new AbortController();
     const { signal } = current;
+    printingsQueue.stop();
 
     const { entries: lines, problems } = parseDecklist(text);
     const initial = (line: DeckLine): DeckEntry => ({
@@ -239,8 +266,12 @@ export const useDeckStore = create<DeckState>((set) => ({
         card: results[index]?.card ?? null,
         fallback: results[index]?.fallback ?? false,
       }));
+      settledLines.clear();
+      for (const [index, line] of lines.entries())
+        if (line.set !== undefined || results[index]?.flavor) settledLines.add(line.line);
       set({ status: "ready", entries });
       scheduleSave();
+      printingsQueue.startDeck(entries.map(cardToSearch), takeBetterPrinting);
     } catch {
       if (!signal.aborted) set({ status: "error", entries: [] });
     }
@@ -277,6 +308,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   },
   chooseCard: (line, card) => {
     const before = useDeckStore.getState();
+    settledLines.add(line);
     set((state) => ({ entries: chooseCard(state.entries, line, card) }));
     if (useDeckStore.getState().entries !== before.entries) scheduleSave();
   },
@@ -310,6 +342,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   openDeck: (snapshot) => {
     // Une recherche en cours concerne l'ancien deck.
     current?.abort();
+    printingsQueue.stop();
     set({
       text: snapshot.text,
       status: snapshot.status,

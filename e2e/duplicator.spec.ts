@@ -122,7 +122,9 @@ test("la recherche des cartes montre une barre qui avance, puis la retire", asyn
     const seen: number[] = [];
     Object.assign(window, { seen });
     new MutationObserver(() => {
-      const value = document.querySelector("progress")?.value;
+      const value = document.querySelector<HTMLProgressElement>(
+        'progress[aria-label="Recherche des cartes…"]',
+      )?.value;
       if (value !== undefined && value !== seen.at(-1)) seen.push(value);
     }).observe(document.body, { attributes: true, childList: true, subtree: true });
   });

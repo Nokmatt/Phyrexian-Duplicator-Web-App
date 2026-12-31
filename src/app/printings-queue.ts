@@ -1,0 +1,230 @@
+import type { GathererPage, SourceOutcome, SourceSearch } from "../adapters/all-printings.ts";
+import type { Card } from "../domain/card.ts";
+import { type Printing, sortPrintings } from "../domain/printing.ts";
+import type { ImageSource } from "../domain/source.ts";
+
+export type SourceState = {
+  status: "pending" | "running" | "failed" | SourceOutcome;
+  printings: Printing[];
+  /** De 0 à 1. Absent : la source ne donne pas le total. */
+  progress?: number | undefined;
+  page?: GathererPage | undefined;
+};
+
+/** Ce qui est connu des éditions d'une carte. */
+export type CardSearch = Record<ImageSource, SourceState> & {
+  card: Card;
+  /** Les deux sources réunies : tout le français, puis tout l'anglais. */
+  printings: Printing[];
+  /** La source qui a répondu en dernier. */
+  last: ImageSource;
+};
+
+export type PrintingsState = {
+  cards: Record<string, CardSearch>;
+  /** Les cartes du deck préparé, sans doublon. Vide quand aucune préparation n'est suivie. */
+  deck: string[];
+  /** La dernière carte qui a avancé. */
+  last: string | null;
+};
+
+export const NO_SEARCH: PrintingsState = { cards: {}, deck: [], last: null };
+
+const SOURCES = ["scryfall", "gatherer"] as const;
+const PENDING: SourceState = { status: "pending", printings: [] };
+
+export const isSettled = ({ status }: SourceState) => status !== "pending" && status !== "running";
+export const isRead = (search: CardSearch) => SOURCES.every((source) => isSettled(search[source]));
+
+/** Une carte garde la même recherche, quelle que soit l'édition choisie. */
+export function printingsKey(card: Card): string {
+  return card.oracleId ? `oracle:${card.oracleId}` : `name:${card.name}`;
+}
+
+/** Une voie par source, une carte à la fois dans chaque voie. Les deux voies avancent ensemble. */
+export function createPrintingsQueue({
+  search,
+  onChange,
+}: {
+  search: Record<ImageSource, SourceSearch>;
+  onChange: (state: PrintingsState) => void;
+}) {
+  let state = NO_SEARCH;
+  let onRead: ((search: CardSearch) => void) | undefined;
+  const waiting: Record<ImageSource, string[]> = { scryfall: [], gatherer: [] };
+  const running: Record<ImageSource, { key: string; controller: AbortController } | null> = {
+    scryfall: null,
+    gatherer: null,
+  };
+
+  const publish = (next: Partial<PrintingsState>) => {
+    state = { ...state, ...next };
+    onChange(state);
+  };
+
+  const update = (key: string, source: ImageSource, next: SourceState) => {
+    const before = state.cards[key];
+    if (!before) return;
+    const card = { ...before, [source]: next, last: source };
+    if (next.printings !== before[source].printings)
+      card.printings = sortPrintings([...card.scryfall.printings, ...card.gatherer.printings]);
+    publish({ cards: { ...state.cards, [key]: card }, last: key });
+  };
+
+  async function advance(source: ImageSource): Promise<void> {
+    if (running[source]) return;
+    const key = waiting[source].shift();
+    const card = key === undefined ? undefined : state.cards[key]?.card;
+    if (key === undefined || !card) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    running[source] = { key, controller };
+    // Ce qui était reçu avant une panne reste affiché jusqu'à la première page de la reprise.
+    let printings = state.cards[key]?.[source].printings ?? [];
+    update(key, source, { status: "running", printings, progress: 0 });
+    let end: SourceState;
+    try {
+      const result = await search[source](card, {
+        signal,
+        onStep: (step) => {
+          if (signal.aborted) return;
+          printings = step.printings;
+          update(key, source, { status: "running", ...step });
+        },
+      });
+      end = { status: result.outcome, printings: result.printings };
+    } catch {
+      end = { status: "failed", printings };
+    }
+    // Après un arrêt, une autre recherche a pu prendre la voie : celle-ci ne touche plus à rien.
+    if (signal.aborted) return;
+    running[source] = null;
+    update(key, source, end);
+    const done = state.cards[key];
+    if (done && isRead(done) && state.deck.includes(key)) onRead?.(done);
+    void advance(source);
+  }
+
+  /** Ajoute les cartes inconnues. Rend l'état complété, sans le publier. */
+  const withCards = (cards: Card[]) => {
+    const known = { ...state.cards };
+    for (const card of cards)
+      known[printingsKey(card)] ??= {
+        card,
+        scryfall: PENDING,
+        gatherer: PENDING,
+        printings: [],
+        last: "scryfall",
+      };
+    return known;
+  };
+
+  const start = () => {
+    for (const source of SOURCES) void advance(source);
+  };
+
+  const stop = () => {
+    onRead = undefined;
+    const cards = { ...state.cards };
+    for (const source of SOURCES) {
+      waiting[source] = [];
+      const now = running[source];
+      if (!now) continue;
+      now.controller.abort();
+      running[source] = null;
+      const card = cards[now.key];
+      if (card) {
+        const other = source === "scryfall" ? card.gatherer : card.scryfall;
+        cards[now.key] = {
+          ...card,
+          [source]: PENDING,
+          printings: sortPrintings(other.printings),
+        };
+      }
+    }
+    publish({ cards, deck: [], last: null });
+  };
+
+  /** Remet en file ce qui a échoué. */
+  const retry = (keys: string[]) => {
+    const cards = { ...state.cards };
+    for (const key of keys)
+      for (const source of SOURCES) {
+        const card = cards[key];
+        if (card?.[source].status !== "failed") continue;
+        cards[key] = { ...card, [source]: { ...card[source], status: "pending" } };
+        waiting[source].push(key);
+      }
+    publish({ cards });
+    start();
+  };
+
+  return {
+    stop,
+    /** Lit toutes les cartes d'un deck. `whenRead` reçoit chaque carte dont les deux sources ont répondu. */
+    startDeck(cards: Card[], whenRead?: (search: CardSearch) => void) {
+      stop();
+      onRead = whenRead;
+      const deck = [...new Set(cards.map(printingsKey))];
+      publish({ cards: withCards(cards), deck });
+      // Les cartes sans image française passent d'abord : ce sont elles qui peuvent changer.
+      const french = new Set(cards.filter(({ lang }) => lang === "fr").map(printingsKey));
+      for (const key of [
+        ...deck.filter((each) => !french.has(each)),
+        ...deck.filter((each) => french.has(each)),
+      ]) {
+        const known = state.cards[key];
+        if (!known) continue;
+        if (isRead(known)) onRead?.(known);
+        for (const source of SOURCES)
+          if (known[source].status === "pending") waiting[source].push(key);
+      }
+      retry(deck);
+    },
+    /** Une carte ouverte dans la galerie passe devant toutes les autres. */
+    request(card: Card) {
+      const key = printingsKey(card);
+      if (!state.cards[key]) publish({ cards: withCards([card]) });
+      for (const source of SOURCES) {
+        if (state.cards[key]?.[source].status !== "pending") continue;
+        waiting[source] = [key, ...waiting[source].filter((each) => each !== key)];
+      }
+      start();
+    },
+    retryCard: (card: Card) => retry([printingsKey(card)]),
+    retryDeck: () => retry(state.deck),
+  };
+}
+
+export type DeckProgress = {
+  total: number;
+  done: number;
+  /** De 0 à 1, sur toutes les pages des deux sources. */
+  value: number;
+  /** La carte qui a avancé en dernier. */
+  current: CardSearch | undefined;
+  failed: Record<ImageSource, number>;
+  /** Vrai quand Gatherer n'a pas pu être lu, faute d'aide locale. */
+  noAide: boolean;
+};
+
+export function deckProgress({ cards, deck, last }: PrintingsState): DeckProgress {
+  const searches = deck.flatMap((key) => cards[key] ?? []);
+  const halves = searches.flatMap((search) => SOURCES.map((source) => search[source]));
+  const read = halves.reduce(
+    (sum, half) =>
+      sum + (isSettled(half) ? 1 : half.status === "running" ? (half.progress ?? 0) : 0),
+    0,
+  );
+  const latest = last === null ? undefined : cards[last];
+  const failed = (source: ImageSource) =>
+    searches.filter((search) => search[source].status === "failed").length;
+  return {
+    total: searches.length,
+    done: searches.filter(isRead).length,
+    value: halves.length > 0 ? read / halves.length : 1,
+    current: latest && !isRead(latest) ? latest : searches.find((search) => !isRead(search)),
+    failed: { scryfall: failed("scryfall"), gatherer: failed("gatherer") },
+    noAide: searches.some(({ gatherer }) => gatherer.status === "no-aide"),
+  };
+}

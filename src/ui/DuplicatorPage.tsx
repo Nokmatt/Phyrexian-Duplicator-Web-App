@@ -2,11 +2,14 @@ import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 import type { SearchStep } from "../adapters/scryfall.ts";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
+import { deckProgress } from "../app/printings-queue.ts";
+import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import type { Card } from "../domain/card.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
 import { NO_FILTERS } from "../domain/printing.ts";
 import { isPrintGroup, type PrintChoices } from "../domain/project.ts";
 import { totalQuantity } from "../domain/quantity.ts";
+import { SOURCE_NAMES } from "../domain/source.ts";
 import type { Texts } from "../i18n/fr.ts";
 import { useTexts } from "../i18n/language.ts";
 import { CardTile } from "./CardTile.tsx";
@@ -17,6 +20,7 @@ import { LoadingBar } from "./LoadingBar.tsx";
 import { PrintingGallery } from "./PrintingGallery.tsx";
 import { SaveAlerts } from "./SaveStatus.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
+import { describeSearch } from "./search-text.ts";
 
 export function DuplicatorPage() {
   const texts = useTexts().duplicator;
@@ -151,6 +155,42 @@ function describeStep(step: SearchStep, texts: Texts["duplicator"]["searchSteps"
   ].join(" · ");
 }
 
+/** La lecture de toutes les éditions, qui continue une fois le deck affiché. */
+function EditionsSearch() {
+  const texts = useTexts().duplicator;
+  const search = usePrintingsStore();
+  const { total, done, value, current, failed, noAide } = deckProgress(search);
+  if (total === 0) return null;
+  if (done < total)
+    return (
+      <LoadingBar
+        detail={[
+          texts.editions.title,
+          texts.searchSteps.position(done + 1, done + 1, total),
+          ...(current ? [describeSearch(current, texts)] : []),
+        ].join(" · ")}
+        label={texts.editions.label}
+        value={value}
+      />
+    );
+  const incomplete = (["scryfall", "gatherer"] as const).filter((source) => failed[source] > 0);
+  return (
+    <>
+      {incomplete.length > 0 && (
+        <p className={styles.editions} role="alert">
+          {incomplete
+            .map((source) => texts.editions.incomplete(failed[source], SOURCE_NAMES[source]))
+            .join(" ")}{" "}
+          <button onClick={() => printingsQueue.retryDeck()} type="button">
+            {texts.gallery.retry}
+          </button>
+        </p>
+      )}
+      {noAide && <p className={styles.editions}>{texts.editions.noAide}</p>}
+    </>
+  );
+}
+
 /** Les groupes, dans l'ordre de l'écran. */
 const SECTIONS = ["commander", "main", "companion", "sideboard", "maybeboard", "tokens"] as const;
 
@@ -226,6 +266,7 @@ function Results() {
           value={searchProgress}
         />
       )}
+      {status === "ready" && <EditionsSearch />}
       {status === "loading" && (
         <ul className={styles.grid} aria-hidden="true">
           {entries.map(({ line }) => (

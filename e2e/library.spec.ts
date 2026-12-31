@@ -237,7 +237,11 @@ test("bibliothèque : un deck rouvert garde cartes et quantités, sans requête,
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
   // La pastille DPI se mesure après l'affichage : comparer une fois la mesure finie.
   await expect(page.locator("main")).not.toContainText("DPI …");
-  const before = await page.locator("main").textContent();
+  // Cette phrase conclut la recherche des éditions, qui n'a pas lieu sur un deck rouvert.
+  const noHelper =
+    "Gatherer n'est pas disponible ici : seules les éditions de Scryfall sont proposées.";
+  await expect(page.getByText(noHelper)).toBeVisible();
+  const before = (await page.locator("main").textContent())?.replace(noHelper, "");
   await saveHere(page, "Préparé");
 
   await page.getByRole("link", { name: "Duplicator" }).click();

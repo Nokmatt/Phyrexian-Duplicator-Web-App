@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { findCards, type SearchStep } from "../src/adapters/scryfall.ts";
+import { createClient, findCards, type SearchStep } from "../src/adapters/scryfall.ts";
 
 const images = (id: string) => ({
   normal: `https://cards.scryfall.io/normal/${id}.jpg`,
@@ -911,6 +911,29 @@ describe("findCards", () => {
       findCards([{ name: "A" }], { ...api, signal: controller.signal }),
     ).rejects.toHaveProperty("name", "AbortError");
     expect(api.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("E10: deux clients Scryfall en même temps respectent ensemble 550 ms", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ data: [] }));
+    const wait = vi.fn(async (_ms: number) => {});
+    const first = createClient({ fetch, wait });
+    const second = createClient({ fetch, wait });
+    await first("https://api.scryfall.com/cards/a");
+    await second("https://api.scryfall.com/cards/b");
+    await first("https://api.scryfall.com/cards/c");
+    expect(wait.mock.calls.map(([ms]) => ms)).toEqual([550, 550]);
+  });
+
+  it("flavor: un nom alternatif trouvé est marqué dans les résultats", async () => {
+    const boots = rawCard("Swiftfoot Boots", {
+      flavor_name: "Air Shoes",
+      oracle_id: "boots",
+      image_uris: images("shoes"),
+    });
+    const { results } = await findCards([{ name: "air shoes" }], fakeScryfall(list(), list(boots)));
+    expect(results[0]?.flavor).toBe(true);
+    const plain = await findCards([{ name: "Sol Ring" }], fakeScryfall(list(rawCard("Sol Ring"))));
+    expect(plain.results[0]?.flavor).toBe(false);
   });
 
   it("une liste vide ou un nom vide ne fait aucune requête", async () => {

@@ -1,7 +1,7 @@
 import { type CSSProperties, useDeferredValue, useEffect, useRef, useState } from "react";
-import { type GathererOutcome, listAllPrintings } from "../adapters/all-printings.ts";
 import { useDeckStore } from "../app/deck-store.ts";
-import { getCachedPrintings, setCachedPrintings } from "../app/printings-cache.ts";
+import { isRead, printingsKey } from "../app/printings-queue.ts";
+import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import type { Card } from "../domain/card.ts";
 import {
   countFilters,
@@ -18,6 +18,7 @@ import { CloseIcon, ResizeIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
 import { PrintingFiltersPanel } from "./PrintingFilters.tsx";
 import styles from "./PrintingGallery.module.css";
+import { describeSearch, searchValue } from "./search-text.ts";
 
 type Props = {
   line: number;
@@ -31,8 +32,7 @@ type Props = {
   onNext?: (() => void) | undefined;
 };
 
-type LoadState = "loading" | "partial" | "complete" | "error";
-type GathererState = "idle" | "loading" | GathererOutcome;
+const NONE: Printing[] = [];
 
 export function PrintingGallery({
   line,
@@ -51,25 +51,19 @@ export function PrintingGallery({
   const mainRef = useRef<HTMLDivElement>(null);
   const { size, toggleMaximized, startResize, startSplit, setSplit } = useGallerySize();
   const isLarge = size.maximized || size.width !== undefined;
-  const [printings, setPrintings] = useState<Printing[]>([]);
-  const [loadState, setLoadState] = useState<LoadState>("loading");
-  const [gathererState, setGathererState] = useState<GathererState>("idle");
-  const [progress, setProgress] = useState<number | undefined>(undefined);
-  const [detail, setDetail] = useState<string | undefined>(undefined);
   // Le tirage entier, pas son identifiant : « Réessayer » repart d'une liste plus courte.
   const [chosen, setChosen] = useState<Printing | null>(null);
   const [shownFace, setShownFace] = useState(faceIndex);
   const [attempt, setAttempt] = useState(0);
-  const [gathererAttempt, setGathererAttempt] = useState(0);
-  const printingsRef = useRef<Printing[]>([]);
+  const search = usePrintingsStore((state) => state.cards[printingsKey(card)]);
+  const printings = search?.printings ?? NONE;
 
   const selectedId = chosen?.card.id ?? card.id;
   // La carte du deck n'a ni nom d'extension ni définition tant que sa propre édition n'est pas reçue.
   const displayed = chosen ?? printings.find((printing) => printing.card.id === card.id);
   const shownCard = displayed?.card ?? card;
   const shown = shownCard.faces[shownFace] ?? shownCard.faces[0];
-  const searching =
-    loadState === "loading" || loadState === "partial" || gathererState === "loading";
+  const searching = !search || !isRead(search);
   const isCurrent = selectedId === card.id;
   const activeFilters = countFilters(filters);
   // La saisie reste fluide, même avec les 2 000 visuels d'un terrain de base.
@@ -91,71 +85,12 @@ export function PrintingGallery({
     };
   }, []);
 
-  useEffect(() => {
-    const cached = getCachedPrintings(card);
-    if (cached) {
-      printingsRef.current = cached;
-      setPrintings(cached);
-      setLoadState("complete");
-      setGathererState("idle");
-      return;
-    }
-    const controller = new AbortController();
-    const searchingGatherer = gathererAttempt > 0;
-    setProgress(undefined);
-    setDetail(`${SOURCE_NAMES[searchingGatherer ? "gatherer" : "scryfall"]} · ${card.name}`);
-    setGathererState(searchingGatherer ? "loading" : "idle");
-    if (!searchingGatherer) setLoadState("loading");
-    const applyResult = (result: {
-      printings: Printing[];
-      scryfallFailed: boolean;
-      gatherer: GathererOutcome;
-    }) => {
-      if (controller.signal.aborted) return;
-      printingsRef.current = result.printings;
-      setPrintings(result.printings);
-      if (!searchingGatherer) setLoadState(result.scryfallFailed ? "error" : "complete");
-      setGathererState(result.gatherer);
-      // Cache seulement si les deux sources ont fini sans panne : `down` n'est pas gardé.
-      if (
-        !result.scryfallFailed &&
-        result.gatherer !== "down" &&
-        !(searchingGatherer && result.gatherer === "no-aide")
-      ) {
-        setCachedPrintings(card, result.printings);
-      }
-    };
-    void listAllPrintings(card, {
-      signal: controller.signal,
-      ...(searchingGatherer
-        ? { only: "gatherer" as const, basePrintings: printingsRef.current }
-        : {}),
-      onStep: (step) => {
-        if (controller.signal.aborted) return;
-        printingsRef.current = step.printings;
-        setPrintings(step.printings);
-        if (step.source === "gatherer") {
-          setGathererState("loading");
-          setProgress(step.progress);
-          if (step.gatherer) {
-            setDetail(
-              `${SOURCE_NAMES.gatherer} · ${gallery.langNames[step.gatherer.lang]} · ${texts.searchSteps.page(step.gatherer.page, step.gatherer.pages)} · ${card.name}`,
-            );
-          }
-        } else {
-          setProgress(step.progress);
-          setLoadState("partial");
-        }
-      },
-    })
-      .then(applyResult)
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        if (searchingGatherer) setGathererState("down");
-        else setLoadState("error");
-      });
-    return () => controller.abort();
-  }, [card, attempt, gathererAttempt]);
+  useEffect(() => printingsQueue.request(card), [card]);
+
+  const retry = () => {
+    setAttempt((value) => value + 1);
+    printingsQueue.retryCard(card);
+  };
 
   const close = () => dialogRef.current?.close();
 
@@ -173,13 +108,13 @@ export function PrintingGallery({
   };
 
   const status =
-    loadState === "loading"
+    searching && printings.length === 0
       ? gallery.loading
       : activeFilters > 0
         ? gallery.filtered(visible.length, printings.length, searching)
-        : loadState === "partial"
+        : searching
           ? gallery.partial(printings.length)
-          : loadState === "complete" && printings.length <= 1
+          : printings.length <= 1 && search.scryfall.status !== "failed"
             ? gallery.noOther
             : gallery.complete(printings.length);
 
@@ -299,36 +234,32 @@ export function PrintingGallery({
           <div className={styles.progress}>
             {searching && (
               <LoadingBar
-                detail={detail}
-                key={`${attempt}-${gathererAttempt}`}
+                detail={search ? describeSearch(search, texts) : undefined}
+                key={attempt}
                 label={gallery.loading}
-                value={progress}
+                value={search ? searchValue(search) : undefined}
               />
             )}
           </div>
-          {loadState === "error" && (
+          {search?.scryfall.status === "failed" && (
             <p className={styles.error} role="alert">
               {gallery.error}{" "}
-              <button
-                onClick={() => {
-                  setGathererAttempt(0);
-                  setAttempt((value) => value + 1);
-                }}
-                type="button"
-              >
+              <button onClick={retry} type="button">
                 {gallery.retry}
               </button>
             </p>
           )}
-          {gathererState === "down" && (
+          {search?.gatherer.status === "failed" && (
             <p className={styles.error} role="alert">
               {gallery.gathererError}{" "}
-              <button onClick={() => setGathererAttempt((value) => value + 1)} type="button">
+              <button onClick={retry} type="button">
                 {gallery.retry}
               </button>
             </p>
           )}
-          {gathererState === "unknown" && <p className={styles.absent}>{gallery.gathererAbsent}</p>}
+          {search?.gatherer.status === "unknown" && (
+            <p className={styles.absent}>{gallery.gathererAbsent}</p>
+          )}
           {!searching && printings.length > 0 && visible.length === 0 && (
             <p className={styles.absent}>{gallery.filters.none}</p>
           )}

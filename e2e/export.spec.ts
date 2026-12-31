@@ -192,7 +192,7 @@ test("plan 2, arrêt : aucun fichier, puis un nouvel export réussit", async ({ 
   const downloads = recordDownloads(page);
   await prepare(page, "1 Sol Ring\n1 Island");
   await create(page).click();
-  await expect(page.getByRole("progressbar")).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Création du PDF…" })).toBeVisible();
   await expect(page.getByText("0 image sur 2")).toBeVisible();
   await stop(page).click();
   await expect(page.getByText("Création arrêtée.")).toBeVisible();
