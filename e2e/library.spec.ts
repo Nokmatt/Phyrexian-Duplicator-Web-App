@@ -235,6 +235,8 @@ test("bibliothèque : un deck rouvert garde cartes et quantités, sans requête,
   await page.getByRole("button", { name: "Diminuer la quantité de Island" }).click();
   await expect(page.getByRole("status").first()).toHaveText("5 cartes prêtes");
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  // La pastille DPI se mesure après l'affichage : comparer une fois la mesure finie.
+  await expect(page.locator("main")).not.toContainText("DPI …");
   const before = await page.locator("main").textContent();
   await saveHere(page, "Préparé");
 
@@ -245,7 +247,7 @@ test("bibliothèque : un deck rouvert garde cartes et quantités, sans requête,
   await deckCard(page, "Préparé").getByRole("button", { name: "Ouvrir" }).click();
   await expect(page.getByRole("status").first()).toHaveText("5 cartes prêtes");
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
-  expect(await page.locator("main").textContent()).toBe(before);
+  await expect.poll(() => page.locator("main").textContent()).toBe(before);
 
   await page.reload();
   await expect(page.getByRole("status").first()).toHaveText("5 cartes prêtes");
