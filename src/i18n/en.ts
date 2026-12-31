@@ -97,6 +97,13 @@ export const en: Texts = {
     printAlso: (section: string) => `Also print: ${section}`,
     noGroupToPrint: "No card to print: tick “Also print” for a group to create the PDF.",
     noCardsToPrint: "No card to print: all quantities are 0. Restore a card to create the PDF.",
+    quality: {
+      dpi: (value: number) => `${value} DPI`,
+      pending: "DPI …",
+      unknown: "DPI ?",
+      low: "Below 200 DPI: the image may look blurry once printed.",
+      size: (width: number, height: number) => `${width} × ${height} px`,
+    },
     gallery: {
       apply: "Apply",
       cancel: "Cancel",

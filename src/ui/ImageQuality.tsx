@@ -1,0 +1,56 @@
+import { useEffect, useRef, useState } from "react";
+import { imageSize } from "../adapters/image-size.ts";
+import type { CardFace } from "../domain/card.ts";
+import { type ImageSize, LOW_DPI, printDpi, worstSize } from "../domain/resolution.ts";
+import { useTexts } from "../i18n/language.ts";
+import styles from "./ImageQuality.module.css";
+
+type Props = { faces: CardFace[]; id?: string };
+
+/** Netteté à l'impression, dans une pastille, puis taille de l'image. Mesurée quand elle devient visible. */
+export function ImageQuality({ faces, id }: Props) {
+  const texts = useTexts().duplicator.quality;
+  const ref = useRef<HTMLSpanElement>(null);
+  const [size, setSize] = useState<ImageSize | null | undefined>(undefined);
+  const urls = faces.map((face) => face.originalUrl).join("\n");
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    let active = true;
+    setSize(undefined);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        Promise.all(urls.split("\n").map(imageSize))
+          .then((sizes) => active && setSize(worstSize(sizes)))
+          .catch(() => active && setSize(null));
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(element);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [urls]);
+
+  const dpi = size ? printDpi(size) : undefined;
+  const low = dpi !== undefined && dpi < LOW_DPI;
+
+  return (
+    <span className={styles.quality} id={id} ref={ref}>
+      <span
+        className={styles.pill}
+        data-level={dpi === undefined ? "unknown" : low ? "low" : "good"}
+        title={low ? texts.low : undefined}
+      >
+        {low && <span aria-hidden="true">!</span>}
+        {dpi === undefined ? (size === null ? texts.unknown : texts.pending) : texts.dpi(dpi)}
+        {low && <span className={styles.srOnly}>{texts.low}</span>}
+      </span>
+      {size && <span className={styles.size}>{texts.size(size.width, size.height)}</span>}
+    </span>
+  );
+}

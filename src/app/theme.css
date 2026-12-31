@@ -24,6 +24,8 @@
   --accent-fill: #c7242b;
   --accent-hover: #d5262c;
   --on-accent: #fffaf6;
+  --warn-fill: #f2c230;
+  --on-warn: #201c21;
   --danger: #ff9a93;
   --ok: #89c5a5;
   --space-1: 0.25rem;

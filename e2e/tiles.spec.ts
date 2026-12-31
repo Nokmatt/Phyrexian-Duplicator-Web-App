@@ -184,3 +184,47 @@ test("chaque vignette donne son édition, sans décaler la rangée", async ({ pa
     await expect(await tops()).toEqual(before);
   }
 });
+
+/** Début d'un fichier PNG : la signature, puis la taille annoncée. */
+function pngHeader(width: number, height: number): Buffer {
+  const bytes = Buffer.alloc(24);
+  bytes.writeUInt32BE(0x89504e47, 0);
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return bytes;
+}
+
+test("chaque carte donne son DPI et sa taille, en jaune avec « ! » sous 200 DPI", async ({
+  page,
+}) => {
+  const ranges: (string | undefined)[] = [];
+  await prepare(page, ["Opt", "Opt2"]);
+  await page.route("https://cards.scryfall.io/png/**", (route) => {
+    ranges.push(route.request().headers().range);
+    const url = route.request().url();
+    if (url.includes("Island")) return route.fulfill({ status: 404 });
+    // Une seule des deux faces de Delver est petite : c'est elle qui décide.
+    const small = url.includes("Fire") || url.includes("back");
+    return route.fulfill({
+      contentType: "image/png",
+      headers: { "access-control-allow-origin": "*" },
+      body: small ? pngHeader(223, 310) : pngHeader(745, 1040),
+    });
+  });
+  const names = ["Sol Ring", "Fire // Ice", "Delver of Secrets", "Island"];
+  await page.getByLabel("Liste de cartes").fill(names.map((name) => `1 ${name}`).join("\n"));
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  const tile = (name: string) =>
+    page.getByRole("listitem").filter({ has: page.getByRole("button", { name }) });
+  const good = tile("Agrandir Sol Ring");
+  await expect(good).toContainText("297 DPI745 × 1040 px");
+  await expect(good.locator("[data-level]")).toHaveAttribute("data-level", "good");
+  for (const name of ["Agrandir Fire", "Agrandir Delver of Secrets"]) {
+    await expect(tile(name).locator("[data-level]")).toHaveText(/^!89 DPIMoins de 200 DPI/);
+    await expect(tile(name).locator("[data-level]")).toHaveAttribute("data-level", "low");
+    await expect(tile(name)).toContainText("223 × 310 px");
+  }
+  await expect(tile("Agrandir Island")).toContainText("DPI ?");
+  // Seul le début du fichier est demandé, jamais l'image entière.
+  expect(new Set(ranges)).toEqual(new Set(["bytes=0-23"]));
+});

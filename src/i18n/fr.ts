@@ -94,6 +94,13 @@ export type Texts = {
     printAlso: (section: string) => string;
     noCardsToPrint: string;
     noGroupToPrint: string;
+    quality: {
+      dpi: (value: number) => string;
+      pending: string;
+      unknown: string;
+      low: string;
+      size: (width: number, height: number) => string;
+    };
     gallery: {
       apply: string;
       cancel: string;
@@ -306,6 +313,13 @@ export const fr = {
       "Aucune carte à imprimer : coche « Imprimer aussi » pour un groupe afin de créer le PDF.",
     noCardsToPrint:
       "Aucune carte à imprimer : toutes les quantités sont à 0. Réintègre une carte pour créer le PDF.",
+    quality: {
+      dpi: (value: number) => `${value} DPI`,
+      pending: "DPI …",
+      unknown: "DPI ?",
+      low: "Moins de 200 DPI : l'image risque d'être floue à l'impression.",
+      size: (width: number, height: number) => `${width} × ${height} px`,
+    },
     gallery: {
       apply: "Appliquer",
       cancel: "Annuler",

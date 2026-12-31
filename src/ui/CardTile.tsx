@@ -4,6 +4,7 @@ import type { Card } from "../domain/card.ts";
 import { decreaseQuantity, increaseQuantity, parseQuantity } from "../domain/quantity.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./DuplicatorPage.module.css";
+import { ImageQuality } from "./ImageQuality.tsx";
 import { ManaCost } from "./ManaCost.tsx";
 
 type Props = {
@@ -111,9 +112,12 @@ export function CardTile({ card, line, quantity, onZoom }: Props) {
           {texts.quantityInvalid}
         </p>
       ) : (
-        <p className={styles.editionLine}>
-          {card.set.toUpperCase()} {card.number} · {card.lang.toUpperCase()}
-        </p>
+        <div className={styles.details}>
+          <p>
+            {card.set.toUpperCase()} {card.number} · {card.lang.toUpperCase()}
+          </p>
+          <ImageQuality faces={card.faces} />
+        </div>
       )}
     </li>
   );

@@ -5,6 +5,7 @@ import { getCachedPrintings, setCachedPrintings } from "../app/printings-cache.t
 import type { Card } from "../domain/card.ts";
 import type { Printing } from "../domain/printing.ts";
 import { useTexts } from "../i18n/language.ts";
+import { ImageQuality } from "./ImageQuality.tsx";
 import { CloseIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
 import styles from "./PrintingGallery.module.css";
@@ -125,6 +126,7 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
             )}
             {displayed && ` · ${displayed.highRes ? gallery.highRes : gallery.lowRes}`}
           </p>
+          {shown && <ImageQuality faces={[shown]} />}
           {shownCard.faces.length > 1 && (
             <button
               onClick={() => setShownFace((index) => (index + 1) % shownCard.faces.length)}
@@ -150,14 +152,16 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
             </p>
           )}
           <div aria-label={gallery.thumbnails} className={styles.thumbs} role="radiogroup">
-            {printings.map((printing) => {
+            {printings.map((printing, index) => {
               const face = printing.card.faces[0];
               if (!face) return null;
               return (
                 <label className={styles.thumb} key={printing.card.id}>
                   <img alt="" height={680} loading="lazy" src={face.previewUrl} width={488} />
+                  <ImageQuality faces={printing.card.faces} id={`quality-${index}`} />
                   {!printing.highRes && <span className={styles.lowRes}>{gallery.lowRes}</span>}
                   <input
+                    aria-describedby={`quality-${index}`}
                     aria-label={gallery.edition(
                       printing.setName,
                       printing.card.set,

@@ -299,3 +299,18 @@ test("E8: axe sans défaut, galerie ouverte, thème clair et sombre", async ({ p
   await expect(d2.getByRole("status")).toHaveText("4 visuels");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
+
+test("chaque édition donne son DPI et sa taille, en jaune avec « ! » sous 200 DPI", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring");
+  const d = await openGallery(page);
+  await expect(d.getByRole("radio")).toHaveCount(4);
+  // L'image d'essai fait 25 × 35 pixels, dans un format qui n'est pas du PNG.
+  await expect(d.locator('[role="radiogroup"] [data-level="low"]')).toHaveCount(4);
+  await expect(d.getByText("25 × 35 px")).toHaveCount(5);
+  await expect(
+    d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" }),
+  ).toHaveAccessibleDescription(/10 DPI.*Moins de 200 DPI.*25 × 35 px/);
+});
