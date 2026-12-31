@@ -27,6 +27,12 @@ async function mockScryfall(page: Page, { imageStatus = 200, imageDelay = 0 } = 
   await page.route("https://cards.scryfall.io/**", async (route) => {
     if (!route.request().url().includes("/png/"))
       return route.fulfill({ path: "tests/fixtures/card.jpg" });
+    // La mesure de la taille ne lit que le début du fichier : ce n'est pas un téléchargement.
+    if (route.request().headers().range)
+      return route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        path: "tests/fixtures/card.png",
+      });
     network.originals += 1;
     await new Promise((resolve) => setTimeout(resolve, network.imageDelay));
     // L'arrêt de l'export coupe la requête : la réponse n'a alors plus de destinataire.
