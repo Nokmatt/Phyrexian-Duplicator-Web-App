@@ -355,8 +355,16 @@ export const en: Texts = {
       backOffsetYMm: "Back shift upwards",
     },
     duplex: "Double-sided",
-    duplexHint: "Flip the sheet on the long edge. A single-faced card gets the classic back.",
+    duplexHint:
+      "Flip the sheet on the long edge. A single-faced card gets the classic back, or yours.",
     rulerShort: "50 mm ruler",
+    back: {
+      choose: "Choose another back",
+      change: "Change the back",
+      classic: "Restore the classic back",
+      current: "Chosen back",
+      failed: "This image does not open: use a PNG, JPEG or WebP file under 20 MB.",
+    },
     ruler: "50 mm ruler on the first sheet, to check the scale",
     resetMassicot: "Restore the Guillotine values",
     resetDesktop: "Use the desktop application values (0.508 mm)",

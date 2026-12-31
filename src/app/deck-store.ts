@@ -26,6 +26,7 @@ import {
 } from "../domain/project.ts";
 import { findLine, removeLine } from "../domain/remove-line.ts";
 import { imageSource } from "../domain/source.ts";
+import { useBackStore } from "./back-store.ts";
 import { usePrintStore } from "./print-store.ts";
 import { type CardSearch, printingsKey } from "./printings-queue.ts";
 import { printingsQueue } from "./printings-store.ts";
@@ -596,6 +597,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     settledLines.clear();
     forgetImageSizes();
     usePrintStore.getState().reset();
+    void useBackStore.getState().clear();
     set((state) => ({
       text: "",
       status: "idle",

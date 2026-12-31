@@ -138,9 +138,12 @@ export function listSurfaces(entries: PrintedEntry[]): Surface[] {
 }
 
 /** Une paire recto et verso par exemplaire physique. */
-function listCopies(entries: PrintedEntry[]): { front: Surface; back: Surface }[] {
+function listCopies(
+  entries: PrintedEntry[],
+  cardBack: Surface,
+): { front: Surface; back: Surface }[] {
   return entries.flatMap(({ quantity, faces }) => {
-    const [front, back = CARD_BACK] = listSurfaces([{ quantity: 1, faces }]);
+    const [front, back = cardBack] = listSurfaces([{ quantity: 1, faces }]);
     return front ? Array.from({ length: quantity }, () => ({ front, back })) : [];
   });
 }
@@ -241,7 +244,11 @@ export type PrintPage = {
 };
 
 /** Plan complet : une page par feuille, ou recto puis verso en recto verso. */
-export function planPages(entries: PrintedEntry[], settings: PrintSettings): PrintPage[] {
+export function planPages(
+  entries: PrintedEntry[],
+  settings: PrintSettings,
+  cardBack: Surface = CARD_BACK,
+): PrintPage[] {
   const place = (surfaces: Surface[]) =>
     surfaces.map((surface, slot) => ({ ...surface, ...cardPosition(slot, settings) }));
   const front = (surfaces: Surface[], sheet: number): PrintPage => ({
@@ -250,7 +257,7 @@ export function planPages(entries: PrintedEntry[], settings: PrintSettings): Pri
     ruler: settings.ruler && sheet === 0 ? rulerSegment(settings) : null,
   });
   if (!settings.duplex) return inSheets(listSurfaces(entries)).map(front);
-  return inSheets(listCopies(entries)).flatMap((copies, sheet) => [
+  return inSheets(listCopies(entries, cardBack)).flatMap((copies, sheet) => [
     front(
       copies.map((copy) => copy.front),
       sheet,

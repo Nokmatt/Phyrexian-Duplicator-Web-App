@@ -1,0 +1,64 @@
+import { openDB } from "idb";
+import { CARD } from "../domain/sheet.ts";
+
+/** À part du deck : effacer l'un ne touche pas l'autre. */
+const DB_NAME = "phyrexian-foundry-back";
+const STORE = "back";
+const KEY = "current";
+const MAX_BYTES = 20_000_000;
+/** 600 DPI : au-delà, une imprimante ne montre rien de plus. */
+const MAX_WIDTH = 1500;
+
+const open = () => openDB(DB_NAME, 1, { upgrade: (db) => void db.createObjectStore(STORE) });
+
+/** La plus grande partie centrale au format d'une carte. */
+export function centerCrop(width: number, height: number) {
+  const cropWidth = Math.min(width, (height * CARD.width) / CARD.height);
+  const cropHeight = (cropWidth * CARD.height) / CARD.width;
+  return {
+    x: (width - cropWidth) / 2,
+    y: (height - cropHeight) / 2,
+    width: cropWidth,
+    height: cropHeight,
+  };
+}
+
+/** Une image droite, au format d'une carte. Échoue si le fichier n'est pas une image lisible. */
+export async function toCardBack(file: Blob): Promise<Blob> {
+  if (file.size > MAX_BYTES) throw new Error("Image trop lourde");
+  // Le navigateur applique ici l'orientation notée par l'appareil photo.
+  const image = await createImageBitmap(file);
+  const crop = centerCrop(image.width, image.height);
+  const width = Math.max(1, Math.round(Math.min(crop.width, MAX_WIDTH)));
+  const canvas = new OffscreenCanvas(width, Math.round((width * CARD.height) / CARD.width));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Dessin impossible");
+  context.imageSmoothingQuality = "high";
+  context.drawImage(
+    image,
+    crop.x,
+    crop.y,
+    crop.width,
+    crop.height,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
+  image.close();
+  return canvas.convertToBlob({ type: "image/png" });
+}
+
+export async function readCardBack(): Promise<Blob | null> {
+  const db = await open();
+  const stored: unknown = await db.get(STORE, KEY);
+  db.close();
+  return stored instanceof Blob ? stored : null;
+}
+
+/** `null` retire l'image gardée. */
+export async function writeCardBack(back: Blob | null): Promise<void> {
+  const db = await open();
+  await (back ? db.put(STORE, back, KEY) : db.delete(STORE, KEY));
+  db.close();
+}

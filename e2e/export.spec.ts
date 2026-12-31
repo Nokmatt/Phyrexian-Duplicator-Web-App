@@ -211,6 +211,67 @@ test("Personnalisé : caché par défaut, bloque un réglage impossible, garde s
   await page.screenshot({ path: "test-results/personnalise-320.png", fullPage: true });
 });
 
+test("Dos E1 à E4 : une image de l'appareil devient le dos, reste, puis se retire", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  const classic: string[] = [];
+  await page.route("https://backs.scryfall.io/**", (route) => {
+    classic.push(route.request().url());
+    return route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      path: "tests/fixtures/card.png",
+    });
+  });
+  await prepare(page, "1 Sol Ring");
+  await page.getByLabel("Personnalisé").check();
+  await page.getByLabel("Recto verso").check();
+  const chosen = page.getByRole("img", { name: "Dos choisi" });
+  await expect(page.getByRole("button", { name: "Choisir un autre dos" })).toBeVisible();
+  const input = page.getByLabel("Choisir un autre dos").and(page.locator("input"));
+  await input.setInputFiles("tests/fixtures/card.jpg");
+  await expect(chosen).toBeVisible();
+  // Un mauvais fichier ne remplace pas le dos.
+  await input.setInputFiles({
+    name: "faux.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("ceci n'est pas une image"),
+  });
+  await expect(page.getByText("Cette image ne s'ouvre pas")).toBeVisible();
+  await expect(chosen).toBeVisible();
+
+  await page.reload();
+  await page.getByLabel("Personnalisé").check();
+  await expect(chosen).toBeVisible();
+  await page.getByRole("button", { name: "Page suivante" }).click();
+  await expect(
+    page.getByRole("img", { name: "Aperçu de la feuille" }).locator("image"),
+  ).toHaveAttribute("href", /^blob:/);
+  classic.length = 0;
+  const waiting = page.waitForEvent("download");
+  await create(page).click();
+  const bytes = await readFile(await (await waiting).path());
+  expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+  expect(classic).toEqual([]);
+
+  await page.getByRole("button", { name: "Reprendre le dos classique" }).click();
+  await expect(chosen).toHaveCount(0);
+  await page.reload();
+  await page.getByLabel("Personnalisé").check();
+  await expect(page.getByRole("button", { name: "Choisir un autre dos" })).toBeVisible();
+  await expect(chosen).toHaveCount(0);
+
+  await input.setInputFiles("tests/fixtures/card.jpg");
+  await expect(chosen).toBeVisible();
+  await page.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Confirmer" }).click();
+  await prepare(page, "1 Sol Ring");
+  await page.getByLabel("Personnalisé").check();
+  await page.getByLabel("Recto verso").check();
+  await expect(page.getByRole("button", { name: "Choisir un autre dos" })).toBeVisible();
+  await expect(chosen).toHaveCount(0);
+});
+
 test("un double clic ne lance qu'un seul export", async ({ page }) => {
   const network = await mockScryfall(page, { imageDelay: 300 });
   const downloads = recordDownloads(page);

@@ -10,6 +10,7 @@ import {
   type PrintProblem,
 } from "../domain/sheet.ts";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
+import { CardBack } from "./CardBack.tsx";
 import styles from "./PrintOptions.module.css";
 import { SheetPreview } from "./SheetPreview.tsx";
 import toggleStyles from "./Toggle.module.css";
@@ -151,6 +152,7 @@ export function PrintOptions({ disabled, pages, problems }: Props) {
             {custom.duplex && (
               <>
                 <p className={styles.hint}>{texts.duplexHint}</p>
+                <CardBack />
                 {fields("backOffsetXMm", "backOffsetYMm")}
               </>
             )}

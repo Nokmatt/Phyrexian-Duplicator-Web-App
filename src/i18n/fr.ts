@@ -313,6 +313,7 @@ export type Texts = {
     duplexHint: string;
     ruler: string;
     rulerShort: string;
+    back: Record<"choose" | "change" | "classic" | "current" | "failed", string>;
     resetMassicot: string;
     resetDesktop: string;
     fixed: string;
@@ -711,8 +712,15 @@ export const fr = {
     },
     duplex: "Recto verso",
     duplexHint:
-      "Retourne la feuille sur le bord long. Une carte à une seule face reçoit le dos classique.",
+      "Retourne la feuille sur le bord long. Une carte à une seule face reçoit le dos classique, ou le tien.",
     rulerShort: "Mire de 50 mm",
+    back: {
+      choose: "Choisir un autre dos",
+      change: "Changer le dos",
+      classic: "Reprendre le dos classique",
+      current: "Dos choisi",
+      failed: "Cette image ne s'ouvre pas : prends un fichier PNG, JPEG ou WebP de moins de 20 Mo.",
+    },
     ruler: "Mire de 50 mm sur la première feuille, pour vérifier l'échelle",
     resetMassicot: "Reprendre les valeurs de Massicot",
     resetDesktop: "Reprendre celles de l'application de bureau (0,508 mm)",

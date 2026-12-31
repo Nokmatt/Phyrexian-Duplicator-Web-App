@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPdf, PdfError } from "../adapters/pdf-client.ts";
+import { useBackStore } from "../app/back-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { usePrintStore } from "../app/print-store.ts";
 import { type CardFace, HELPER_MISSING } from "../domain/card.ts";
@@ -43,6 +44,8 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
   const texts = useTexts().export;
   const { mode, custom, setMode } = usePrintStore();
   const settings = mode === "custom" ? custom : MASSICOT;
+  const { url: backUrl, load: loadBack } = useBackStore();
+  useEffect(() => void loadBack(), [loadBack]);
   const problems = printProblems(settings);
   const isBlocked = isStale || problems.length > 0;
   const [optionsOpen, setOptionsOpen] = useState(true);
@@ -66,6 +69,7 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
   // Un changement de liste ou de réglage rend périmés un PDF « prêt » et un PDF en cours de création.
   const fingerprint = JSON.stringify([
     settings,
+    backUrl,
     entries.map(({ quantity, faces }) => [quantity, faces.map((face) => face.originalUrl)]),
   ]);
   useEffect(() => {
@@ -73,7 +77,14 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
     setJob((current) => (current.state === "done" ? { state: "idle" } : current));
   }, [fingerprint]);
 
-  const pages = problems.length > 0 ? [] : planPages(entries, settings);
+  const pages =
+    problems.length > 0
+      ? []
+      : planPages(
+          entries,
+          settings,
+          backUrl ? { imageUrl: backUrl, previewUrl: backUrl } : undefined,
+        );
   const sheets = settings.duplex ? pages.length / 2 : pages.length;
   const cardCount = entries.reduce((total, { quantity }) => total + quantity, 0);
   const deck = deckCounts(useDeckStore((state) => state.entries));
