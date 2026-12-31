@@ -149,13 +149,13 @@ test("E4+E2+E3: édition actuelle choisie, Appliquer inactif puis application pe
   await mockScryfall(page);
   await prepare(page, "1 Sol Ring");
   const d = await openGallery(page);
-  await expect(d.getByRole("button", { name: "Appliquer" })).toBeDisabled();
+  await expect(d.getByRole("button", { name: "Appliquer", exact: true })).toBeDisabled();
   const chosen = d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" });
   await chosen.click();
   await expect(chosen).toBeChecked();
   await expect(d.getByText("Modern Horizons, MH1 1, anglais")).toBeVisible();
-  await expect(d.getByRole("button", { name: "Appliquer" })).toBeEnabled();
-  await d.getByRole("button", { name: "Appliquer" }).click();
+  await expect(d.getByRole("button", { name: "Appliquer", exact: true })).toBeEnabled();
+  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(editionLine(page)).toContainText("MH1 1 · EN");
   await page.waitForTimeout(600);
@@ -197,7 +197,7 @@ test("E5: partiel puis complet, erreur à la deuxième page, visuels gardés, R�
   await expect(d.getByRole("progressbar")).toHaveCount(0);
   await expect(d.getByRole("radio")).toHaveCount(2);
   await d.getByRole("radio", { name: "Commander Masters, CMM 1, anglais" }).click();
-  await expect(d.getByRole("button", { name: "Appliquer" })).toBeEnabled();
+  await expect(d.getByRole("button", { name: "Appliquer", exact: true })).toBeEnabled();
   state.failSecondPage = false;
   await d.getByRole("button", { name: "Réessayer" }).click();
   await expect(d.getByRole("status")).toHaveText("4 visuels");
@@ -229,7 +229,7 @@ test("E6: double face, retournement et application pour les deux faces", async (
   await d.getByRole("button", { name: "Voir l'autre face" }).click();
   await expect(d).toHaveAccessibleName("Delver of Secrets");
   await d.getByRole("radio", { name: "Modern Horizons, MH1 123, anglais" }).click();
-  await d.getByRole("button", { name: "Appliquer" }).click();
+  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByRole("listitem").filter({ hasText: "Delver" })).toContainText(
     "MH1 123 · EN",
@@ -273,6 +273,7 @@ for (const size of [
     const inside = await d.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(inside).toBe(0);
     // Une vignette au moins se voit et se choisit, sans être écrasée ni coupée en largeur.
+    await expect(d.getByRole("radio").first()).toBeInViewport({ ratio: 0.5 });
     const thumb = await d.getByRole("radio").first().boundingBox();
     const list = await d.getByRole("radiogroup").boundingBox();
     expect(thumb?.width).toBeGreaterThanOrEqual(72);
@@ -388,7 +389,7 @@ async function chooseGatherer(page: Page) {
   const d = await openGallery(page);
   await expect(d.getByRole("status")).toHaveText("7 visuels");
   await d.getByRole("radio", { name: GATHERER_FRENCH }).check();
-  await d.getByRole("button", { name: "Appliquer" }).click();
+  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
   await expect(dialog(page)).toHaveCount(0);
 }
 
@@ -568,4 +569,84 @@ test("la fenêtre s'agrandit par le bouton, par le coin et par la barre, et gard
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(d.getByRole("button", { name: "Agrandir la fenêtre" })).toBeHidden();
   expect((await box()).width).toBeLessThanOrEqual(390);
+});
+
+test("Filtres E1+E2+E3+E4 : combiner, aucun résultat, effacer, sans changer le choix", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await mockHelper(page);
+  await prepare(page, "1 Sol Ring");
+  const d = await openGallery(page);
+  await expect(d.getByRole("status")).toHaveText("7 visuels");
+  await d.getByRole("radio", { name: GATHERER_FRENCH }).check();
+  await d.getByLabel("Langue").selectOption("en");
+  await expect(d.getByRole("status")).toHaveText("4 visuels sur 7");
+  await expect(d.getByText("Ninth Edition, 9ED a, français · Gatherer")).toBeVisible();
+  await d.getByLabel("Source").selectOption("scryfall");
+  await d.getByLabel("Image nette").check();
+  await expect(d.getByRole("status")).toHaveText("2 visuels sur 7");
+  await expect(d.getByText("Filtres (3)")).toBeVisible();
+  await d.getByLabel("Extension").fill("introuvable");
+  await expect(d.getByText("Aucun visuel ne correspond aux filtres.")).toBeVisible();
+  await expect(d.getByRole("radio")).toHaveCount(0);
+  await d.getByRole("button", { name: "Effacer les filtres" }).click();
+  await expect(d.getByRole("status")).toHaveText("7 visuels");
+  await expect(d.getByRole("radio", { name: GATHERER_FRENCH })).toBeChecked();
+  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await expect(editionLine(page)).toContainText("9ED a · FR");
+});
+
+test("Filtres E5+E6 : Ctrl + Entrée applique, ouvre la suivante avec les mêmes filtres, puis ferme", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring\n1 Delver of Secrets");
+  const d = await openGallery(page);
+  await expect(d.getByRole("status")).toHaveText("4 visuels");
+  await d.getByLabel("Langue").selectOption("fr");
+  await expect(d.getByRole("status")).toHaveText("1 visuel sur 4");
+  await d.getByRole("radio", { name: "Commander Masters, CMM 1, français" }).check();
+  await page.keyboard.press("Control+Enter");
+  await expect(d.getByRole("heading", { name: "Delver of Secrets" })).toBeVisible();
+  await expect(editionLine(page)).toContainText("CMM 1 · FR");
+  await expect(d.getByRole("status")).toHaveText("1 visuel sur 3");
+  await expect(d.getByLabel("Langue")).toHaveValue("fr");
+  await d.getByRole("radio").check();
+  await page.keyboard.press("Control+Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: "Delver of Secrets" })).toContainText(
+    "CMM 396 · FR",
+  );
+});
+
+test("Filtres E6 : « Appliquer et suivante » passe aussi une carte sans la changer", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring\n1 Delver of Secrets");
+  const d = await openGallery(page);
+  await d.getByRole("button", { name: "Appliquer et suivante" }).click();
+  await expect(d.getByRole("heading", { name: "Delver of Secrets" })).toBeVisible();
+  await expect(editionLine(page)).toContainText("CMM 1 · EN");
+  await d.getByRole("button", { name: "Appliquer et suivante" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("Filtres E7 : le lien vers Scryfall s'ouvre à part, et le bloc est fermé sur téléphone", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await prepare(page, "1 Sol Ring");
+  const d = await openGallery(page);
+  const link = d.getByRole("link", { name: "Chercher sur Scryfall" });
+  await expect(link).toBeHidden();
+  await d.getByText("Filtres", { exact: true }).click();
+  await expect(link).toHaveAttribute("href", "https://scryfall.com/search?q=%22Sol%20Ring%22");
+  await expect(link).toHaveAttribute("target", "_blank");
+  // Filtres ouverts, les visuels restent à portée de défilement.
+  await d.getByRole("radio").last().scrollIntoViewIfNeeded();
+  await expect(d.getByRole("radio").last()).toBeInViewport();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

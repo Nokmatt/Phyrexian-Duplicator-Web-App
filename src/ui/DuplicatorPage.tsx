@@ -4,6 +4,7 @@ import type { SearchStep } from "../adapters/scryfall.ts";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
 import type { Card } from "../domain/card.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
+import { NO_FILTERS } from "../domain/printing.ts";
 import { isPrintGroup, type PrintChoices } from "../domain/project.ts";
 import { totalQuantity } from "../domain/quantity.ts";
 import type { Texts } from "../i18n/fr.ts";
@@ -150,6 +151,9 @@ function describeStep(step: SearchStep, texts: Texts["duplicator"]["searchSteps"
   ].join(" · ");
 }
 
+/** Les groupes, dans l'ordre de l'écran. */
+const SECTIONS = ["commander", "main", "companion", "sideboard", "maybeboard", "tokens"] as const;
+
 function Results() {
   const texts = useTexts().duplicator;
   const {
@@ -173,9 +177,16 @@ function Results() {
   } | null>(null);
   const zoom = (line: number, faceIndex: number, card: Card) =>
     setZoomed((last) => ({ card, faceIndex, line, id: (last?.id ?? 0) + 1 }));
+  const [filters, setFilters] = useState(NO_FILTERS);
   const found = entries.filter(({ card }) => card !== null);
   const ready = found.filter(({ line }) => line.quantity > 0);
   const removed = found.filter(({ line }) => line.quantity === 0);
+  const onScreen = SECTIONS.flatMap((section) =>
+    ready.filter(({ line }) => line.section === section),
+  );
+  const next = zoomed
+    ? onScreen[onScreen.findIndex(({ line }) => line.line === zoomed.line) + 1]
+    : undefined;
   const commanders = ready
     .filter(({ line }) => line.section === "commander")
     .map(({ card }) => card?.name)
@@ -226,50 +237,51 @@ function Results() {
         </ul>
       )}
       {ready.length > 0 &&
-        (["commander", "main", "companion", "sideboard", "maybeboard", "tokens"] as const).map(
-          (section) => {
-            const group = ready.filter(({ line }) => line.section === section);
-            if (group.length === 0) return null;
-            return (
-              <div className={styles.group} key={section}>
-                <SectionHeading title={texts.sections[section]}>
-                  {isPrintGroup(section) && (
-                    <label className={styles.also}>
-                      <input
-                        checked={printChoices[section]}
-                        onChange={(event) => setPrintChoice(section, event.target.checked)}
-                        type="checkbox"
-                      />
-                      {texts.printAlso(texts.sections[section])}
-                    </label>
-                  )}
-                  {section === "main" && commanders && (
-                    <p className={styles.commander}>{texts.commander(commanders)}</p>
-                  )}
-                </SectionHeading>
-                <ul className={styles.grid}>
-                  {group.map(({ line, card }) => (
-                    <CardTile
-                      card={card as NonNullable<typeof card>}
-                      key={line.line}
-                      line={line.line}
-                      onZoom={zoom}
-                      quantity={line.quantity}
+        SECTIONS.map((section) => {
+          const group = ready.filter(({ line }) => line.section === section);
+          if (group.length === 0) return null;
+          return (
+            <div className={styles.group} key={section}>
+              <SectionHeading title={texts.sections[section]}>
+                {isPrintGroup(section) && (
+                  <label className={styles.also}>
+                    <input
+                      checked={printChoices[section]}
+                      onChange={(event) => setPrintChoice(section, event.target.checked)}
+                      type="checkbox"
                     />
-                  ))}
-                </ul>
-              </div>
-            );
-          },
-        )}
+                    {texts.printAlso(texts.sections[section])}
+                  </label>
+                )}
+                {section === "main" && commanders && (
+                  <p className={styles.commander}>{texts.commander(commanders)}</p>
+                )}
+              </SectionHeading>
+              <ul className={styles.grid}>
+                {group.map(({ line, card }) => (
+                  <CardTile
+                    card={card as NonNullable<typeof card>}
+                    key={line.line}
+                    line={line.line}
+                    onZoom={zoom}
+                    quantity={line.quantity}
+                  />
+                ))}
+              </ul>
+            </div>
+          );
+        })}
       {removed.length > 0 && <RemovedList removed={removed} />}
       {zoomed && (
         <PrintingGallery
           card={zoomed.card}
           faceIndex={zoomed.faceIndex}
+          filters={filters}
           key={zoomed.id}
           line={zoomed.line}
           onClose={() => setZoomed((now) => (now?.id === zoomed.id ? null : now))}
+          onFilters={setFilters}
+          onNext={next?.card ? () => zoom(next.line.line, 0, next.card as Card) : undefined}
         />
       )}
     </section>

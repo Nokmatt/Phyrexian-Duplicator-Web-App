@@ -120,6 +120,22 @@ export const en: Texts = {
       error: "The edition search failed. Visuals already received remain usable.",
       gathererError: "Gatherer is not responding.",
       gathererAbsent: "Gatherer does not have this card: only Scryfall visuals are offered.",
+      applyNext: "Apply and next",
+      filtered: (shown: number, total: number, searching: boolean) =>
+        `${shown} of ${total} visuals${searching ? ", search in progress" : ""}`,
+      filters: {
+        title: (active: number) => (active > 0 ? `Filters (${active})` : "Filters"),
+        source: "Source",
+        lang: "Language",
+        all: "All",
+        fullArt: "Full art",
+        foil: "Foil",
+        highRes: "Sharp image",
+        set: "Set",
+        none: "No visual matches the filters.",
+        clear: "Clear the filters",
+        searchScryfall: "Search on Scryfall",
+      },
       retry: "Try again",
       thumbnails: "Editions",
       edition: (setName: string, set: string, number: string, language: string) =>

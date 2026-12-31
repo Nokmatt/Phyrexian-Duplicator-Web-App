@@ -26,3 +26,65 @@ export function sortPrintings(printings: Printing[]): Printing[] {
     })
     .map(({ printing }) => printing);
 }
+
+export type PrintingFilters = {
+  source: "all" | ImageSource;
+  lang: "all" | "fr" | "en";
+  fullArt: boolean;
+  foil: boolean;
+  highRes: boolean;
+  /** Nom ou code d'extension, sans tenir compte de la casse ni des accents. */
+  set: string;
+};
+
+export const NO_FILTERS: PrintingFilters = {
+  source: "all",
+  lang: "all",
+  fullArt: false,
+  foil: false,
+  highRes: false,
+  set: "",
+};
+
+const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim();
+
+/** Le même tirage dans les deux sources : même extension et même numéro. */
+const printKey = ({ card }: Printing) => `${card.set}/${card.number}`.toLowerCase();
+
+/** Combien de filtres sont en place. */
+export function countFilters(filters: PrintingFilters): number {
+  return [
+    filters.source !== "all",
+    filters.lang !== "all",
+    filters.fullArt,
+    filters.foil,
+    filters.highRes,
+    fold(filters.set) !== "",
+  ].filter(Boolean).length;
+}
+
+/** Garde l'ordre reçu. */
+export function filterPrintings(printings: Printing[], filters: PrintingFilters): Printing[] {
+  const set = fold(filters.set);
+  // Gatherer ne dit rien de la pleine illustration ni du foil : le tirage de Scryfall répond pour lui.
+  const having = (trait: "fullArt" | "foil") =>
+    new Set(printings.filter((printing) => printing[trait]).map(printKey));
+  const fullArt = filters.fullArt && having("fullArt");
+  const foil = filters.foil && having("foil");
+  return printings.filter(
+    (printing) =>
+      (filters.source === "all" || printing.source === filters.source) &&
+      (filters.lang === "all" || printing.card.lang === filters.lang) &&
+      (!fullArt || fullArt.has(printKey(printing))) &&
+      (!foil || foil.has(printKey(printing))) &&
+      (!filters.highRes || printing.highRes !== false) &&
+      (set === "" ||
+        fold(printing.card.set).startsWith(set) ||
+        fold(printing.setName).includes(set)),
+  );
+}

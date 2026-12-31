@@ -117,6 +117,21 @@ export type Texts = {
       error: string;
       gathererError: string;
       gathererAbsent: string;
+      applyNext: string;
+      filtered: (shown: number, total: number, searching: boolean) => string;
+      filters: {
+        title: (active: number) => string;
+        source: string;
+        lang: string;
+        all: string;
+        fullArt: string;
+        foil: string;
+        highRes: string;
+        set: string;
+        none: string;
+        clear: string;
+        searchScryfall: string;
+      };
       retry: string;
       thumbnails: string;
       edition: (setName: string, set: string, number: string, language: string) => string;
@@ -344,6 +359,22 @@ export const fr = {
       error: "La recherche des éditions a échoué. Les visuels déjà reçus restent utilisables.",
       gathererError: "Gatherer ne répond pas.",
       gathererAbsent: "Gatherer n'a pas cette carte : seuls les visuels de Scryfall sont proposés.",
+      applyNext: "Appliquer et suivante",
+      filtered: (shown: number, total: number, searching: boolean) =>
+        `${shown} ${shown > 1 ? "visuels" : "visuel"} sur ${total}${searching ? ", recherche en cours" : ""}`,
+      filters: {
+        title: (active: number) => (active > 0 ? `Filtres (${active})` : "Filtres"),
+        source: "Source",
+        lang: "Langue",
+        all: "Toutes",
+        fullArt: "Pleine illustration",
+        foil: "Foil",
+        highRes: "Image nette",
+        set: "Extension",
+        none: "Aucun visuel ne correspond aux filtres.",
+        clear: "Effacer les filtres",
+        searchScryfall: "Chercher sur Scryfall",
+      },
       retry: "Réessayer",
       thumbnails: "Éditions",
       edition: (setName: string, set: string, number: string, language: string) =>

@@ -1,23 +1,48 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useDeferredValue, useEffect, useRef, useState } from "react";
 import { type GathererOutcome, listAllPrintings } from "../adapters/all-printings.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { getCachedPrintings, setCachedPrintings } from "../app/printings-cache.ts";
 import type { Card } from "../domain/card.ts";
-import type { Printing } from "../domain/printing.ts";
+import {
+  countFilters,
+  filterPrintings,
+  NO_FILTERS,
+  type Printing,
+  type PrintingFilters,
+} from "../domain/printing.ts";
 import { imageSource, SOURCE_NAMES } from "../domain/source.ts";
 import { useTexts } from "../i18n/language.ts";
 import { useGallerySize } from "./gallery-size.ts";
 import { ImageQuality } from "./ImageQuality.tsx";
 import { CloseIcon, ResizeIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
+import { PrintingFiltersPanel } from "./PrintingFilters.tsx";
 import styles from "./PrintingGallery.module.css";
 
-type Props = { line: number; card: Card; faceIndex: number; onClose: () => void };
+type Props = {
+  line: number;
+  card: Card;
+  faceIndex: number;
+  /** Gardés par la page : ils restent en place d'une carte à l'autre. */
+  filters: PrintingFilters;
+  onFilters: (filters: PrintingFilters) => void;
+  onClose: () => void;
+  /** Ouvre la carte suivante du deck. Absent sur la dernière. */
+  onNext?: (() => void) | undefined;
+};
 
 type LoadState = "loading" | "partial" | "complete" | "error";
 type GathererState = "idle" | "loading" | GathererOutcome;
 
-export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
+export function PrintingGallery({
+  line,
+  card,
+  faceIndex,
+  filters,
+  onFilters,
+  onClose,
+  onNext,
+}: Props) {
   const texts = useTexts().duplicator;
   const gallery = texts.gallery;
   const chooseCard = useDeckStore((state) => state.chooseCard);
@@ -46,6 +71,9 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
   const searching =
     loadState === "loading" || loadState === "partial" || gathererState === "loading";
   const isCurrent = selectedId === card.id;
+  const activeFilters = countFilters(filters);
+  // La saisie reste fluide, même avec les 2 000 visuels d'un terrain de base.
+  const visible = filterPrintings(printings, useDeferredValue(filters));
 
   useEffect(() => {
     const element = dialogRef.current;
@@ -131,19 +159,29 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
 
   const close = () => dialogRef.current?.close();
 
-  const apply = () => {
+  const applyChoice = () => {
     if (chosen && !isCurrent) chooseCard(line, chosen.card);
+  };
+  const apply = () => {
+    applyChoice();
     close();
+  };
+  const applyAndNext = () => {
+    if (!onNext) return apply();
+    applyChoice();
+    onNext();
   };
 
   const status =
     loadState === "loading"
       ? gallery.loading
-      : loadState === "partial"
-        ? gallery.partial(printings.length)
-        : loadState === "complete" && printings.length <= 1
-          ? gallery.noOther
-          : gallery.complete(printings.length);
+      : activeFilters > 0
+        ? gallery.filtered(visible.length, printings.length, searching)
+        : loadState === "partial"
+          ? gallery.partial(printings.length)
+          : loadState === "complete" && printings.length <= 1
+            ? gallery.noOther
+            : gallery.complete(printings.length);
 
   const languageName =
     gallery.langNames[shownCard.lang as "fr" | "en"] ?? shownCard.lang.toUpperCase();
@@ -154,6 +192,12 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
       className={styles.dialog}
       data-size={size.maximized ? "max" : isLarge ? "custom" : undefined}
       onClose={onClose}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+        // Sans cela, le bouton qui a le focus agirait aussi.
+        event.preventDefault();
+        if (!event.repeat) applyAndNext();
+      }}
       ref={dialogRef}
       style={
         {
@@ -236,9 +280,22 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
             role="separator"
             tabIndex={0}
           />
-          <p aria-live="polite" role="status">
-            {status}
-          </p>
+          <PrintingFiltersPanel
+            filters={filters}
+            hasGatherer={printings.some(({ source }) => source === "gatherer")}
+            name={card.name}
+            onFilters={onFilters}
+          />
+          <div className={styles.count}>
+            <p aria-live="polite" role="status">
+              {status}
+            </p>
+            {activeFilters > 0 && (
+              <button onClick={() => onFilters(NO_FILTERS)} type="button">
+                {gallery.filters.clear}
+              </button>
+            )}
+          </div>
           <div className={styles.progress}>
             {searching && (
               <LoadingBar
@@ -272,8 +329,11 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
             </p>
           )}
           {gathererState === "unknown" && <p className={styles.absent}>{gallery.gathererAbsent}</p>}
+          {!searching && printings.length > 0 && visible.length === 0 && (
+            <p className={styles.absent}>{gallery.filters.none}</p>
+          )}
           <div aria-label={gallery.thumbnails} className={styles.thumbs} role="radiogroup">
-            {printings.map((printing, index) => {
+            {visible.map((printing, index) => {
               const face = printing.card.faces[0];
               if (!face) return null;
               return (
@@ -313,11 +373,14 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
         </div>
       </div>
       <div className={styles.foot}>
-        <button onClick={close} type="button">
+        <button className={styles.cancel} onClick={close} type="button">
           {gallery.cancel}
         </button>
         <button data-variant="primary" disabled={isCurrent} onClick={apply} type="button">
           {gallery.apply}
+        </button>
+        <button onClick={applyAndNext} title="Ctrl + Enter" type="button">
+          {gallery.applyNext}
         </button>
       </div>
       {/* À la souris seulement : au clavier, le bouton de l'en-tête agrandit. */}
