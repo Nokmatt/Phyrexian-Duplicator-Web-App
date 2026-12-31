@@ -51,6 +51,8 @@ for (const [path, title] of pagesEn) {
 test("les sept liens du pied de page s'ouvrent au clavier en français", async ({ page }) => {
   for (const [path, title] of pagesFr) {
     await page.goto("/");
+    // Une touche envoyée avant l'affichage de la page partirait dans le vide.
+    await expect(page.locator(`a[href="${path}"]`)).toBeVisible();
     await page.keyboard.press("Tab");
     let reached = false;
     for (let i = 0; i < 40 && !reached; i++) {
