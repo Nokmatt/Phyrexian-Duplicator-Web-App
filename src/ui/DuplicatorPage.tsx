@@ -322,14 +322,18 @@ function Results() {
         />
       )}
       {status === "ready" && <EditionsSearch />}
-      {status === "loading" && (
+      {status === "loading" && entries.some(({ card }) => !card) && (
         <ul className={styles.grid} aria-hidden="true">
-          {entries.map(({ line }) => (
-            <li className={styles.tile} key={line.line}>
-              <div className={styles.band}>{line.name}</div>
-              <div className={styles.art} />
-            </li>
-          ))}
+          {entries.flatMap(({ line, card }) =>
+            card ? (
+              []
+            ) : (
+              <li className={styles.tile} key={line.line}>
+                <div className={styles.band}>{line.name}</div>
+                <div className={styles.art} />
+              </li>
+            ),
+          )}
         </ul>
       )}
       {status === "ready" && typesProgress !== null && (

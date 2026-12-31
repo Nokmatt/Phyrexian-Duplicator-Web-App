@@ -7,13 +7,16 @@ import {
   type SaveInput,
   serializeExport,
 } from "../src/adapters/project-store.ts";
+import type { Card } from "../src/domain/card.ts";
 import { chooseCopyCard } from "../src/domain/copies.ts";
+import type { DeckLine } from "../src/domain/decklist.ts";
 import {
   chooseCard,
   isSameDeck,
   nextRevision,
   PROJECT_VERSION,
   prunedRevisionIds,
+  reuseCards,
   revisionId,
 } from "../src/domain/project.ts";
 
@@ -497,5 +500,110 @@ describe("ticket 30 : un visuel par exemplaire, enregistré", () => {
   it("E3 : un visuel pour tous efface les choix, même si c'est celui de la ligne", () => {
     expect(chooseCard([mixed], 1, card("c"))[0]).toEqual({ ...plain, card: card("c") });
     expect(chooseCard([mixed], 1, card("a"))[0]).toEqual(plain);
+  });
+});
+
+describe("reuseCards", () => {
+  const card = (id: string): Card => ({
+    id,
+    name: "Sol Ring",
+    set: "cmm",
+    number: "1",
+    lang: "en",
+    faces: [],
+  });
+  const line = (over: Partial<DeckLine>): DeckLine => ({
+    line: 1,
+    quantity: 1,
+    name: "Sol Ring",
+    section: "main",
+    ...over,
+  });
+  const previous = (entries: Array<{ line: DeckLine; card: Card | null; fallback?: boolean }>) =>
+    entries.map(({ line: l, card: c, fallback = false }) => ({ line: l, card: c, fallback }));
+
+  it("E1: une ligne identique garde sa carte, seule la nouvelle ligne est à chercher", () => {
+    const result = reuseCards(
+      [line({ line: 1 }), line({ line: 2, name: "Island" })],
+      previous([{ line: line({ line: 1 }), card: card("a") }]),
+    );
+    expect(result[0]?.card.id).toBe("a");
+    expect(result[1]).toBeNull();
+  });
+
+  it("E1: la casse et les espaces autour du nom ne changent pas l'identité", () => {
+    const result = reuseCards(
+      [line({ name: "  sol ring " })],
+      previous([{ line: line({ name: "Sol Ring" }), card: card("a") }]),
+    );
+    expect(result[0]?.card.id).toBe("a");
+  });
+
+  it("E2: la quantité de la nouvelle liste gagne, la carte est gardée", () => {
+    const result = reuseCards(
+      [line({ quantity: 4 })],
+      previous([{ line: line({ quantity: 1 }), card: card("a") }]),
+    );
+    expect(result[0]?.card.id).toBe("a");
+  });
+
+  it("E3: un doublon garde ses deux choix, dans l'ordre des lignes", () => {
+    const result = reuseCards(
+      [line({ line: 1 }), line({ line: 2 })],
+      previous([
+        { line: line({ line: 1 }), card: card("a") },
+        { line: line({ line: 2 }), card: card("b"), fallback: true },
+      ]),
+    );
+    expect(result.map((entry) => entry?.card.id)).toEqual(["a", "b"]);
+    expect(result[1]?.fallback).toBe(true);
+  });
+
+  it("E3: une ancienne ligne ne sert qu'une seule fois", () => {
+    const result = reuseCards(
+      [line({ line: 1 }), line({ line: 2 })],
+      previous([{ line: line({ line: 1 }), card: card("a") }]),
+    );
+    expect(result[0]?.card.id).toBe("a");
+    expect(result[1]).toBeNull();
+  });
+
+  it("E4: changer l'extension ou le numéro relance la recherche", () => {
+    expect(
+      reuseCards(
+        [line({ set: "mh1" })],
+        previous([{ line: line({ set: "cmm" }), card: card("a") }]),
+      )[0],
+    ).toBeNull();
+    expect(
+      reuseCards(
+        [line({ number: "2" })],
+        previous([{ line: line({ number: "1" }), card: card("a") }]),
+      )[0],
+    ).toBeNull();
+  });
+
+  it("E4: changer la section relance la recherche", () => {
+    expect(
+      reuseCards(
+        [line({ section: "sideboard" })],
+        previous([{ line: line({ section: "main" }), card: card("a") }]),
+      )[0],
+    ).toBeNull();
+  });
+
+  it("E6: une carte absente la première fois est cherchée à nouveau", () => {
+    expect(reuseCards([line({})], previous([{ line: line({}), card: null }]))[0]).toBeNull();
+  });
+
+  it("aucune ligne nouvelle : tout est gardé", () => {
+    const result = reuseCards(
+      [line({ line: 1 }), line({ line: 2, name: "Island" })],
+      previous([
+        { line: line({ line: 1 }), card: card("a") },
+        { line: line({ line: 2, name: "Island" }), card: card("b") },
+      ]),
+    );
+    expect(result.map((entry) => entry?.card.id)).toEqual(["a", "b"]);
   });
 });

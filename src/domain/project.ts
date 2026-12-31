@@ -234,6 +234,28 @@ export function isEmptyDeck(deck: Pick<StoredDeckSnapshot, "text" | "entries">):
   return deck.text.trim() === "" && deck.entries.length === 0;
 }
 
+function sameLine(a: DeckLine, b: DeckLine): boolean {
+  return (
+    a.name.trim().toLowerCase() === b.name.trim().toLowerCase() &&
+    a.set === b.set &&
+    a.number === b.number &&
+    a.section === b.section
+  );
+}
+
+/** L'entrée déjà connue pour chaque nouvelle ligne, ou `null` s'il faut chercher sa carte. */
+export function reuseCards<E extends { line: DeckLine; card: Card | null }>(
+  lines: DeckLine[],
+  previous: readonly E[],
+): ((E & { card: Card }) | null)[] {
+  const left = previous.filter((entry): entry is E & { card: Card } => entry.card !== null);
+  return lines.map((line) => {
+    const index = left.findIndex((entry) => sameLine(line, entry.line));
+    // Chaque ancienne ligne sert une seule fois : un doublon garde ses deux choix.
+    return index < 0 ? null : (left.splice(index, 1)[0] ?? null);
+  });
+}
+
 /** Même contenu : liste, cartes trouvées et quantités. La date ne compte pas. */
 export function isSameDeck(a: StoredDeckSnapshot, b: StoredDeckSnapshot): boolean {
   const key = ({ text, status, entries, printChoices }: StoredDeckSnapshot) =>

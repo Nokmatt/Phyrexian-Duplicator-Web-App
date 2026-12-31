@@ -15,6 +15,7 @@ import {
   type PrintChoices,
   type PrintGroup,
   type ProjectSnapshot,
+  reuseCards,
   type StoredDeckSnapshot,
   withType,
 } from "../domain/project.ts";
@@ -79,6 +80,12 @@ let current: AbortController | null = null;
 
 /** Lignes dont l'édition a été choisie, par la personne ou par sa liste : elles ne changent plus. */
 const settledLines = new Set<number>();
+
+/** Un deck rouvert ne dit plus d'où vient chaque visuel : tous valent un choix de la personne. */
+function settleAll(entries: DeckEntry[]) {
+  settledLines.clear();
+  for (const { line, card } of entries) if (card) settledLines.add(line.line);
+}
 
 /** Une carte absente de Scryfall se cherche encore, par son nom. */
 const cardToSearch = ({ line, card }: DeckEntry): Card =>
@@ -263,6 +270,7 @@ const preparedTextOf = ({ text, entries }: Pick<ProjectSnapshot, "text" | "entri
 async function applyLoaded(snapshot: ProjectSnapshot): Promise<boolean> {
   printingsQueue.stop();
   lastSavedRevision = snapshot.revision;
+  settleAll(snapshot.entries);
   useDeckStore.setState({
     text: snapshot.text,
     status: snapshot.status,
@@ -323,12 +331,11 @@ export const useDeckStore = create<DeckState>((set) => ({
     printingsQueue.stop();
 
     const { entries: lines, problems } = parseDecklist(text);
-    const initial = (line: DeckLine): DeckEntry => ({
-      line,
-      card: null,
-      fallback: false,
-      ...(line.quantity > 0 ? { lastNonZero: line.quantity } : {}),
-    });
+    const kept = reuseCards(lines, useDeckStore.getState().entries);
+    // Une ligne gardée reste réglée sous son nouveau numéro. Une ligne nouvelle n'hérite de rien.
+    const settled = lines.filter((_, index) => settledLines.has(kept[index]?.line.line ?? -1));
+    settledLines.clear();
+    for (const { line } of settled) settledLines.add(line);
     set({
       status: "loading",
       searchProgress: 0,
@@ -337,32 +344,41 @@ export const useDeckStore = create<DeckState>((set) => ({
       problems,
       printChoices: defaultPrintChoices(lines),
       pendingFocusLine: null,
-      entries: lines.map(initial),
+      entries: lines.map((line, index) => ({
+        ...resizeCopies(kept[index] ?? { card: null, fallback: false }, line.quantity),
+        line,
+        ...(line.quantity > 0 ? { lastNonZero: line.quantity } : {}),
+      })),
     });
+    const wanted = lines.filter((_, index) => !kept[index]);
     try {
-      const { results } = await findCards(await Promise.all(lines.map(toRequest)), {
-        signal,
-        onStep: (searchStep) => {
-          if (!signal.aborted) set({ searchStep });
-        },
-        onProgress: (searchProgress) => {
-          if (!signal.aborted) set({ searchProgress });
-        },
-      });
+      const { results } =
+        wanted.length > 0
+          ? await findCards(await Promise.all(wanted.map(toRequest)), {
+              signal,
+              onStep: (searchStep) => {
+                if (!signal.aborted) set({ searchStep });
+              },
+              onProgress: (searchProgress) => {
+                if (!signal.aborted) set({ searchProgress });
+              },
+            })
+          : { results: [] };
       if (signal.aborted) return;
-      const entries = lines.map((line, index) => ({
-        ...initial(line),
-        card: results[index]?.card ?? null,
-        fallback: results[index]?.fallback ?? false,
-      }));
-      settledLines.clear();
-      for (const [index, line] of lines.entries())
-        if (line.set !== undefined || results[index]?.flavor) settledLines.add(line.line);
+      const found = new Map(wanted.map(({ line }, index) => [line, results[index]]));
+      for (const { line, set: edition } of wanted)
+        if (edition !== undefined || found.get(line)?.flavor) settledLines.add(line);
+      // Les cartes gardées sont à l'écran pendant la recherche : leurs derniers changements restent.
+      const entries = useDeckStore.getState().entries.map((entry) => {
+        const result = found.get(entry.line.line);
+        return result ? { ...entry, card: result.card, fallback: result.fallback } : entry;
+      });
       set({ status: "ready", entries });
       scheduleSave();
       printingsQueue.startDeck(entries.map(cardToSearch), takeBetterPrinting);
     } catch {
-      if (!signal.aborted) set({ status: "error", entries: [] });
+      // Les cartes gardées restent affichées ; seules les lignes nouvelles ont échoué.
+      if (!signal.aborted) set({ status: "error" });
     }
   },
   setPrintChoice: (group, print) => {
@@ -442,6 +458,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     // Une recherche en cours concerne l'ancien deck.
     stopReading();
     printingsQueue.stop();
+    settleAll(snapshot.entries);
     set({
       text: snapshot.text,
       status: snapshot.status,

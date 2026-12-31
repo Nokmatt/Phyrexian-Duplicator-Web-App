@@ -922,3 +922,30 @@ for (const width of [320, 1440])
     await expect(d.getByRole("radio", { name: /CMM 1/ }).first()).toBeInViewport();
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
+
+test("Ticket 29 : ajouter une carte garde les visuels choisis, même après rechargement", async ({
+  page,
+}) => {
+  const scryfall = await mockScryfall(page);
+  await mockHelper(page);
+  scryfall.frenchForDeck = false;
+  await prepareExactly(page, "2 Sol Ring");
+  const d = await openGallery(page);
+  await d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" }).check();
+  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await openGallery(page);
+  await copies(page).getByRole("radio", { name: "Exemplaire 2" }).check();
+  await d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" }).check();
+  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await expect(editionLine(page)).toContainText("2ED 1 · EN · 2 visuels");
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+
+  await page.reload();
+  await page.getByLabel("Liste de cartes").fill("1 Delver of Secrets\n3 Sol Ring");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(page.getByText("4 cartes prêtes", { exact: true })).toBeAttached();
+  await expect(editions(page)).toHaveCount(0, { timeout: 15_000 });
+  // Un visuel français existe chez Gatherer : il ne remplace pas le choix de la personne.
+  await expect(editionLine(page)).toContainText("2ED 1 · EN · 2 visuels");
+  await expect(page.getByRole("textbox", { name: "Quantité de Sol Ring" })).toHaveValue("3");
+});

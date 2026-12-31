@@ -317,3 +317,83 @@ test("un deck enregistré avant les filtres les retrouve à l'ouverture, sans ch
   await expect(quantityInput(page, "Sol Ring")).toHaveValue("4");
   expect(counter.requests).toBe(2);
 });
+
+test("E1: une ligne ajoutée garde l'édition choisie et ne demande qu'une carte", async ({
+  page,
+}) => {
+  const posts: Array<Array<{ name?: string; set?: string; collector_number?: string }>> = [];
+  await page.route("https://api.scryfall.com/**", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ status: 404, json: {} });
+    const { identifiers } = route.request().postDataJSON() as {
+      identifiers: Array<{ name?: string; set?: string; collector_number?: string }>;
+    };
+    posts.push(identifiers);
+    await route.fulfill({
+      json: {
+        data: identifiers.map((identifier) =>
+          rawCard(
+            identifier.name ?? "Sol Ring",
+            identifier.set ?? "cmm",
+            identifier.collector_number ?? "1",
+          ),
+        ),
+        not_found: [],
+      },
+    });
+  });
+  await page.route("https://cards.scryfall.io/**", (route) =>
+    route.fulfill({ path: "tests/fixtures/card.jpg" }),
+  );
+  await page.goto("/");
+  await list(page).fill("1 Sol Ring (cmm) 1");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(status(page)).toHaveText("1 carte prête");
+  expect(posts).toHaveLength(1);
+
+  posts.length = 0;
+  await list(page).fill("1 Sol Ring (cmm) 1\n1 Island");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(status(page)).toHaveText("2 cartes prêtes");
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toEqual([{ name: "Island" }]);
+  await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
+});
+
+test("E5: une panne pendant la recherche des nouvelles lignes garde les cartes gardées", async ({
+  page,
+}) => {
+  let fail = false;
+  await page.route("https://api.scryfall.com/**", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ status: 404, json: {} });
+    if (fail) return route.fulfill({ status: 500, json: {} });
+    const { identifiers } = route.request().postDataJSON() as {
+      identifiers: Array<{ name?: string; set?: string; collector_number?: string }>;
+    };
+    await route.fulfill({
+      json: {
+        data: identifiers.map((identifier) =>
+          rawCard(
+            identifier.name ?? "Sol Ring",
+            identifier.set ?? "cmm",
+            identifier.collector_number ?? "1",
+          ),
+        ),
+        not_found: [],
+      },
+    });
+  });
+  await page.route("https://cards.scryfall.io/**", (route) =>
+    route.fulfill({ path: "tests/fixtures/card.jpg" }),
+  );
+  await page.goto("/");
+  await list(page).fill("1 Sol Ring (cmm) 1");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(status(page)).toHaveText("1 carte prête");
+  fail = true;
+  await list(page).fill("1 Sol Ring (cmm) 1\n1 Island (m11) 1");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Scryfall ne répond pas. La liste est conservée : réessaie dans un instant.",
+  );
+  await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
+});
