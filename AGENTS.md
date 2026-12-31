@@ -17,6 +17,7 @@
 - **Couleurs, espacements et arrondis** : uniquement les variables de `src/app/theme.css`. Bouton principal : `data-variant="primary"`, un seul par écran.
 - **Cinq états** pour chaque donnée chargée : vide, attente, partiel, erreur, succès. Une réponse visible en moins de 0,1 s après un clic.
 - **Une barre à chaque chargement** : `LoadingBar` (`src/ui/LoadingBar.tsx`), avec un pourcentage dès que la durée se mesure, toujours le temps passé, et `detail` au-dessus : l'étape en cours, sa position et la carte traitée. Jamais un texte seul.
+- **Jamais de case à cocher simple** : un réglage oui ou non passe par `Toggle` (`src/ui/Toggle.tsx`), une pastille avec un logo.
 - **Rien ne saute** : la place des images et des messages est réservée. Vérifier 320, 390, 768 et 1 440 px.
 - **Sobre** : pas de fenêtre surgissante pour une information, pas d'animation décorative, une phrase courte par message.
 
