@@ -1,0 +1,48 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* La liste des extensions dépasse de la fenêtre : elle ne doit pas y être coupée. */
+.dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  overflow: visible;
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.body {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.body h2,
+.body p {
+  margin: 0;
+}
+
+.body h2 {
+  font-size: 1.125rem;
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-self: end;
+  gap: var(--space-2);
+}

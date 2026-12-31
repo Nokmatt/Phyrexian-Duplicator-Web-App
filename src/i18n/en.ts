@@ -191,6 +191,23 @@ export const en: Texts = {
       },
     },
     noGroupToPrint: "No card to print: tick “Also print” for a group to create the PDF.",
+    deckSet: {
+      title: "One set for the whole deck",
+      choose: "Choose",
+      count: (code, cards) => `${code} · ${plural(cards, "card", "cards")} in the deck`,
+      reading: (left) =>
+        `Looking for editions: ${plural(left, "card", "cards")} to go. The list and the numbers will change.`,
+      none: "No card in the deck has a known edition yet.",
+      summary: (changed, unchanged) =>
+        `${plural(changed, "card changes", "cards change")} image, ${plural(unchanged, "card stays as it is", "cards stay as they are")}.`,
+      kept: (cards) =>
+        `${plural(cards, "image chosen by hand or written in the list is kept", "images chosen by hand or written in the list are kept")}.`,
+      replaced: (cards) =>
+        `${plural(cards, "image chosen by hand or written in the list will be replaced", "images chosen by hand or written in the list will be replaced")}.`,
+      keep: "Keep my choices",
+      apply: "Apply",
+      undo: "Back to the previous images",
+    },
     noCardsToPrint: "No card to print: all quantities are 0. Restore a card to create the PDF.",
     quality: {
       dpi: (value: number) => `${value} DPI`,

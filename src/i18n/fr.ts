@@ -170,6 +170,19 @@ export type Texts = {
     };
     noCardsToPrint: string;
     noGroupToPrint: string;
+    deckSet: {
+      title: string;
+      choose: string;
+      count: (code: string, cards: number) => string;
+      reading: (left: number) => string;
+      none: string;
+      summary: (changed: number, unchanged: number) => string;
+      kept: (cards: number) => string;
+      replaced: (cards: number) => string;
+      keep: string;
+      apply: string;
+      undo: string;
+    };
     quality: {
       dpi: (value: number) => string;
       pending: string;
@@ -547,6 +560,24 @@ export const fr = {
     },
     noGroupToPrint:
       "Aucune carte à imprimer : coche « Imprimer aussi » pour un groupe afin de créer le PDF.",
+    deckSet: {
+      title: "Une extension pour tout le deck",
+      choose: "Choisir",
+      count: (code: string, cards: number) =>
+        `${code} · ${plural(cards, "carte", "cartes")} du deck`,
+      reading: (left: number) =>
+        `Recherche des éditions : encore ${plural(left, "carte", "cartes")}. La liste et les nombres vont changer.`,
+      none: "Aucune carte du deck n'a d'édition connue pour l'instant.",
+      summary: (changed: number, unchanged: number) =>
+        `${plural(changed, "carte change", "cartes changent")} de visuel, ${plural(unchanged, "carte reste comme elle est", "cartes restent comme elles sont")}.`,
+      kept: (cards: number) =>
+        `${plural(cards, "visuel choisi à la main ou écrit dans la liste est gardé", "visuels choisis à la main ou écrits dans la liste sont gardés")}.`,
+      replaced: (cards: number) =>
+        `${plural(cards, "visuel choisi à la main ou écrit dans la liste sera remplacé", "visuels choisis à la main ou écrits dans la liste seront remplacés")}.`,
+      keep: "Garder mes choix",
+      apply: "Appliquer",
+      undo: "Revenir aux visuels d'avant",
+    },
     noCardsToPrint:
       "Aucune carte à imprimer : toutes les quantités sont à 0. Réintègre une carte pour créer le PDF.",
     quality: {

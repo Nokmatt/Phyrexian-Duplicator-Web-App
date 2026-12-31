@@ -9,6 +9,7 @@ import { findFrenchToken } from "../adapters/wizards-tokens.ts";
 import type { Card } from "../domain/card.ts";
 import { type CopyChoices, chooseCopyCard, resizeCopies } from "../domain/copies.ts";
 import { type DeckLink, parseDeckLink } from "../domain/deck-link.ts";
+import { planDeckSet, restoreVisuals, type SavedVisuals, saveVisuals } from "../domain/deck-set.ts";
 import { appendTokens, missingTokens } from "../domain/deck-tokens.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
 import type { OnlyFace } from "../domain/faces.ts";
@@ -29,7 +30,7 @@ import { imageSource } from "../domain/source.ts";
 import { useBackStore } from "./back-store.ts";
 import { usePrintStore } from "./print-store.ts";
 import { type CardSearch, printingsKey } from "./printings-queue.ts";
-import { printingsQueue } from "./printings-store.ts";
+import { printingsQueue, usePrintingsStore } from "./printings-store.ts";
 
 export type DeckEntry = CopyChoices & {
   line: DeckLine;
@@ -68,6 +69,10 @@ type DeckState = {
   externalChange: boolean;
   /** Change à chaque remise à zéro : l'écran repart de son état de départ. */
   resets: number;
+  /** Lignes dont la personne a choisi le visuel dans la galerie. Un deck rouvert n'en a pas. */
+  manualLines: number[];
+  /** Les visuels d'avant « Une extension pour tout le deck ». */
+  deckSetUndo: SavedVisuals[] | null;
   toggleList: () => void;
   setText: (text: string) => void;
   prepare: (text: string) => Promise<void>;
@@ -90,6 +95,11 @@ type DeckState = {
   openDeck: (snapshot: StoredDeckSnapshot) => void;
   /** Vide le Duplicator et ce que le navigateur en garde. « Vault » reste intact. */
   reset: () => void;
+  /** Lit les éditions d'un deck rouvert : sa préparation ne l'a pas fait pendant cette visite. */
+  readEditions: () => void;
+  /** Donne à toutes les cartes leur visuel de cette extension. */
+  applyDeckSet: (set: string, keepChosen: boolean) => void;
+  undoDeckSet: () => void;
 };
 
 /** Préparation en cours. Une nouvelle préparation annule la précédente. */
@@ -112,6 +122,10 @@ function settleAll(entries: DeckEntry[]) {
 /** Une carte absente de Scryfall se cherche encore, par son nom. */
 const cardToSearch = ({ line, card }: DeckEntry): Card =>
   card ?? { id: "", name: line.name, set: "", number: "", lang: "", faces: [] };
+
+/** Les éditions déjà lues d'une carte du deck. */
+export const knownPrintings = (entry: DeckEntry) =>
+  usePrintingsStore.getState().cards[printingsKey(cardToSearch(entry))]?.printings ?? [];
 
 async function toRequest({ name, set, number, section }: DeckLine): Promise<CardRequest> {
   if (section !== "tokens") return { name, set, number };
@@ -317,6 +331,8 @@ async function applyLoaded(snapshot: ProjectSnapshot): Promise<boolean> {
     saveState: "saved",
     saveCorrupt: false,
     externalChange: false,
+    manualLines: [],
+    deckSetUndo: null,
   });
   void completeInfo();
   return true;
@@ -356,6 +372,8 @@ export const useDeckStore = create<DeckState>((set) => ({
   saveCorrupt: false,
   externalChange: false,
   resets: 0,
+  manualLines: [],
+  deckSetUndo: null,
   toggleList: () => set((state) => ({ listOpen: !state.listOpen })),
   setText: (text) => {
     set({ text });
@@ -395,8 +413,12 @@ export const useDeckStore = create<DeckState>((set) => ({
     const settled = lines.filter((_, index) => settledLines.has(kept[index]?.line.line ?? -1));
     settledLines.clear();
     for (const { line } of settled) settledLines.add(line);
+    const { manualLines } = useDeckStore.getState();
+    const manual = lines.filter((_, index) => manualLines.includes(kept[index]?.line.line ?? -1));
     set({
       status: "loading",
+      manualLines: manual.map(({ line }) => line),
+      deckSetUndo: null,
       searchProgress: 0,
       searchStep: null,
       preparedText: text,
@@ -507,7 +529,10 @@ export const useDeckStore = create<DeckState>((set) => ({
   chooseCard: (line, card) => {
     const before = useDeckStore.getState();
     settledLines.add(line);
-    set((state) => ({ entries: chooseCard(state.entries, line, card) }));
+    set((state) => ({
+      entries: chooseCard(state.entries, line, card),
+      manualLines: [...state.manualLines, line],
+    }));
     if (useDeckStore.getState().entries !== before.entries) scheduleSave();
   },
   chooseCopyCard: (line, copy, card) => {
@@ -517,7 +542,7 @@ export const useDeckStore = create<DeckState>((set) => ({
       entry.line.line === line ? chooseCopyCard(entry, copy, card) : entry,
     );
     if (entries.every((entry, index) => entry === before[index])) return;
-    set({ entries });
+    set((state) => ({ entries, manualLines: [...state.manualLines, line] }));
     scheduleSave();
   },
   setOnlyFace: (line, onlyFace) => {
@@ -531,7 +556,8 @@ export const useDeckStore = create<DeckState>((set) => ({
     scheduleSave();
   },
   removeCard: (line) => {
-    const { entries, problems, text, preparedText, status, prepare } = useDeckStore.getState();
+    const { entries, problems, text, preparedText, status, prepare, manualLines, deckSetUndo } =
+      useDeckStore.getState();
     const index = entries.findIndex((entry) => entry.line.line === line);
     const removed = entries[index];
     if (!removed) return;
@@ -553,6 +579,11 @@ export const useDeckStore = create<DeckState>((set) => ({
         .filter((entry) => entry !== removed)
         .map((entry) => ({ ...entry, line: { ...entry.line, line: shift(entry.line.line) } })),
       problems: problems.map((problem) => ({ ...problem, line: shift(problem.line) })),
+      manualLines: manualLines.filter((each) => each !== line).map(shift),
+      deckSetUndo:
+        deckSetUndo
+          ?.filter((saved) => saved.line !== line)
+          .map((saved) => ({ ...saved, line: shift(saved.line) })) ?? null,
       pendingFocusLine: neighbor ? shift(neighbor.line.line) : 0,
       // Plus rien à montrer : on revient au départ, avec le champ sous les yeux.
       ...(isEmpty ? { status: "idle" as const, preparedText: null, listOpen: true } : {}),
@@ -587,9 +618,42 @@ export const useDeckStore = create<DeckState>((set) => ({
         defaultPrintChoices(snapshot.entries.map((entry) => ({ section: entry.line.section }))),
       pendingFocusLine: null,
       saveState: "unsaved",
+      manualLines: [],
+      deckSetUndo: null,
     });
     scheduleSave();
     void completeInfo();
+  },
+  readEditions: () => {
+    if (usePrintingsStore.getState().deck.length > 0) return;
+    const { entries } = useDeckStore.getState();
+    printingsQueue.startDeck(entries.map(cardToSearch), takeBetterPrinting);
+  },
+  applyDeckSet: (code, keepChosen) => {
+    const { entries, manualLines } = useDeckStore.getState();
+    const { changes } = planDeckSet(entries, knownPrintings, code, {
+      keepChosen,
+      manualLines: new Set(manualLines),
+    });
+    if (changes.length === 0) return;
+    // La suite de la recherche des éditions ne les change plus.
+    for (const { line } of changes) settledLines.add(line);
+    set({
+      entries: changes.reduce((all, { line, card }) => chooseCard(all, line, card), entries),
+      deckSetUndo: saveVisuals(
+        entries,
+        changes.map(({ line }) => line),
+      ),
+      // Une extension posée d'un coup n'est pas un choix carte par carte : une autre peut la remplacer.
+      manualLines: manualLines.filter((each) => !changes.some(({ line }) => line === each)),
+    });
+    scheduleSave();
+  },
+  undoDeckSet: () => {
+    const { entries, deckSetUndo } = useDeckStore.getState();
+    if (!deckSetUndo) return;
+    set({ entries: restoreVisuals(entries, deckSetUndo), deckSetUndo: null });
+    scheduleSave();
   },
   reset: () => {
     stopReading();
@@ -610,6 +674,8 @@ export const useDeckStore = create<DeckState>((set) => ({
       pendingFocusLine: null,
       externalChange: false,
       resets: state.resets + 1,
+      manualLines: [],
+      deckSetUndo: null,
     }));
     forgetting = true;
     scheduleSave();

@@ -9,10 +9,14 @@ type Props = {
   /** Code de l'extension choisie ; vide pour toutes. */
   value: string;
   onChoose: (code: string) => void;
+  /** Quand il faut choisir : ce texte tant que rien ne l'est, et pas de ligne « Toutes ». */
+  placeholder?: string;
+  /** La seconde ligne d'une extension, à la place de ses numéros. */
+  detail?: (code: string) => string;
 };
 
 /** Une liste déroulante, avec une recherche dedans : la liste se réduit à chaque lettre. */
-export function SetPicker({ sets, value, onChoose }: Props) {
+export function SetPicker({ sets, value, onChoose, placeholder, detail }: Props) {
   const texts = useTexts().duplicator.gallery.filters;
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -26,7 +30,8 @@ export function SetPicker({ sets, value, onChoose }: Props) {
   const chosen = sets.find(({ code }) => code === value);
   const found = searchSets(sets, query);
   // « Toutes » reste en tête tant que rien n'est écrit.
-  const options: (CardSet | null)[] = query.trim() === "" ? [null, ...found] : found;
+  const hasAll = placeholder === undefined;
+  const options: (CardSet | null)[] = hasAll && query.trim() === "" ? [null, ...found] : found;
 
   // L'option visée au clavier reste visible dans la liste.
   useEffect(() => {
@@ -35,13 +40,13 @@ export function SetPicker({ sets, value, onChoose }: Props) {
 
   const show = () => {
     const left = root.current?.getBoundingClientRect().left ?? 0;
-    const edge = root.current?.closest("details")?.getBoundingClientRect().right ?? 0;
+    const edge = root.current?.closest("details, dialog")?.getBoundingClientRect().right ?? 0;
     // La même largeur que dans la feuille de style : 19 rem, ou 80 % d'un petit écran.
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     const width = Math.min(19 * rem, 0.8 * window.innerWidth);
     setShift(Math.min(0, edge - left - width));
     setQuery("");
-    setActive(chosen ? sets.indexOf(chosen) + 1 : 0);
+    setActive(chosen ? sets.indexOf(chosen) + (hasAll ? 1 : 0) : 0);
     setOpen(true);
   };
   const close = () => {
@@ -97,11 +102,11 @@ export function SetPicker({ sets, value, onChoose }: Props) {
         type="button"
       >
         <span className={styles.value} id={`${id}-value`}>
-          {value === "" ? texts.all : (chosen?.name ?? "") || value}
+          {value === "" ? (placeholder ?? texts.all) : (chosen?.name ?? "") || value}
         </span>
         <span aria-hidden="true" className={styles.arrow} />
       </button>
-      {value !== "" && !open && (
+      {hasAll && value !== "" && !open && (
         <button
           aria-label={texts.setClear}
           className={styles.clear}
@@ -142,7 +147,7 @@ export function SetPicker({ sets, value, onChoose }: Props) {
               type="text"
               value={query}
             />
-            {(value !== "" || query !== "") && (
+            {((hasAll && value !== "") || query !== "") && (
               <button
                 aria-label={texts.setClear}
                 className={styles.clear}
@@ -168,7 +173,12 @@ export function SetPicker({ sets, value, onChoose }: Props) {
                 tabIndex={-1}
               >
                 <span>{option ? option.name || option.code : texts.all}</span>
-                {option && <small>{texts.setDetail(option.code, option.numbers.join(", "))}</small>}
+                {option && (
+                  <small>
+                    {detail?.(option.code) ??
+                      texts.setDetail(option.code, option.numbers.join(", "))}
+                  </small>
+                )}
               </div>
             ))}
           </div>

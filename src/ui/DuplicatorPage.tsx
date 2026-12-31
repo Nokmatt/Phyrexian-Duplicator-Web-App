@@ -21,6 +21,7 @@ import { useTexts } from "../i18n/language.ts";
 import { ArrangeBar } from "./ArrangeBar.tsx";
 import { CardTile } from "./CardTile.tsx";
 import { Confirm } from "./Confirm.tsx";
+import { DeckSet } from "./DeckSet.tsx";
 import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
 import { ActionIcon, ListIcon } from "./icons.tsx";
@@ -548,6 +549,7 @@ function Results() {
           onToggle={toggleType}
           visibleCount={visibleReady.reduce((sum, { line }) => sum + line.quantity, 0)}
         >
+          <DeckSet />
           <ArrangeBar onOrder={setOrder} onQuery={setQuery} order={order} query={query} />
         </TypeFilters>
       )}
