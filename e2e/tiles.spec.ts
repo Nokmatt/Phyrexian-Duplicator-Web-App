@@ -119,6 +119,20 @@ test("une carte s'agrandit, tient à l'écran, se ferme et rend le focus", async
   await expect(dialog).toHaveCount(0);
 });
 
+test("une carte rouverte aussitôt fermée reste ouverte", async ({ page }) => {
+  await prepare(page, ["Sol Ring", "Opt"]);
+  const open = page.getByRole("button", { name: "Agrandir Sol Ring" });
+  await open.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  // Dans le même instant : la fermeture n'est pas encore annoncée quand la carte est redemandée.
+  await open.evaluate((button: HTMLButtonElement) => {
+    document.querySelector("dialog")?.close();
+    button.click();
+  });
+  await page.waitForTimeout(200);
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("Sol Ring");
+});
+
 test("le commandant écrit dans la liste s'affiche, sinon rien n'est inventé", async ({ page }) => {
   await prepare(page, ["Sol Ring", "Opt"]);
   await expect(page.getByText("Commandant :")).toHaveCount(0);

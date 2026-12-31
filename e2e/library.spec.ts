@@ -235,7 +235,7 @@ test("bibliothèque : un deck rouvert garde cartes et quantités, sans requête,
   await page.getByRole("button", { name: "Diminuer la quantité de Island" }).click();
   await expect(page.getByRole("status").first()).toHaveText("5 cartes prêtes");
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
-  const before = await page.locator("main").innerText();
+  const before = await page.locator("main").textContent();
   await saveHere(page, "Préparé");
 
   await page.getByRole("link", { name: "Duplicator" }).click();
@@ -245,7 +245,7 @@ test("bibliothèque : un deck rouvert garde cartes et quantités, sans requête,
   await deckCard(page, "Préparé").getByRole("button", { name: "Ouvrir" }).click();
   await expect(page.getByRole("status").first()).toHaveText("5 cartes prêtes");
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
-  expect(await page.locator("main").innerText()).toBe(before);
+  expect(await page.locator("main").textContent()).toBe(before);
 
   await page.reload();
   await expect(page.getByRole("status").first()).toHaveText("5 cartes prêtes");

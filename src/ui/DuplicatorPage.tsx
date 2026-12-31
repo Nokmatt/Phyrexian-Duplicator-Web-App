@@ -147,7 +147,10 @@ function Results() {
     printChoices,
     setPrintChoice,
   } = useDeckStore();
-  const [zoomed, setZoomed] = useState<CardFace | null>(null);
+  // Le navigateur annonce la fermeture un peu après coup. Le numéro distingue une carte rouverte
+  // entre-temps de celle qui se ferme : l'annonce en retard ne referme pas la nouvelle.
+  const [zoomed, setZoomed] = useState<{ face: CardFace; id: number } | null>(null);
+  const zoom = (face: CardFace) => setZoomed((last) => ({ face, id: (last?.id ?? 0) + 1 }));
   const found = entries.filter(({ card }) => card !== null);
   const ready = found.filter(({ line }) => line.quantity > 0);
   const removed = found.filter(({ line }) => line.quantity === 0);
@@ -221,7 +224,7 @@ function Results() {
                       card={card as NonNullable<typeof card>}
                       key={line.line}
                       line={line.line}
-                      onZoom={setZoomed}
+                      onZoom={zoom}
                       quantity={line.quantity}
                     />
                   ))}
@@ -231,7 +234,13 @@ function Results() {
           },
         )}
       {removed.length > 0 && <RemovedList removed={removed} />}
-      {zoomed && <CardZoom face={zoomed} onClose={() => setZoomed(null)} />}
+      {zoomed && (
+        <CardZoom
+          face={zoomed.face}
+          key={zoomed.id}
+          onClose={() => setZoomed((now) => (now?.id === zoomed.id ? null : now))}
+        />
+      )}
     </section>
   );
 }
