@@ -92,6 +92,30 @@ test("E1 : chaque carte a un bouton Supprimer, d'au moins 40 px au toucher", asy
   await context.close();
 });
 
+test("E1 : le bouton est à gauche du compteur, et tout en bas à droite de la fenêtre", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, THREE);
+  const left = await remove(page, "Island").boundingBox();
+  const minus = await page
+    .getByRole("button", { name: "Diminuer la quantité de Island" })
+    .boundingBox();
+  if (!left || !minus) throw new Error("bouton absent");
+  expect(left.x + left.width).toBeLessThanOrEqual(minus.x + 1);
+  expect(Math.abs(left.y + left.height / 2 - minus.y - minus.height / 2)).toBeLessThan(3);
+
+  await page.getByRole("button", { name: "Agrandir Island" }).click();
+  const gallery = page.getByRole("dialog", { name: "Island", exact: true });
+  const button = await gallery.getByRole("button", { name: "Supprimer Island" }).boundingBox();
+  const next = await gallery.getByRole("button", { name: "Appliquer et suivante" }).boundingBox();
+  const box = await gallery.boundingBox();
+  if (!button || !next || !box) throw new Error("fenêtre incomplète");
+  expect(button.x).toBeGreaterThanOrEqual(next.x + next.width);
+  expect(box.x + box.width - button.x - button.width).toBeLessThan(40);
+  expect(box.y + box.height - button.y - button.height).toBeLessThan(40);
+});
+
 test("E2 : Annuler a le focus et Échap annule sans supprimer", async ({ page }) => {
   await mockScryfall(page);
   await prepare(page, THREE);

@@ -86,18 +86,6 @@ export function CardTile({
             {quantity === 0 && position === 0 && (
               <span className={styles.skipped}>{texts.notPrinted}</span>
             )}
-            {position === 0 && (
-              <button
-                aria-haspopup="dialog"
-                aria-label={texts.remove(card.name)}
-                className={styles.remove}
-                onClick={onRemove}
-                title={texts.remove(card.name)}
-                type="button"
-              >
-                <RemoveCardIcon />
-              </button>
-            )}
           </div>
         </Fragment>
       ))}
@@ -129,57 +117,69 @@ export function CardTile({
             <ImageQuality faces={printed.map(({ face }) => face)} />
           </>
         )}
-        <div className={styles.controls}>
+        <div className={styles.counter}>
           <button
-            aria-label={texts.decrease(card.name)}
-            disabled={quantity === 0}
-            onClick={() => {
-              setInvalid(false);
-              setDraft(null);
-              setQuantity(line, decreaseQuantity(quantity));
-            }}
+            aria-haspopup="dialog"
+            aria-label={texts.remove(card.name)}
+            className={styles.remove}
+            onClick={onRemove}
+            title={texts.remove(card.name)}
             type="button"
           >
-            −
+            <RemoveCardIcon />
           </button>
-          <label className={styles.srOnly} htmlFor={`quantity-${line}`}>
-            {texts.quantityLabel(card.name)}
-          </label>
-          <input
-            aria-describedby={invalid ? `quantity-error-${line}` : undefined}
-            aria-invalid={invalid}
-            id={`quantity-${line}`}
-            inputMode="numeric"
-            max={500}
-            min={0}
-            onBlur={(event) => {
-              // Après Entrée, la valeur affichée est déjà l'ancienne : ne pas recommencer.
-              if (event.target.value !== String(quantity)) commit(event.target.value);
-            }}
-            onChange={(event) => {
-              setDraft(event.target.value);
-              setInvalid(false);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                commit(event.currentTarget.value);
-              }
-            }}
-            value={shown}
-          />
-          <button
-            aria-label={texts.increase(card.name)}
-            data-focus-line={line}
-            onClick={() => {
-              setInvalid(false);
-              setDraft(null);
-              setQuantity(line, increaseQuantity(quantity));
-            }}
-            type="button"
-          >
-            +
-          </button>
+          <div className={styles.controls}>
+            <button
+              aria-label={texts.decrease(card.name)}
+              disabled={quantity === 0}
+              onClick={() => {
+                setInvalid(false);
+                setDraft(null);
+                setQuantity(line, decreaseQuantity(quantity));
+              }}
+              type="button"
+            >
+              −
+            </button>
+            <label className={styles.srOnly} htmlFor={`quantity-${line}`}>
+              {texts.quantityLabel(card.name)}
+            </label>
+            <input
+              aria-describedby={invalid ? `quantity-error-${line}` : undefined}
+              aria-invalid={invalid}
+              id={`quantity-${line}`}
+              inputMode="numeric"
+              max={500}
+              min={0}
+              onBlur={(event) => {
+                // Après Entrée, la valeur affichée est déjà l'ancienne : ne pas recommencer.
+                if (event.target.value !== String(quantity)) commit(event.target.value);
+              }}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setInvalid(false);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commit(event.currentTarget.value);
+                }
+              }}
+              value={shown}
+            />
+            <button
+              aria-label={texts.increase(card.name)}
+              data-focus-line={line}
+              onClick={() => {
+                setInvalid(false);
+                setDraft(null);
+                setQuantity(line, increaseQuantity(quantity));
+              }}
+              type="button"
+            >
+              +
+            </button>
+          </div>
         </div>
         {onlyFace !== undefined && printed.length < card.faces.length && (
           <p className={styles.origin}>{texts.gallery.faces.only(onlyFace + 1)}</p>

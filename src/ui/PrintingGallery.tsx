@@ -280,15 +280,6 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
         >
           <ResizeIcon shrink={size.maximized} />
         </button>
-        <button
-          aria-label={texts.remove(card.name)}
-          aria-haspopup="dialog"
-          onClick={() => setConfirming(true)}
-          title={texts.remove(card.name)}
-          type="button"
-        >
-          <RemoveCardIcon />
-        </button>
         <button aria-label={texts.close} onClick={close} ref={closeRef} type="button">
           <CloseIcon />
         </button>
@@ -423,16 +414,6 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
               )}
             </span>
           </div>
-          <div className={styles.progress}>
-            {searching && (
-              <LoadingBar
-                detail={search ? describeSearch(search, texts) : undefined}
-                key={attempt}
-                label={gallery.loading}
-                value={search ? searchValue(search) : undefined}
-              />
-            )}
-          </div>
           {search?.scryfall.status === "failed" && (
             <p className={styles.error} role="alert">
               {gallery.error}{" "}
@@ -496,6 +477,17 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
               );
             })}
           </div>
+          {/* Sous les visuels : la fin de la recherche ne les décale pas. */}
+          {searching && (
+            <div className={styles.progress}>
+              <LoadingBar
+                detail={search ? describeSearch(search, texts) : undefined}
+                key={attempt}
+                label={gallery.loading}
+                value={search ? searchValue(search) : undefined}
+              />
+            </div>
+          )}
         </div>
       </div>
       <div className={styles.foot}>
@@ -515,6 +507,16 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
         )}
         <button data-variant="primary" onClick={goNext} title="Ctrl + Enter" type="button">
           {gallery.applyNext}
+        </button>
+        <button
+          aria-label={texts.remove(card.name)}
+          aria-haspopup="dialog"
+          className={styles.remove}
+          onClick={() => setConfirming(true)}
+          title={texts.remove(card.name)}
+          type="button"
+        >
+          <RemoveCardIcon />
         </button>
       </div>
       {/* À la souris seulement : au clavier, le bouton de l'en-tête agrandit. */}

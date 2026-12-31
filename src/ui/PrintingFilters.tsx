@@ -29,7 +29,8 @@ export function PrintingFiltersPanel({
   return (
     <details className={styles.filters} open={openAtFirst}>
       <summary>{texts.title(countFilters(filters))}</summary>
-      <div>
+      {/* D'abord ce qu'on cherche, puis les qualités du visuel. */}
+      <div className={styles.row}>
         <label>
           {texts.lang}
           <select
@@ -70,6 +71,8 @@ export function PrintingFiltersPanel({
           sets={sets}
           value={filters.set}
         />
+      </div>
+      <div className={styles.row}>
         {(["fullArt", "foil", "highRes"] as const).map((trait) => (
           <Toggle
             checked={filters[trait]}

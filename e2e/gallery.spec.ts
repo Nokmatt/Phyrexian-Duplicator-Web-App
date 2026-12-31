@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const DELVER = "Delver of Secrets // Insectile Aberration";
 const images = (id: string) => ({
@@ -358,6 +358,25 @@ test("Faces E6 : pour un seul exemplaire, et au hasard sans toucher l'autre face
   ).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(delverTile(page)).toContainText("CMM 396 · FR · 2 visuels");
+});
+
+test("Filtres : deux lignes serrées dans une fenêtre d'ordinateur", async ({ page }) => {
+  await mockScryfall(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await prepare(page, `1 ${DELVER}`);
+  const d = await openGallery(page, "Delver of Secrets");
+  await expect(d.getByRole("status")).toHaveText("3 visuels");
+  const middle = async (target: Locator) => {
+    const box = await target.boundingBox();
+    if (!box) throw new Error("filtre absent");
+    return box.y + box.height / 2;
+  };
+  const [lang, set] = [d.getByLabel("Langue"), d.getByRole("button", { name: /^Extension/ })];
+  const pills = ["Pleine illustration", "Foil", "Image nette"].map((name) => d.getByLabel(name));
+  expect(Math.abs((await middle(lang)) - (await middle(set)))).toBeLessThan(3);
+  const second = await middle(d.getByRole("link", { name: "Chercher sur Scryfall" }));
+  for (const pill of pills) expect(Math.abs((await middle(pill)) - second)).toBeLessThan(3);
+  expect(second - (await middle(lang))).toBeLessThan(45);
 });
 
 test("Faces : à l'ouverture, le texte est juste sous les deux cartes, même en grand", async ({

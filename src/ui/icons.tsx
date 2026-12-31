@@ -144,12 +144,22 @@ const ACTIONS = {
   light: "M6 3.5h8l4 4v13H6zM12 9v7M9.5 13.5l2.5 2.5 2.5-2.5",
 } as const;
 
-/** Une carte avec une croix rouge : la suppression d'une carte entière. */
+/** Une carte, avec une fine croix rouge en haut à droite : la suppression d'une carte entière. */
 export function RemoveCardIcon() {
   return (
     <svg aria-hidden="true" fill="none" height="24" viewBox="0 0 24 24" width="24">
-      <rect height="15" rx="2" stroke="currentColor" strokeWidth="1.6" width="11" x="6.5" y="4.5" />
-      <path d="m9 9.5 6 6m0-6-6 6" stroke="var(--danger)" strokeLinecap="round" strokeWidth="2" />
+      <path
+        d="M12 5.75H5.5a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-7.75"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="1.4"
+      />
+      <path
+        d="m15 2.75 6 6m0-6-6 6"
+        stroke="var(--accent)"
+        strokeLinecap="round"
+        strokeWidth="1.5"
+      />
     </svg>
   );
 }
