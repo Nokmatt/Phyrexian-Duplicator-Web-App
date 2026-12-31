@@ -50,7 +50,7 @@ Format des pages, `https://gatherer.wizards.com/prints/<slug>/<fr-fr|en-us>?page
 - Nombre de pages : `"totalPages":<nombre>`, 1 si absent.
 - Champs : `resourceId`, `instanceName` (nom imprimé), `oracleName` (nom anglais), `setCode`, `setName`, `cardNumber`, `languageCode`, `setReleaseDate` (« 2026-11-13T00:00:00Z », garder les 10 premiers caractères), `imageUrls.default`.
 - `imageUrls.default` : `https://gatherer-static.wizards.com/Cards/medium/<64 hexa>.png`. Une carte sans image valable est ignorée.
-- Deuxième face : `compositeCard`, seulement si `compositeType` vaut `Doublefaced`, avec ses propres `instanceName` et `imageUrls`.
+- Deuxième face : `compositeCard`, seulement si son propre `compositeType` vaut `Doublefaced`, avec ses propres `instanceName` et `imageUrls`.
 - `slug` : lettres minuscules, chiffres et tirets, 200 caractères au plus ; sinon réponse 400.
 - En-têtes envoyés : `User-Agent: PhyrexianFoundry/1.0`, `Accept: text/html`. Limite de 90 s par requête.
 
