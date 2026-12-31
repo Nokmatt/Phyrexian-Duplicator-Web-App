@@ -469,6 +469,9 @@ test("E8: axe sans défaut, galerie ouverte, thème clair et sombre", async ({ p
   await prepare(page, "1 Sol Ring");
   const d = await openGallery(page);
   await expect(d.getByRole("status")).toHaveText("4 visuels");
+  // « 745 × 1040 px » se lit en entier sous chaque vignette, même sur un téléphone.
+  const choice = d.getByRole("radiogroup", { name: "Éditions" }).locator("label").first();
+  expect((await choice.boundingBox())?.width).toBeGreaterThanOrEqual(88);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);

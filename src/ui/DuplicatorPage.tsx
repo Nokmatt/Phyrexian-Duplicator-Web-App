@@ -549,8 +549,10 @@ function Results() {
           onToggle={toggleType}
           visibleCount={visibleReady.reduce((sum, { line }) => sum + line.quantity, 0)}
         >
-          <DeckSet />
-          <ArrangeBar onOrder={setOrder} onQuery={setQuery} order={order} query={query} />
+          <div className={styles.tools}>
+            <DeckSet />
+            <ArrangeBar onOrder={setOrder} onQuery={setQuery} order={order} query={query} />
+          </div>
         </TypeFilters>
       )}
       {status === "ready" && visibleReady.length === 0 && found.length > 0 && (
