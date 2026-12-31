@@ -1,22 +1,17 @@
-/* Un seul bloc centré : le texte à gauche, la pastille à droite. */
+/* La taille, puis la pastille. L'écran qui l'accueille choisit la disposition par ces variables. */
 .quality {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
+  flex-flow: var(--quality-flow, row wrap);
+  align-items: var(--quality-align, center);
+  justify-content: var(--quality-justify, center);
+  gap: 0.125rem 0.375rem;
   color: var(--text-muted);
-  font-size: 0.6875rem;
+  font-size: var(--quality-size, 0.6875rem);
   font-variant-numeric: tabular-nums;
   line-height: 0.9375rem;
 }
 
-/* La place de la taille est gardée : la mesure reçue ne décale rien. */
-.text {
-  display: grid;
-  min-width: 0;
-  text-align: start;
-}
-
+/* Sa place est gardée : la mesure reçue ne décale rien. */
 .size {
   white-space: nowrap;
 }

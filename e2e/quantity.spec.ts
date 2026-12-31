@@ -164,6 +164,8 @@ test("quantité : −, saisie et + restent sur une ligne, et 500 est lisible, à
     );
     expect(new Set(tops).size).toBe(1);
     expect(await input.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-    expect((await increase(page, "Sol Ring").boundingBox())?.width).toBeGreaterThanOrEqual(44);
+    // Compact avec une souris sur grand écran, à la demande de la personne ; 44 px sur téléphone.
+    const target = width === 320 ? 44 : 24;
+    expect((await increase(page, "Sol Ring").boundingBox())?.width).toBeGreaterThanOrEqual(target);
   }
 });

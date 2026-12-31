@@ -312,7 +312,7 @@ test("chaque édition donne son DPI et sa taille, en jaune avec « ! » sous 200
   await expect(d.getByText("25 × 35 px")).toHaveCount(5);
   await expect(
     d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" }),
-  ).toHaveAccessibleDescription(/25 × 35 px.*10 DPI.*Moins de 200 DPI/);
+  ).toHaveAccessibleDescription(/Scryfall · EN.*25 × 35 px.*10 DPI.*Moins de 200 DPI/);
 });
 
 test("« Image floue » s'explique au survol, et un clic dessus choisit l'édition", async ({

@@ -1,19 +1,14 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { imageSize } from "../adapters/image-size.ts";
 import type { CardFace } from "../domain/card.ts";
 import { type ImageSize, LOW_DPI, printDpi, worstSize } from "../domain/resolution.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./ImageQuality.module.css";
 
-type Props = {
-  faces: CardFace[];
-  id?: string;
-  /** Ligne posée au-dessus de la taille, comme l'édition d'une carte du deck. */
-  children?: ReactNode;
-};
+type Props = { faces: CardFace[]; id?: string };
 
 /** Taille de l'image, puis netteté à l'impression dans une pastille. Mesurée quand elle devient visible. */
-export function ImageQuality({ faces, id, children }: Props) {
+export function ImageQuality({ faces, id }: Props) {
   const texts = useTexts().duplicator.quality;
   const ref = useRef<HTMLSpanElement>(null);
   const [size, setSize] = useState<ImageSize | null | undefined>(undefined);
@@ -46,10 +41,7 @@ export function ImageQuality({ faces, id, children }: Props) {
 
   return (
     <span className={styles.quality} id={id} ref={ref}>
-      <span className={styles.text}>
-        {children}
-        <span className={styles.size}>{size ? texts.size(size.width, size.height) : "\u00a0"}</span>
-      </span>
+      <span className={styles.size}>{size ? texts.size(size.width, size.height) : "\u00a0"}</span>
       <span
         className={styles.pill}
         data-level={dpi === undefined ? "unknown" : low ? "low" : "good"}

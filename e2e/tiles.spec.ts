@@ -219,6 +219,7 @@ test("chaque carte donne son DPI et sa taille, en jaune avec « ! » sous 200 DP
     page.getByRole("listitem").filter({ has: page.getByRole("button", { name }) });
   const good = tile("Agrandir Sol Ring");
   await expect(good).toContainText("745 × 1040 px297 DPI");
+  await expect(good).toContainText("CMM 396 · FRScryfall");
   await expect(good.locator("[data-level]")).toHaveAttribute("data-level", "good");
   for (const name of ["Agrandir Fire", "Agrandir Delver of Secrets"]) {
     await expect(tile(name).locator("[data-level]")).toHaveText(/^!89 DPIMoins de 200 DPI/);

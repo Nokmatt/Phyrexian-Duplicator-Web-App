@@ -4,6 +4,7 @@ import { useDeckStore } from "../app/deck-store.ts";
 import { getCachedPrintings, setCachedPrintings } from "../app/printings-cache.ts";
 import type { Card } from "../domain/card.ts";
 import type { Printing } from "../domain/printing.ts";
+import { imageSource, SOURCE_NAMES } from "../domain/source.ts";
 import { useTexts } from "../i18n/language.ts";
 import { ImageQuality } from "./ImageQuality.tsx";
 import { CloseIcon } from "./icons.tsx";
@@ -123,7 +124,8 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
               shownCard.set,
               shownCard.number,
               languageName,
-            )}
+            )}{" "}
+            · {SOURCE_NAMES[imageSource(shownCard)]}
           </p>
           {shown && <ImageQuality faces={[shown]} />}
           {displayed && !displayed.highRes && (
@@ -162,14 +164,20 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
               return (
                 <label className={styles.thumb} key={printing.card.id}>
                   <img alt="" height={680} loading="lazy" src={face.previewUrl} width={488} />
-                  <ImageQuality faces={printing.card.faces} id={`quality-${index}`} />
-                  {!printing.highRes && (
-                    <span className={styles.lowRes} title={gallery.lowResHint}>
-                      {gallery.lowRes}
+                  <span className={styles.origin}>
+                    <span id={`origin-${index}`}>
+                      {SOURCE_NAMES[imageSource(printing.card)]} ·{" "}
+                      {printing.card.lang.toUpperCase()}
                     </span>
-                  )}
+                    {!printing.highRes && (
+                      <span className={styles.lowRes} title={gallery.lowResHint}>
+                        {gallery.lowRes}
+                      </span>
+                    )}
+                  </span>
+                  <ImageQuality faces={printing.card.faces} id={`quality-${index}`} />
                   <input
-                    aria-describedby={`quality-${index}`}
+                    aria-describedby={`origin-${index} quality-${index}`}
                     aria-label={gallery.edition(
                       printing.setName,
                       printing.card.set,
