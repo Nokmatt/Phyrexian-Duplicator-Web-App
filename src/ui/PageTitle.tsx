@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { sitePath } from "../adapters/site-path.ts";
 import styles from "./PageTitle.module.css";
 
 type Tool = "duplicator" | "decks" | "incubator" | "augur";
@@ -10,7 +11,7 @@ export function PageTitle({ tool, title, slogan, children }: Props) {
   return (
     <div className={styles.title}>
       <h1>
-        <img alt="" height={34} src={`/logos/${tool}.webp`} width={34} />
+        <img alt="" height={34} src={sitePath(`logos/${tool}.webp`)} width={34} />
         {title}
       </h1>
       <p>{slogan}</p>

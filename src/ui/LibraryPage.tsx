@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { projectStore } from "../adapters/project-store.ts";
+import { sitePath } from "../adapters/site-path.ts";
 import { snapshotFromState, useDeckStore } from "../app/deck-store.ts";
 import { plain } from "../domain/arrange.ts";
 import {
@@ -309,7 +310,7 @@ export function LibraryPage() {
         </p>
       ) : decks.length === 0 ? (
         <div className={styles.empty}>
-          <img alt="" src="/logos/decks.webp" />
+          <img alt="" src={sitePath("logos/decks.webp")} />
           <p>{texts.empty}</p>
           <p>{texts.emptyHint}</p>
         </div>

@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { type Card, WIZARDS_IMAGE_ORIGIN, WIZARDS_PATH_PATTERN } from "../domain/card.ts";
 import type { Printing } from "../domain/printing.ts";
+import { sitePath } from "./site-path.ts";
 
 /** Un jeton du catalogue : numéro, oracleId, nom anglais, nom français, chemin de l'image. */
 const TokenRow = v.looseTuple([
@@ -60,7 +61,7 @@ function loadTokens(): Promise<WizardsToken[]> {
   const known = catalogues.get(send);
   if (known) return known;
   const loading = (async () => {
-    const response = await send("/catalogues/jetons.json");
+    const response = await send(sitePath("catalogues/jetons.json"));
     if (!response.ok) throw new Error(`Catalogue illisible : ${response.status}`);
     return readCatalogue(await response.json());
   })();

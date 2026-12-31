@@ -1,5 +1,6 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { sitePath } from "../adapters/site-path.ts";
 import type { Texts } from "../i18n/fr.ts";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
 import { BritishFlag, FrenchFlag, MoonIcon, SunIcon } from "../ui/icons.tsx";
@@ -36,24 +37,24 @@ export function Layout() {
       </a>
       <header className={styles.header}>
         <Link className={styles.brand} to="/">
-          <img alt="" height={38} src="/logos/foundry.webp" width={38} />
+          <img alt="" height={38} src={sitePath("logos/foundry.webp")} width={38} />
           <span>{layout.brand}</span>
         </Link>
         <nav aria-label={layout.navigation} className={styles.nav}>
           <Link to="/">
-            <img alt="" height={26} src="/logos/duplicator.webp" width={26} />
+            <img alt="" height={26} src={sitePath("logos/duplicator.webp")} width={26} />
             {layout.duplicator}
           </Link>
           <Link to="/library">
-            <img alt="" height={26} src="/logos/decks.webp" width={26} />
+            <img alt="" height={26} src={sitePath("logos/decks.webp")} width={26} />
             {layout.library}
           </Link>
           <Link to="/incubator">
-            <img alt="" height={26} src="/logos/incubator.webp" width={26} />
+            <img alt="" height={26} src={sitePath("logos/incubator.webp")} width={26} />
             {layout.incubator}
           </Link>
           <Link to="/augur">
-            <img alt="" height={26} src="/logos/augur.webp" width={26} />
+            <img alt="" height={26} src={sitePath("logos/augur.webp")} width={26} />
             {layout.augur}
           </Link>
         </nav>

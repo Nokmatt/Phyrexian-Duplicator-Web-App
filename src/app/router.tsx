@@ -131,6 +131,7 @@ const routeTree = rootRoute.addChildren([
 export function createAppRouter(history?: RouterHistory) {
   return createRouter({
     routeTree,
+    basepath: import.meta.env.BASE_URL,
     scrollRestoration: true,
     defaultErrorComponent: PageError,
     ...(history ? { history } : {}),

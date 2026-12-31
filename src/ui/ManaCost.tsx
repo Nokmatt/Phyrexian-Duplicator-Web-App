@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { sitePath } from "../adapters/site-path.ts";
 import { parseManaCost } from "../domain/mana.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./ManaCost.module.css";
@@ -26,7 +27,7 @@ export function ManaCost({ cost }: { cost: string | undefined }) {
             height={16}
             key={index}
             onError={() => setFailed((known) => new Set(known).add(file))}
-            src={`/mana/${file}`}
+            src={sitePath(`mana/${file}`)}
             width={16}
           />
         ) : (

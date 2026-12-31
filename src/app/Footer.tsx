@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { sitePath } from "../adapters/site-path.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./Footer.module.css";
 
@@ -6,7 +7,7 @@ export function Footer() {
   const texts = useTexts().layout;
   return (
     <div className={styles.bottom}>
-      <img alt="" className={styles.logo} src="/logos/foundry.webp" />
+      <img alt="" className={styles.logo} src={sitePath("logos/foundry.webp")} />
       <nav aria-label={texts.legalNav} className={styles.links}>
         <Link to="/legal/conditions">{texts.legal.conditions}</Link>
         <Link to="/legal/mentions">{texts.legal.mentions}</Link>

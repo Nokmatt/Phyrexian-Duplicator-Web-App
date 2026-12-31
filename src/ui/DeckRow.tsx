@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode, useId, useRef } from "react";
+import { sitePath } from "../adapters/site-path.ts";
 import type { LibrarySummary } from "../domain/project.ts";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
 import { ActionIcon, MoreIcon } from "./icons.tsx";
@@ -26,7 +27,7 @@ export function DeckRow({ deck, onOpen, onAction, children }: Props) {
         {deck.covers.length > 0 ? (
           deck.covers.map((url) => <img alt="" key={url} loading="lazy" src={url} />)
         ) : (
-          <img alt="" className={styles.noCover} src="/logos/decks.webp" />
+          <img alt="" className={styles.noCover} src={sitePath("logos/decks.webp")} />
         )}
       </div>
       <h3>{name}</h3>
