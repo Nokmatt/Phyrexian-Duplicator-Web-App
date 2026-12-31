@@ -1,0 +1,21 @@
+.loading {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 1.5rem;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.loading progress {
+  flex: 1;
+  min-width: 0;
+  height: 0.5rem;
+  accent-color: var(--accent);
+}
+
+.loading span {
+  min-width: 3.5ch;
+  text-align: end;
+}

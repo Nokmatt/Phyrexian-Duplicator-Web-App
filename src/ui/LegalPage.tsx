@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
 import type { LegalPageId, LegalTexts } from "../i18n/legal.fr.ts";
 import styles from "./LegalPage.module.css";
+import { LoadingBar } from "./LoadingBar.tsx";
 
 async function loadLegal(language: "en" | "fr"): Promise<LegalTexts> {
   return language === "fr"
@@ -35,7 +36,12 @@ export function LegalPage({ page }: { page: LegalPageId }) {
     return <p role="alert">{layout.legalFailed}</p>;
   }
   if (!texts) {
-    return <p role="status">{layout.legalLoading}</p>;
+    return (
+      <>
+        <p role="status">{layout.legalLoading}</p>
+        <LoadingBar label={layout.legalLoading} />
+      </>
+    );
   }
   const content = texts.pages[page];
   return (

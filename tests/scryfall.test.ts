@@ -48,6 +48,162 @@ function fakeScryfall(...replies: (Response | Error)[]) {
 }
 
 describe("findCards", () => {
+  it("l'avancement monte à chaque étape, ne recule jamais et finit à 1", async () => {
+    const names = Array.from({ length: 90 }, (_, index) => `Card ${index}`);
+    const cards = names.map((name) => rawCard(name, { oracle_id: name, image_uris: images(name) }));
+    const api = fakeScryfall(
+      list(...cards.slice(0, 75)),
+      list(...cards.slice(75, 88)),
+      ...Array.from({ length: 9 }, () => list()),
+      // Deux cartes introuvables : une recherche par nom chacune.
+      list(),
+      list(),
+    );
+    const seen: number[] = [];
+    const { results } = await findCards(
+      names.map((name) => ({ name })),
+      { ...api, onProgress: (progress) => seen.push(progress) },
+    );
+    expect(results.filter(({ card }) => card)).toHaveLength(88);
+    expect(seen.length).toBeGreaterThanOrEqual(12);
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(seen[0]).toBeGreaterThan(0);
+    expect(seen.at(-2)).toBeLessThan(1);
+    expect(seen.at(-1)).toBe(1);
+  });
+
+  it("nom alternatif : le visuel qui le porte est trouvé et gardé, sans passer au français", async () => {
+    const boots = rawCard("Swiftfoot Boots", {
+      set: "sld",
+      collector_number: "2096",
+      flavor_name: "Air Shoes",
+      oracle_id: "boots",
+      image_uris: images("shoes"),
+    });
+    const api = fakeScryfall(list(), list(boots));
+    const { results } = await findCards([{ name: "air shoes" }], api);
+    expect(results[0]?.card).toMatchObject({ name: "Swiftfoot Boots", set: "sld", lang: "en" });
+    expect(results[0]?.fallback).toBe(false);
+  });
+
+  it("nom alternatif : par extension seule, par numéro, et sur une double face", async () => {
+    const boots = rawCard("Swiftfoot Boots", {
+      set: "sld",
+      collector_number: "2096",
+      flavor_name: "Air Shoes",
+      image_uris: images("shoes"),
+    });
+    const bySet = await findCards(
+      [{ name: "Air Shoes", set: "SLD" }],
+      fakeScryfall(list(), list(boots)),
+    );
+    expect(bySet.results[0]).toMatchObject({ card: { number: "2096" }, fallback: false });
+    const byNumber = await findCards(
+      [{ name: "Air Shoes", set: "sld", number: "2096" }],
+      fakeScryfall(list(boots)),
+    );
+    expect(byNumber.results[0]).toMatchObject({ card: { number: "2096" }, fallback: false });
+    const twoFaces = rawCard(DELVER, {
+      card_faces: [
+        { name: "Delver of Secrets", flavor_name: "Bruce", image_uris: images("a") },
+        { name: "Insectile Aberration", flavor_name: "The Hulk", image_uris: images("b") },
+      ],
+    });
+    for (const name of ["Bruce", "Bruce // The Hulk"]) {
+      const { results } = await findCards([{ name }], fakeScryfall(list(), list(twoFaces)));
+      expect(results[0]?.card?.name).toBe(DELVER);
+    }
+  });
+
+  it("nom alternatif : rendu dès le premier paquet, il n'est pas remplacé par le français", async () => {
+    const boots = rawCard("Swiftfoot Boots", {
+      flavor_name: "Air Shoes",
+      oracle_id: "boots",
+      image_uris: images("shoes"),
+    });
+    const french = rawCard("Swiftfoot Boots", {
+      id: "fr",
+      lang: "fr",
+      oracle_id: "boots",
+      image_uris: images("fr"),
+    });
+    const api = fakeScryfall(list(boots), list(french));
+    const { results } = await findCards([{ name: "Air Shoes" }, { name: "Swiftfoot Boots" }], api);
+    expect(results.map(({ card }) => card?.id)).toEqual(["id-Swiftfoot Boots", "fr"]);
+  });
+
+  it("nom alternatif d'une face : une seule recherche pour toutes les cartes manquantes", async () => {
+    const colossus = rawCard("Darksteel Colossus // Darksteel Colossus", {
+      card_faces: ["a", "b"].map((id) => ({
+        name: "Darksteel Colossus",
+        flavor_name: "Optimus Prime",
+        image_uris: images(id),
+      })),
+    });
+    const api = fakeScryfall(list(), list(), list(), list(colossus));
+    const { results } = await findCards([{ name: "Optimus Prime" }, { name: "Inconnue" }], api);
+    expect(results[0]?.card?.faces).toHaveLength(2);
+    expect(results[1]?.card).toBeNull();
+    expect(api.fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("nom alternatif d'une face : une panne garde les cartes déjà trouvées", async () => {
+    const api = fakeScryfall(list(rawCard("Sol Ring")), list(), new Error("panne"));
+    const { results } = await findCards([{ name: "Sol Ring" }, { name: "Inconnue" }], api);
+    expect(results.map(({ card }) => card?.name ?? null)).toEqual(["Sol Ring", null]);
+  });
+
+  it("nom alternatif : l'anglais passe avant le japonais", async () => {
+    const godzilla = (id: string, lang: string) =>
+      rawCard("Zilortha, Strength Incarnate", {
+        id,
+        lang,
+        flavor_name: "Godzilla, King of the Monsters",
+        image_uris: images(id),
+      });
+    const api = fakeScryfall(list(), list(godzilla("ja", "ja"), godzilla("en", "en")));
+    const { results } = await findCards([{ name: "Godzilla, King of the Monsters" }], api);
+    expect(results[0]?.card?.id).toBe("en");
+  });
+
+  it("nom alternatif : une vraie carte du même nom passe avant", async () => {
+    const other = rawCard("Autre", { flavor_name: "Sol Ring", image_uris: images("other") });
+    const real = rawCard("Sol Ring", { image_uris: images("real") });
+    const { results } = await findCards(
+      [{ name: "Sol Ring" }],
+      fakeScryfall(list(), list(other, real)),
+    );
+    expect(results[0]?.card?.name).toBe("Sol Ring");
+  });
+
+  it("l'avancement compte les pages d'une recherche longue", async () => {
+    const forest = rawCard("Forest", { oracle_id: "forest", image_uris: images("forest") });
+    const next = "https://api.scryfall.com/cards/search?page=2";
+    const page = (nextPage?: string) =>
+      Response.json({
+        data: [forest],
+        total_cards: 3,
+        ...(nextPage ? { next_page: nextPage } : {}),
+      });
+    const seen: number[] = [];
+    await findCards([{ name: "Forest" }], {
+      ...fakeScryfall(list(forest), page(next), page(next), page()),
+      onProgress: (value) => seen.push(value),
+    });
+    expect(seen.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(seen.slice(0, 4)).size).toBe(4);
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+  });
+
+  it("une panne n'annonce jamais une recherche finie", async () => {
+    const seen: number[] = [];
+    const api = fakeScryfall(new Error("panne"));
+    await expect(
+      findCards([{ name: "Sol Ring" }], { ...api, onProgress: (value) => seen.push(value) }),
+    ).rejects.toThrow();
+    expect(seen).not.toContain(1);
+  });
+
   it("plan 1, normal : Sol Ring a 1 face et Delver of Secrets en a 2", async () => {
     const api = fakeScryfall(
       list(rawCard("Sol Ring", { mana_cost: "{1}", image_uris: images("Sol Ring") }), delver),
@@ -687,9 +843,11 @@ describe("findCards", () => {
   });
 
   it("règle 4 : une attente de 550 ms avant chaque requête, sauf la première", async () => {
-    const api = fakeScryfall(list(), status(404), status(404));
+    // Le paquet, une recherche par nom, puis celle des noms alternatifs de faces.
+    const api = fakeScryfall(list(), status(404), status(404), status(404));
     const { results } = await findCards([{ name: "A" }, { name: "B" }], api);
-    expect(api.waits()).toEqual([550, 550]);
+    expect(api.fetch).toHaveBeenCalledTimes(4);
+    expect(api.waits()).toEqual([550, 550, 550]);
     expect(results.every((r) => r.card === null)).toBe(true);
   });
 

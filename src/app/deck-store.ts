@@ -28,6 +28,8 @@ type DeckState = {
   /** Texte du champ, gardé quand on change de page. */
   text: string;
   status: DeckStatus;
+  /** Avancement de la recherche des cartes, de 0 à 1. */
+  searchProgress: number;
   /** Texte des cartes à l'écran ; `null` s'il n'est pas connu. */
   preparedText: string | null;
   /** Liste dépliée à côté des cartes. */
@@ -178,6 +180,7 @@ async function loadStored() {
 export const useDeckStore = create<DeckState>((set) => ({
   text: "",
   status: "idle",
+  searchProgress: 0,
   preparedText: null,
   listOpen: true,
   entries: [],
@@ -206,6 +209,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     });
     set({
       status: "loading",
+      searchProgress: 0,
       preparedText: text,
       problems,
       printChoices: defaultPrintChoices(lines),
@@ -215,7 +219,12 @@ export const useDeckStore = create<DeckState>((set) => ({
     try {
       const { results } = await findCards(
         lines.map((line) => ({ name: line.name, set: line.set, number: line.number })),
-        { signal },
+        {
+          signal,
+          onProgress: (searchProgress) => {
+            if (!signal.aborted) set({ searchProgress });
+          },
+        },
       );
       if (signal.aborted) return;
       const entries = lines.map((line, index) => ({

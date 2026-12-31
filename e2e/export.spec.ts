@@ -196,7 +196,8 @@ test("plan 2, arrêt : aucun fichier, puis un nouvel export réussit", async ({ 
   network.imageDelay = 0;
   await create(page).click();
   await expect(page.getByText(READY)).toBeVisible();
-  expect(downloads).toHaveLength(1);
+  // Le navigateur annonce le téléchargement un instant après le message.
+  await expect.poll(() => downloads.length).toBe(1);
 });
 
 test("plan 3, erreur : image en 404, liste conservée, nouvel export possible", async ({ page }) => {

@@ -11,6 +11,7 @@ import { CardZoom } from "./CardZoom.tsx";
 import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
 import { ListIcon } from "./icons.tsx";
+import { LoadingBar } from "./LoadingBar.tsx";
 import { SaveAlerts } from "./SaveStatus.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 
@@ -140,6 +141,7 @@ function Results() {
   const texts = useTexts().duplicator;
   const {
     status,
+    searchProgress,
     entries,
     problems,
     pendingFocusLine,
@@ -186,6 +188,7 @@ function Results() {
           text: `${line.name} (${texts.fallbackNote})`,
         }))}
       />
+      {status === "loading" && <LoadingBar label={texts.loading} value={searchProgress} />}
       {status === "loading" && (
         <ul className={styles.grid} aria-hidden="true">
           {entries.map(({ line }) => (

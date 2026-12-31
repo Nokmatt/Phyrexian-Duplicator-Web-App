@@ -112,6 +112,30 @@ test("plan 4, partiel : cartes absentes et lignes non comprises sont signalées"
   await expect(page.getByText("Ligne 3 : 501 Island (quantité entre 0 et 500)")).toBeVisible();
 });
 
+test("la recherche des cartes montre une barre qui avance, puis la retire", async ({ page }) => {
+  await mockScryfall(page, { delay: 200 });
+  await page.goto("/");
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await list(page).fill(Array.from({ length: 100 }, (_, index) => `1 Card ${index}`).join("\n"));
+  // Chaque valeur affichée est notée dans la page : aucune ne peut passer entre deux lectures.
+  await page.evaluate(() => {
+    const seen: number[] = [];
+    Object.assign(window, { seen });
+    new MutationObserver(() => {
+      const value = document.querySelector("progress")?.value;
+      if (value !== undefined && value !== seen.at(-1)) seen.push(value);
+    }).observe(document.body, { attributes: true, childList: true, subtree: true });
+  });
+  await button(page).click();
+  const bar = page.getByRole("progressbar", { name: "Recherche des cartes…" });
+  await expect(bar).toBeVisible();
+  await expect(status(page)).toHaveText("100 cartes prêtes", { timeout: 30_000 });
+  const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+  expect(seen.length).toBeGreaterThanOrEqual(3);
+  expect(seen).toEqual([...seen].sort((a, b) => a - b));
+  await expect(bar).toHaveCount(0);
+});
+
 test("plan 5, volume : attente visible en moins de 200 ms, images différées", async ({ page }) => {
   const network = await mockScryfall(page, { delay: 300 });
   await page.goto("/");

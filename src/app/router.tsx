@@ -10,6 +10,7 @@ import { useTexts } from "../i18n/language.ts";
 import type { LegalPageId } from "../i18n/legal.fr.ts";
 import { DuplicatorPage } from "../ui/DuplicatorPage.tsx";
 import { LibraryPage } from "../ui/LibraryPage.tsx";
+import { LoadingBar } from "../ui/LoadingBar.tsx";
 import { PageTitle } from "../ui/PageTitle.tsx";
 import { SaveStatus } from "../ui/SaveStatus.tsx";
 import { Layout, PageError } from "./Layout.tsx";
@@ -23,7 +24,14 @@ function legalComponent(page: LegalPageId) {
   return function LegalRoute() {
     const texts = useTexts().layout;
     return (
-      <Suspense fallback={<p role="status">{texts.legalLoading}</p>}>
+      <Suspense
+        fallback={
+          <>
+            <p role="status">{texts.legalLoading}</p>
+            <LoadingBar label={texts.legalLoading} />
+          </>
+        }
+      >
         <LegalPageLazy page={page} />
       </Suspense>
     );

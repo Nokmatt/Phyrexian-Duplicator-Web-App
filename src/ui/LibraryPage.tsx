@@ -21,6 +21,7 @@ import type { LibraryError } from "../i18n/fr.ts";
 import { useTexts } from "../i18n/language.ts";
 import { type DeckAction, DeckRow } from "./DeckRow.tsx";
 import styles from "./LibraryPage.module.css";
+import { LoadingBar } from "./LoadingBar.tsx";
 import { PageTitle } from "./PageTitle.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 
@@ -259,7 +260,10 @@ export function LibraryPage() {
         )}
       </SectionHeading>
       {decks === "loading" ? (
-        <p className={styles.count}>{texts.loading}</p>
+        <>
+          <p className={styles.count}>{texts.loading}</p>
+          <LoadingBar label={texts.loading} />
+        </>
       ) : typeof decks === "string" ? (
         <p className={styles.error} role="alert">
           {texts.errors[decks]}

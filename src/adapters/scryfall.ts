@@ -15,6 +15,10 @@ export type LookupOptions = {
   wait?: (ms: number) => Promise<void>;
   signal?: AbortSignal;
 };
+export type FindOptions = LookupOptions & {
+  /** Avancement de 0 à 1. Il ne recule jamais et finit à 1. */
+  onProgress?: (progress: number) => void;
+};
 
 const API = "https://api.scryfall.com/cards";
 const BATCH_SIZE = 75;
@@ -38,6 +42,7 @@ const RawCard = v.object({
   full_art: v.optional(v.boolean()),
   finishes: v.optional(v.array(v.string())),
   printed_name: v.optional(v.string()),
+  flavor_name: v.optional(v.string()),
   released_at: v.optional(v.string()),
   image_status: v.optional(v.string()),
   digital: v.optional(v.boolean()),
@@ -48,6 +53,7 @@ const RawCard = v.object({
       v.object({
         name: v.string(),
         printed_name: v.optional(v.string()),
+        flavor_name: v.optional(v.string()),
         mana_cost: v.optional(v.string()),
         image_uris: v.optional(ImageUris),
       }),
@@ -58,6 +64,7 @@ const RawCard = v.object({
 const CardList = v.object({
   data: v.array(v.unknown()),
   next_page: v.optional(v.string()),
+  total_cards: v.optional(v.number()),
 });
 
 const unavailable = (cause?: unknown) => new Error("Scryfall indisponible", { cause });
@@ -81,12 +88,14 @@ const namesToAsk = (name: string) =>
 type ValidCard = {
   card: Card;
   oracleId: string | undefined;
-  /** Noms acceptables : anglais, `printed_name` et faces. */
+  /** Noms acceptables : anglais, `printed_name`, nom alternatif et faces. */
   names: string[];
   /** Noms de la carte entière et de sa première face, sans les autres faces. */
   mainNames: string[];
   /** Noms complets, avec toutes les faces, en anglais et en français. */
   fullNames: string[];
+  /** Noms alternatifs : « Air Shoes » est imprimé à la place de « Swiftfoot Boots ». */
+  flavorNames: string[];
   imageStatus: string | undefined;
   releasedAt: string | undefined;
   setName: string;
@@ -107,6 +116,8 @@ const foldName = (value: string) =>
     .trim();
 /** Le même nom, quelle que soit la façon d'écrire la barre. */
 const nameKey = (name: string) => splitFaces(name).map(foldName).join(" // ");
+const hasFlavorName = (requested: string, valid: ValidCard): boolean =>
+  valid.flavorNames.some((name) => nameKey(name) === nameKey(requested));
 /**
  * À quel point la carte répond au nom demandé : 3 nom entier, 2 première face,
  * 1 autre face, 0 autre carte. « A // B » demande les deux noms : « Start // Fire »
@@ -115,6 +126,8 @@ const nameKey = (name: string) => splitFaces(name).map(foldName).join(" // ");
 const matchLevel = (requested: string, valid: ValidCard): number => {
   const wanted = nameKey(requested);
   if (valid.fullNames.some((name) => nameKey(name) === wanted)) return 3;
+  // Après le vrai nom entier : une vraie carte passe avant un nom alternatif identique.
+  if (hasFlavorName(requested, valid)) return 2;
   const [first, ...others] = splitFaces(requested).map(foldName);
   if (others.length > 0) {
     const known = new Set(valid.names.map(foldName));
@@ -170,6 +183,7 @@ export function toCard(raw: unknown): ValidCard | null {
     full_art,
     finishes,
     printed_name,
+    flavor_name,
     released_at,
     image_status,
     digital,
@@ -203,6 +217,12 @@ export function toCard(raw: unknown): ValidCard | null {
     ...faceNames({ name, printed_name }),
     ...(firstSide ? faceNames(firstSide) : []),
   ];
+  const faceFlavors = (card_faces ?? []).flatMap((face) => face.flavor_name ?? []);
+  const flavorNames = [
+    ...(flavor_name ? [flavor_name] : []),
+    ...faceFlavors,
+    ...(faceFlavors.length > 1 ? [faceFlavors.join(" // ")] : []),
+  ];
   const names = [...mainNames, ...otherFaces.flatMap(faceNames)];
   const fullNames = [
     ...faceNames({ name, printed_name }),
@@ -225,6 +245,7 @@ export function toCard(raw: unknown): ValidCard | null {
         names,
         mainNames,
         fullNames,
+        flavorNames,
         imageStatus: image_status,
         releasedAt: released_at,
         setName: set_name ?? "",
@@ -253,7 +274,7 @@ export function createClient(options: LookupOptions) {
   return async (
     url: string,
     init: RequestInit = {},
-  ): Promise<{ data: unknown[]; nextPage?: string | undefined }> => {
+  ): Promise<{ data: unknown[]; nextPage?: string | undefined; total?: number | undefined }> => {
     if (!isFirst) await wait(PAUSE_MS);
     isFirst = false;
 
@@ -267,7 +288,7 @@ export function createClient(options: LookupOptions) {
 
     try {
       const parsed = v.parse(CardList, await response.json());
-      return { data: parsed.data, nextPage: parsed.next_page };
+      return { data: parsed.data, nextPage: parsed.next_page, total: parsed.total_cards };
     } catch (error) {
       signal?.throwIfAborted();
       throw unavailable(error);
@@ -285,6 +306,8 @@ type Request = {
   /** Tirage au bon numéro mais au nom différent : peut-être le même, écrit en français. */
   otherName: ValidCard | undefined;
   fallback: boolean;
+  /** Trouvée par son nom alternatif : ce visuel est celui demandé. */
+  flavor: boolean;
 };
 
 const requestKey = (request: CardRequest): string =>
@@ -300,9 +323,19 @@ const isRequested = (request: CardRequest): boolean => Boolean(request.set);
 
 export async function findCards(
   requests: CardRequest[],
-  options: LookupOptions = {},
+  options: FindOptions = {},
 ): Promise<LookupResult> {
   const request = createClient(options);
+  const { signal } = options;
+  let steps = 0;
+  let progress = 0;
+  /** Une étape faite. `left` : ce qui reste, estimé au mieux, donc corrigé à chaque phase. */
+  const advance = (left: number, part = 1) => {
+    const done = steps + part;
+    progress = Math.max(progress, done / (done + Math.max(left, 0) + 1 - part));
+    options.onProgress?.(progress);
+    if (part === 1) steps += 1;
+  };
 
   // Une demande par clé : les doublons partagent le même tirage, dans l'ordre d'entrée.
   const unique = new Map<string, Request>();
@@ -317,19 +350,21 @@ export async function findCards(
         oracleId: undefined,
         otherName: undefined,
         fallback: false,
+        flavor: false,
       });
     }
   }
   const pending = [...unique.values()].filter((entry) => firstFace(entry.request.name) !== "");
 
   /** Tous les tirages français imprimables qui répondent à la recherche, page après page. */
-  const searchFrench = async (query: string): Promise<ValidCard[]> => {
+  const searchFrench = async (query: string, left: number): Promise<ValidCard[]> => {
     const params = new URLSearchParams({
       unique: "prints",
       include_multilingual: "true",
       q: `(${query}) lang:fr`,
     });
     const found: ValidCard[] = [];
+    let read = 0;
     let url: string | undefined = `${API}/search?${params}`;
     while (url) {
       const page: Awaited<ReturnType<typeof request>> = await request(url);
@@ -338,13 +373,34 @@ export async function findCards(
         if (valid?.oracleId && valid.card.lang === "fr") found.push(valid);
       }
       url = page.nextPage;
+      // Les terrains de base ont plusieurs pages : la barre avance à chacune.
+      read += page.data.length;
+      if (url && page.total) advance(left, Math.min(read / page.total, 0.99));
     }
     return found;
   };
 
   const apply = (entry: Request, valid: ValidCard) => {
+    entry.flavor = hasFlavorName(entry.request.name, valid);
     entry.card = valid.card;
     entry.oracleId = valid.oracleId;
+  };
+
+  /** Prend le visuel qui porte ce nom alternatif : extension demandée, puis français, anglais. */
+  const applyFlavor = (entry: Request, candidates: ValidCard[]): boolean => {
+    const { name, set, number } = entry.request;
+    const named = candidates.filter((candidate) => hasFlavorName(name, candidate));
+    const inSet = named.find(
+      ({ card }) =>
+        card.set.toLowerCase() === set?.toLowerCase() && (!number || card.number === number),
+    );
+    // Beaucoup de ces cartes existent aussi en japonais.
+    const readable = ["fr", "en"].flatMap((lang) => named.filter(({ card }) => card.lang === lang));
+    const chosen = inSet ?? readable[0] ?? named[0];
+    if (!chosen) return false;
+    entry.fallback = entry.requested && !inSet;
+    apply(entry, chosen);
+    return true;
   };
 
   // Paquets de 75 : { set, collector_number } si numéro, { name, set } si
@@ -355,6 +411,11 @@ export async function findCards(
         ? [{ set, collector_number: number }]
         : namesToAsk(name).map((asked) => (set ? { name: asked, set } : { name: asked })),
   );
+  const batches = (count: number, size: number) => Math.ceil(count / size);
+  const requestedCount = pending.filter((entry) => entry.requested).length;
+  const laterSteps =
+    batches(pending.length - requestedCount, FRENCH_BATCH_SIZE) +
+    batches(requestedCount, FRENCH_BATCH_SIZE);
   for (let start = 0; start < identifiers.length; start += BATCH_SIZE) {
     const { data } = await request(`${API}/collection`, {
       method: "POST",
@@ -398,24 +459,33 @@ export async function findCards(
         }
       }
     }
+    advance(batches(identifiers.length - start - BATCH_SIZE, BATCH_SIZE) + laterSteps);
   }
 
   // Sans édition écrite : chercher une version française du même tirage logique (oracle_id),
   // par petits groupes. Un tirage demandé n'est jamais remplacé par une autre édition.
   const frenchable = pending.filter(
-    (entry) => !entry.requested && entry.card !== null && entry.oracleId !== undefined,
+    (entry) =>
+      !entry.requested && !entry.flavor && entry.card !== null && entry.oracleId !== undefined,
   );
+  const missingCount = pending.filter((entry) => !entry.card).length;
+  const editionSteps = batches(requestedCount, FRENCH_BATCH_SIZE);
   const frenchByOracle = new Map<string, ValidCard>();
   for (let start = 0; start < frenchable.length; start += FRENCH_BATCH_SIZE) {
     const query = frenchable
       .slice(start, start + FRENCH_BATCH_SIZE)
       .map((entry) => `oracle_id:"${entry.oracleId as string}"`)
       .join(" or ");
-    for (const valid of await searchFrench(query)) {
+    const left =
+      batches(frenchable.length - start - FRENCH_BATCH_SIZE, FRENCH_BATCH_SIZE) +
+      missingCount +
+      editionSteps;
+    for (const valid of await searchFrench(query, left)) {
       const oracleId = valid.oracleId as string;
       const current = frenchByOracle.get(oracleId);
       if (!current || isBetterFrench(valid, current)) frenchByOracle.set(oracleId, valid);
     }
+    advance(left);
   }
   for (const entry of frenchable) {
     const french = entry.oracleId ? frenchByOracle.get(entry.oracleId) : undefined;
@@ -425,8 +495,11 @@ export async function findCards(
   // Restes : recherche par nom, avec tous les tirages. Une édition demandée absente
   // retombe ici et est marquée comme repli ; une version française du même oracle
   // peut encore remplacer une carte anglaise trouvée par son nom.
+  let searched = 0;
   for (const entry of pending) {
     if (entry.card) continue;
+    if (searched > 0) advance(missingCount - searched + editionSteps);
+    searched += 1;
     // Tous les tirages non numériques : un seul tirage numérique ne doit pas
     // masquer une carte imprimée (C1).
     const params = new URLSearchParams({
@@ -447,6 +520,8 @@ export async function findCards(
     }
     entry.fallback = entry.requested;
     apply(entry, valid);
+    // Un nom alternatif désigne un visuel précis : ne pas le remplacer par une autre édition.
+    if (hasFlavorName(entry.request.name, valid) && applyFlavor(entry, candidates)) continue;
     const found = valid.card;
     if (entry.oracleId && found && found.lang !== "fr") {
       const { data: frenchData } = await request(
@@ -467,6 +542,25 @@ export async function findCards(
     }
   }
 
+  // Scryfall ne cherche pas le nom alternatif d'une face (« Optimus Prime »). Ces cartes sont
+  // une vingtaine : une seule recherche les rend toutes, seulement s'il manque quelque chose.
+  const missing = pending.filter((entry) => !entry.card);
+  if (missing.length > 0) {
+    const params = new URLSearchParams({
+      unique: "prints",
+      include_multilingual: "true",
+      q: "has:flavorname is:dfc -is:digital",
+    });
+    try {
+      const { data } = await request(`${API}/search?${params}`);
+      const candidates = data.map(toCard).filter((candidate) => candidate !== null);
+      for (const entry of missing) applyFlavor(entry, candidates);
+    } catch {
+      // Un complément : sa panne ne doit pas faire perdre les cartes déjà trouvées.
+      signal?.throwIfAborted();
+    }
+  }
+
   // Édition demandée et trouvée en anglais : prendre le même tirage en français s'il existe.
   const sameEdition = pending.filter(
     (entry) =>
@@ -481,7 +575,8 @@ export async function findCards(
     const query = group
       .map((entry) => `(oracle_id:"${entry.oracleId as string}" set:${entry.card?.set})`)
       .join(" or ");
-    const french = await searchFrench(query);
+    const left = batches(sameEdition.length - start - FRENCH_BATCH_SIZE, FRENCH_BATCH_SIZE);
+    const french = await searchFrench(query, left);
     for (const entry of group) {
       const same = french.filter(
         (valid) =>
@@ -496,8 +591,10 @@ export async function findCards(
         first,
       ).card;
     }
+    advance(left);
   }
 
+  options.onProgress?.(1);
   return {
     results: requests.map((raw) => {
       const entry = unique.get(requestKey(raw));
