@@ -166,6 +166,31 @@ export function summarizeDeck({
   };
 }
 
+/**
+ * Ce que contient le deck, imprimé ou non. Les jetons se comptent à part.
+ * `multiples` : les cartes différentes présentes au moins deux fois, même sur deux lignes.
+ */
+export function deckCounts(
+  entries: ReadonlyArray<{
+    line: Pick<DeckLine, "name" | "quantity" | "section">;
+    card: Pick<Card, "name"> | null;
+  }>,
+): { cards: number; multiples: number; tokens: number } {
+  const copies = new Map<string, number>();
+  let tokens = 0;
+  for (const { line, card } of entries) {
+    const name = card?.name ?? line.name;
+    if (line.section === "tokens") tokens += line.quantity;
+    else copies.set(name, (copies.get(name) ?? 0) + line.quantity);
+  }
+  const quantities = [...copies.values()];
+  return {
+    cards: quantities.reduce((total, quantity) => total + quantity, 0),
+    multiples: quantities.filter((quantity) => quantity > 1).length,
+    tokens,
+  };
+}
+
 export function normalizeDeckName(name: string): string {
   return name.trim();
 }

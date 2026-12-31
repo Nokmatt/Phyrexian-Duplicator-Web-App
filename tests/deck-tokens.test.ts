@@ -15,6 +15,7 @@ const card = (name: string, oracleId?: string): Card => ({
 });
 const raw = (id: string, name: string, oracleId: string, all_parts?: object[]) => ({
   id,
+  layout: id.startsWith("t") ? "token" : "normal",
   name,
   oracle_id: oracleId,
   set: "tcmm",
@@ -74,6 +75,38 @@ describe("jetons du deck", () => {
     expect(tokens.map(({ name }) => name)).toEqual(["Treasure", "The Monarch", "Elspeth Emblem"]);
     expect(tokens[0]).toEqual(TREASURE);
     expect(onProgress.mock.lastCall).toEqual([1]);
+  });
+
+  it("E8 : Morph et Manifest, simples « Creature » chez Scryfall, sont des jetons ; pas une carte liée", async () => {
+    const haruspex = raw("s1", "Grim Haruspex", "o1", [
+      part("s1", "combo_piece", "Grim Haruspex", "Creature — Human Wizard"),
+      part("t30", "combo_piece", "Morph", "Creature"),
+      part("t29", "combo_piece", "Manifest", "Creature"),
+      part("s9", "combo_piece", "Zombie Master", "Creature — Zombie"),
+    ]);
+    const pages = [
+      [
+        haruspex,
+        { ...raw("s2", "Queen", "o2"), oracle_text: "When it enters, you become the monarch." },
+      ],
+      [
+        { ...raw("t30", "Morph", "o-morph"), type_line: "Creature" },
+        { ...raw("t29", "Manifest", "o-manifest"), type_line: "Creature" },
+        { ...raw("s9", "Zombie Master", "o-master"), type_line: "Creature — Zombie" },
+        { ...raw("t16", "The Monarch", "o-monarch"), type_line: "Card" },
+      ],
+    ];
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ data: pages.shift() }),
+    );
+    const tokens = await findDeckTokens([card("Grim Haruspex", "o1"), card("Queen", "o2")], {
+      fetch,
+      wait: async () => {},
+    });
+    expect(tokens.map(({ name }) => name)).toEqual(["Morph", "Manifest", "The Monarch"]);
+    // Le monarque n'était pas lié : il est demandé par son nom.
+    const [, asked] = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    expect(asked.identifiers.at(-1)).toEqual({ name: "The Monarch" });
   });
 
   it("E2 : un deck sans jeton ne demande rien de plus", async () => {

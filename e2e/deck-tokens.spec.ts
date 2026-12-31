@@ -115,6 +115,10 @@ test("Jetons E1 à E6 : ajoutés une fois, en français si possible, le reste ne
   );
   await expect(page.getByText("8 cartes prêtes · 8 faces · 1 feuille A4")).toBeVisible();
 
+  await expect(
+    page.getByText("6 cartes au total · 2 en plusieurs exemplaires · 2 jetons"),
+  ).toBeVisible();
+
   await add(page).click();
   await expect(page.getByText("Aucun jeton à ajouter.")).toBeVisible();
   await expect(tile(page, "Treasure")).toHaveCount(1);

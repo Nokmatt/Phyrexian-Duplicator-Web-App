@@ -325,6 +325,7 @@ export type Texts = {
     profileNames: { massicot: string; custom: string };
     showOptions: string;
     hideOptions: string;
+    deck: (cards: number, multiples: number, tokens: number) => string;
     summary: (cards: number, faces: number, sheets: number) => string;
     missing: (count: number) => string;
     create: string;
@@ -727,6 +728,12 @@ export const fr = {
     profileNames: { massicot: "Massicot", custom: "Personnalisé" },
     showOptions: "Voir les réglages",
     hideOptions: "Replier les réglages",
+    deck: (cards: number, multiples: number, tokens: number) =>
+      [
+        `${plural(cards, "carte", "cartes")} au total`,
+        `${multiples} en plusieurs exemplaires`,
+        plural(tokens, "jeton", "jetons"),
+      ].join(" · "),
     summary: (cards: number, faces: number, sheets: number) =>
       [
         plural(cards, "carte prête", "cartes prêtes"),

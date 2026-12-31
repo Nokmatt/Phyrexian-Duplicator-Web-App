@@ -87,6 +87,10 @@ test("les nombres : 1 et 2 cartes, en français et en anglais", async () => {
   expect(en.duplicator.ready(2)).toBe("2 cards ready");
   expect(fr.export.summary(1, 1, 1)).toBe("1 carte prête · 1 face · 1 feuille A4");
   expect(en.export.summary(2, 2, 1)).toBe("2 cards ready · 2 faces · 1 A4 sheet");
+  expect(fr.export.deck(100, 3, 1)).toBe(
+    "100 cartes au total · 3 en plusieurs exemplaires · 1 jeton",
+  );
+  expect(en.export.deck(1, 0, 2)).toBe("1 card in total · 0 with several copies · 2 tokens");
   expect(en.export.missing(1)).toBe("1 card not found will not be in the PDF.");
   expect(en.export.missing(2)).toBe("2 cards not found will not be in the PDF.");
 });

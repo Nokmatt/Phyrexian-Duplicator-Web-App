@@ -3,7 +3,7 @@ import { createPdf, PdfError } from "../adapters/pdf-client.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { usePrintStore } from "../app/print-store.ts";
 import { type CardFace, HELPER_MISSING } from "../domain/card.ts";
-import { pdfFileName } from "../domain/project.ts";
+import { deckCounts, pdfFileName } from "../domain/project.ts";
 import { listSurfaces, MASSICOT, planPages, printProblems } from "../domain/sheet.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./ExportPanel.module.css";
@@ -76,6 +76,7 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
   const pages = problems.length > 0 ? [] : planPages(entries, settings);
   const sheets = settings.duplex ? pages.length / 2 : pages.length;
   const cardCount = entries.reduce((total, { quantity }) => total + quantity, 0);
+  const deck = deckCounts(useDeckStore((state) => state.entries));
   const isRunning = job.state === "running";
   /** L'image en cours de téléchargement : elles se suivent dans l'ordre des pages. */
   const describeJob = (done: number, total: number) => {
@@ -157,7 +158,10 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
             />
           </div>
         ) : (
-          <span>{texts.summary(cardCount, listSurfaces(entries).length, sheets)}</span>
+          <>
+            <span>{texts.deck(deck.cards, deck.multiples, deck.tokens)}</span>
+            <span>{texts.summary(cardCount, listSurfaces(entries).length, sheets)}</span>
+          </>
         )}
         <span aria-live="polite">{messages[job.state]}</span>
       </div>

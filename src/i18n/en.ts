@@ -377,6 +377,12 @@ export const en: Texts = {
     profileNames: { massicot: "Guillotine", custom: "Custom" },
     showOptions: "Show the settings",
     hideOptions: "Hide the settings",
+    deck: (cards: number, multiples: number, tokens: number) =>
+      [
+        `${plural(cards, "card", "cards")} in total`,
+        `${multiples} with several copies`,
+        plural(tokens, "token", "tokens"),
+      ].join(" · "),
     summary: (cards: number, faces: number, sheets: number) =>
       [
         plural(cards, "card ready", "cards ready"),
