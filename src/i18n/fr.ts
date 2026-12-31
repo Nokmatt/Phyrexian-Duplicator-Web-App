@@ -312,10 +312,13 @@ export type Texts = {
     duplex: string;
     duplexHint: string;
     ruler: string;
+    rulerShort: string;
     resetMassicot: string;
     resetDesktop: string;
     fixed: string;
     preview: string;
+    enlarge: string;
+    close: string;
     page: (index: number, total: number) => string;
     previous: string;
     next: string;
@@ -709,11 +712,14 @@ export const fr = {
     duplex: "Recto verso",
     duplexHint:
       "Retourne la feuille sur le bord long. Une carte à une seule face reçoit le dos classique.",
+    rulerShort: "Mire de 50 mm",
     ruler: "Mire de 50 mm sur la première feuille, pour vérifier l'échelle",
     resetMassicot: "Reprendre les valeurs de Massicot",
     resetDesktop: "Reprendre celles de l'application de bureau (0,508 mm)",
     fixed: "Feuille A4, 9 cartes de 63,5 × 88,9 mm : la taille réelle des cartes ne change pas.",
     preview: "Aperçu de la feuille",
+    enlarge: "Agrandir l'aperçu",
+    close: "Fermer",
     page: (index: number, total: number) => `Page ${index} sur ${total}`,
     previous: "Page précédente",
     next: "Page suivante",

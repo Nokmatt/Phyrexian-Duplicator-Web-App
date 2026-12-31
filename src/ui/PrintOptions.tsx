@@ -12,6 +12,7 @@ import {
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
 import styles from "./PrintOptions.module.css";
 import { SheetPreview } from "./SheetPreview.tsx";
+import toggleStyles from "./Toggle.module.css";
 import { Toggle } from "./Toggle.tsx";
 
 const MARK_STYLES: MarkStyle[] = ["long", "short", "none"];
@@ -121,7 +122,7 @@ export function PrintOptions({ disabled, pages, problems }: Props) {
             <legend>{texts.marks}</legend>
             <div className={styles.choices}>
               {MARK_STYLES.map((style) => (
-                <label key={style}>
+                <label className={toggleStyles.toggle} key={style}>
                   <input
                     checked={custom.marks === style}
                     name="mark-style"
@@ -156,9 +157,11 @@ export function PrintOptions({ disabled, pages, problems }: Props) {
             <Toggle
               checked={custom.ruler}
               icon="ruler"
+              label={texts.ruler}
+              title={texts.ruler}
               onChange={(checked) => change({ ruler: checked })}
             >
-              {texts.ruler}
+              {texts.rulerShort}
             </Toggle>
           </fieldset>
         </div>

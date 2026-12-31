@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { SearchStep } from "../adapters/scryfall.ts";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
 import { deckProgress } from "../app/printings-queue.ts";
@@ -25,13 +25,16 @@ import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
 import { ActionIcon, ListIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
-import { PrintingGallery } from "./PrintingGallery.tsx";
 import { RemoveCard } from "./RemoveCard.tsx";
 import { SaveAlerts } from "./SaveStatus.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 import { describeSearch } from "./search-text.ts";
 import { Toggle } from "./Toggle.tsx";
 import { TypeFilters } from "./TypeFilters.tsx";
+
+/** À part : la page s'ouvre sans attendre la fenêtre des visuels. */
+const loadGallery = () => import("./PrintingGallery.tsx");
+const PrintingGallery = lazy(async () => ({ default: (await loadGallery()).PrintingGallery }));
 
 export function DuplicatorPage() {
   const texts = useTexts().duplicator;
@@ -412,6 +415,10 @@ function Results() {
   useEffect(() => {
     if (!hasBlurry) setOnlyBlurry(false);
   }, [hasBlurry]);
+  // Dès que le deck est prêt : le premier clic sur une carte n'attend pas.
+  useEffect(() => {
+    if (status === "ready") loadGallery().catch(() => {});
+  }, [status]);
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<Order>("list");
   const view = useViewStore((state) => state.view);
@@ -612,15 +619,17 @@ function Results() {
         />
       )}
       {zoomed && (
-        <PrintingGallery
-          card={zoomed.card}
-          filters={filters}
-          key={zoomed.id}
-          line={zoomed.line}
-          onClose={() => setZoomed((now) => (now?.id === zoomed.id ? null : now))}
-          onFilters={setFilters}
-          onNext={next?.card ? () => zoom(next.line.line, next.card as Card) : undefined}
-        />
+        <Suspense fallback={null}>
+          <PrintingGallery
+            card={zoomed.card}
+            filters={filters}
+            key={zoomed.id}
+            line={zoomed.line}
+            onClose={() => setZoomed((now) => (now?.id === zoomed.id ? null : now))}
+            onFilters={setFilters}
+            onNext={next?.card ? () => zoom(next.line.line, next.card as Card) : undefined}
+          />
+        </Suspense>
       )}
     </section>
   );

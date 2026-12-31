@@ -33,15 +33,12 @@
   font-weight: 600;
 }
 
-.settings p {
-  margin: 0;
+.groups fieldset > label {
+  margin: 0 var(--space-2) var(--space-2) 0;
 }
 
-.settings input[type="radio"] {
-  width: 1rem;
-  height: 1rem;
+.settings p {
   margin: 0;
-  accent-color: var(--accent);
 }
 
 .field {
@@ -86,7 +83,10 @@
   gap: 0 var(--space-4);
 }
 
-.choices label,
+.choices {
+  gap: var(--space-2);
+}
+
 .hint {
   color: var(--text-muted);
   font-size: var(--text-small);
@@ -135,9 +135,64 @@
 
 .preview svg {
   width: 100%;
-  max-width: 18rem;
   height: auto;
   border: 1px solid var(--line);
+}
+
+/* Toute la feuille est le bouton, avec un repère dans le coin. */
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 18rem;
+}
+
+.zoom,
+.zoom:hover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: end;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-1);
+  border: 0;
+  background: none;
+  color: #171219;
+  cursor: zoom-in;
+}
+
+.large {
+  max-width: none;
+  max-height: none;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.large::backdrop {
+  background: rgb(9 7 11 / 84%);
+}
+
+.largeBody {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+}
+
+/* La feuille entière tient à l'écran, avec la barre dessous. */
+.preview .largeBody svg {
+  width: min(88vw, (92dvh - 7rem) * 210 / 297);
+  max-width: none;
+}
+
+.largeBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: center;
 }
 
 .pager {

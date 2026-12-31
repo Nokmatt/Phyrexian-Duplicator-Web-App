@@ -133,6 +133,40 @@ test("le réglage massicot change le PDF", async ({ page }) => {
   expect(sizes[0]).not.toBe(sizes[1]);
 });
 
+test("Aperçu E1 à E3 : la feuille s'agrandit, change de page et rend le focus", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "10 Sol Ring");
+  await page.getByLabel("Personnalisé").check();
+  const enlarge = page.getByRole("button", { name: "Agrandir l'aperçu" });
+  await enlarge.click();
+  const large = page.getByRole("dialog", { name: "Aperçu de la feuille" });
+  const box = await large.boundingBox();
+  const screen = page.viewportSize();
+  if (!box || !screen) throw new Error("aperçu absent");
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(screen.height);
+  expect((await large.getByRole("img").boundingBox())?.height).toBeGreaterThan(screen.height * 0.7);
+  await expect(large.getByText("Page 1 sur 2")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(large.getByText("Page 2 sur 2")).toBeVisible();
+  await page.screenshot({ path: "/tmp/large.png" });
+  await page.keyboard.press("Escape");
+  await expect(large).toBeHidden();
+  await expect(enlarge).toBeFocused();
+  await expect(page.getByText("Page 2 sur 2")).toBeVisible();
+
+  await enlarge.press("Enter");
+  await large.getByRole("button", { name: "Page précédente" }).click();
+  await expect(large.getByText("Page 1 sur 2")).toBeVisible();
+  await large.getByRole("button", { name: "Fermer" }).click();
+  await expect(large).toBeHidden();
+  await enlarge.click();
+  await page.mouse.click(5, 5);
+  await expect(large).toBeHidden();
+});
+
 test("Personnalisé : caché par défaut, bloque un réglage impossible, garde ses valeurs", async ({
   page,
 }) => {
