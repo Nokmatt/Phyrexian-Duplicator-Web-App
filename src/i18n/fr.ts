@@ -202,6 +202,7 @@ export type Texts = {
         highRes: string;
         set: string;
         setSearch: string;
+        setClear: string;
         setNone: string;
         setDetail: (code: string, numbers: string) => string;
         none: string;
@@ -544,6 +545,7 @@ export const fr = {
         highRes: "Image nette",
         set: "Extension",
         setSearch: "Nom, code ou numéro",
+        setClear: "Retirer le filtre d'extension",
         setNone: "Aucune extension ne correspond.",
         setDetail: (code: string, numbers: string) => `${code} · n° ${numbers}`,
         none: "Aucun visuel ne correspond aux filtres.",

@@ -226,6 +226,7 @@ export const en: Texts = {
         highRes: "Sharp image",
         set: "Set",
         setSearch: "Name, code or number",
+        setClear: "Remove the set filter",
         setNone: "No set matches.",
         setDetail: (code: string, numbers: string) => `${code} · no. ${numbers}`,
         none: "No visual matches the filters.",

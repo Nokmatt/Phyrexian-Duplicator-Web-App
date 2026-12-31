@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { type CardSet, searchSets } from "../domain/card-set.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./SetPicker.module.css";
+import { TypeIcon } from "./TypeIcon.tsx";
 
 type Props = {
   sets: CardSet[];
@@ -16,6 +17,7 @@ export function SetPicker({ sets, value, onChoose }: Props) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -49,6 +51,13 @@ export function SetPicker({ sets, value, onChoose }: Props) {
   const choose = (set: CardSet | null) => {
     onChoose(set?.code ?? "");
     close();
+  };
+  /** Retire ce filtre seul, et réaffiche toutes les extensions. */
+  const clear = () => {
+    onChoose("");
+    setQuery("");
+    setActive(0);
+    (open ? field : button).current?.focus();
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const last = options.length - 1;
@@ -92,27 +101,59 @@ export function SetPicker({ sets, value, onChoose }: Props) {
         </span>
         <span aria-hidden="true" className={styles.arrow} />
       </button>
+      {value !== "" && !open && (
+        <button
+          aria-label={texts.setClear}
+          className={styles.clear}
+          onClick={clear}
+          title={texts.setClear}
+          type="button"
+        >
+          <TypeIcon name="clear" />
+        </button>
+      )}
       {open && (
-        <div className={styles.panel} style={{ left: shift }}>
-          <input
-            aria-activedescendant={options.length > 0 ? `${id}-${active}` : undefined}
-            aria-autocomplete="list"
-            aria-controls={`${id}-list`}
-            aria-expanded
-            aria-label={texts.setSearch}
-            autoComplete="off"
-            // biome-ignore lint/a11y/noAutofocus: la personne vient d'ouvrir cette liste pour y écrire.
-            autoFocus
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setActive(0);
-            }}
-            onKeyDown={onKeyDown}
-            placeholder={texts.setSearch}
-            role="combobox"
-            type="text"
-            value={query}
-          />
+        // biome-ignore lint/a11y/noStaticElementInteractions: cliquer dans le panneau, ou tirer sa barre de défilement, laisse le focus dans la recherche.
+        <div
+          className={styles.panel}
+          onMouseDown={(event) => {
+            if (event.target !== field.current) event.preventDefault();
+          }}
+          style={{ left: shift }}
+        >
+          <div className={styles.search}>
+            <input
+              ref={field}
+              aria-activedescendant={options.length > 0 ? `${id}-${active}` : undefined}
+              aria-autocomplete="list"
+              aria-controls={`${id}-list`}
+              aria-expanded
+              aria-label={texts.setSearch}
+              autoComplete="off"
+              // biome-ignore lint/a11y/noAutofocus: la personne vient d'ouvrir cette liste pour y écrire.
+              autoFocus
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setActive(0);
+              }}
+              onKeyDown={onKeyDown}
+              placeholder={texts.setSearch}
+              role="combobox"
+              type="text"
+              value={query}
+            />
+            {(value !== "" || query !== "") && (
+              <button
+                aria-label={texts.setClear}
+                className={styles.clear}
+                onClick={clear}
+                title={texts.setClear}
+                type="button"
+              >
+                <TypeIcon name="clear" />
+              </button>
+            )}
+          </div>
           <div aria-label={texts.set} className={styles.list} id={`${id}-list`} role="listbox">
             {options.map((option, index) => (
               // biome-ignore lint/a11y/useKeyWithClickEvents: le clavier passe par le champ de recherche.
@@ -123,8 +164,6 @@ export function SetPicker({ sets, value, onChoose }: Props) {
                 id={`${id}-${index}`}
                 key={option?.code ?? ""}
                 onClick={() => choose(option)}
-                // Le champ garde le focus : la liste ne se ferme pas avant le clic.
-                onMouseDown={(event) => event.preventDefault()}
                 role="option"
                 tabIndex={-1}
               >
