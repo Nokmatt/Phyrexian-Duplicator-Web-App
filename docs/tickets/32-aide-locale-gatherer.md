@@ -30,8 +30,14 @@ Ne pas toucher : `src`, `e2e`.
 
 ```ts
 export type GathererPrinting = {
-  id: string; name: string; oracleName: string; set: string; setName: string;
-  number: string; lang: "fr" | "en"; releasedAt: string;
+  id: string;
+  name: string;
+  oracleName: string;
+  set: string;
+  setName: string;
+  number: string;
+  lang: "fr" | "en";
+  releasedAt: string;
   /** Une image par face : fichier de la route `/aide/gatherer/image/`, comme « medium/ABC….png ». */
   faces: { name: string; file: string }[];
 };

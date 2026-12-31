@@ -23,11 +23,9 @@ Dans `src/domain/project.ts` :
 
 ```ts
 /** Rend la même liste, le même objet, si rien ne change. */
-export function chooseCard<E extends { line: { line: number }; card: Card | null; fallback: boolean }>(
-  entries: E[],
-  line: number,
-  card: Card,
-): E[];
+export function chooseCard<
+  E extends { line: { line: number }; card: Card | null; fallback: boolean },
+>(entries: E[], line: number, card: Card): E[];
 ```
 
 Dans `src/app/deck-store.ts` : `chooseCard: (line: number, card: Card) => void`, sur le modèle de `setQuantity`.
