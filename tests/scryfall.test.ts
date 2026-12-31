@@ -716,6 +716,22 @@ describe("findCards", () => {
     expect(api.url(1).searchParams.get("q")).toBe('((oracle_id:"o-sol" set:c21)) lang:fr');
   });
 
+  it("Image floue E1 : seul le statut « lowres » de Scryfall marque la carte", async () => {
+    for (const [image_status, lowRes] of [
+      ["lowres", true],
+      ["highres_scan", undefined],
+      [undefined, undefined],
+    ] as const) {
+      const api = fakeScryfall(
+        list(rawCard("Sol Ring", { image_status, image_uris: images("a") })),
+        status(404),
+      );
+      const { results } = await findCards([{ name: "Sol Ring" }], api);
+      expect(results[0]?.card?.id).toBeDefined();
+      expect(results[0]?.card?.lowRes).toBe(lowRes);
+    }
+  });
+
   it("édition demandée sans version française : l'anglaise est gardée", async () => {
     const english = rawCard("Sol Ring", { oracle_id: "o-sol", image_uris: images("en") });
     const api = fakeScryfall(list(english), status(404));

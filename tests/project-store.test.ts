@@ -480,6 +480,17 @@ describe("ticket 30 : un visuel par exemplaire, enregistré", () => {
     expect(parseExportText(text)).toMatchObject({ kind: "ok", snapshot: deck(mixed) });
   });
 
+  it("Image floue E1 : l'information est gardée dans un deck enregistré", () => {
+    const blurry = { ...plain, card: { ...card("a"), lowRes: true as const } };
+    const text = serializeExport({
+      id: "1",
+      name: "Forêts",
+      savedAt: deck(blurry).savedAt,
+      snapshot: deck(blurry),
+    });
+    expect(parseExportText(text)).toMatchObject({ kind: "ok", snapshot: deck(blurry) });
+  });
+
   it("E5 : un ancien deck s'ouvre comme avant, un numéro hors limite est refusé", () => {
     const old = parseStoredSnapshot({ ...deck(plain), revision: 1 });
     expect(old).toEqual({ ok: true, value: { ...deck(plain), revision: 1 } });

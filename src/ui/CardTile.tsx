@@ -14,10 +14,12 @@ type Props = {
   quantity: number;
   /** Nombre de visuels différents parmi les exemplaires. */
   visuals: number;
+  /** Un des exemplaires a une image peu nette. */
+  isBlurry: boolean;
   onZoom: (faceIndex: number) => void;
 };
 
-export function CardTile({ card, line, quantity, visuals, onZoom }: Props) {
+export function CardTile({ card, line, quantity, visuals, isBlurry, onZoom }: Props) {
   const texts = useTexts().duplicator;
   const setQuantity = useDeckStore((state) => state.setQuantity);
   const [draft, setDraft] = useState<string | null>(null);
@@ -71,6 +73,12 @@ export function CardTile({ card, line, quantity, visuals, onZoom }: Props) {
                 {card.set.toUpperCase()} {card.number} · {card.lang.toUpperCase()}
                 {visuals > 1 && ` · ${texts.visuals(visuals)}`}
               </span>
+              {isBlurry && (
+                <span className={styles.blurry} title={texts.blurry.hint}>
+                  <span aria-hidden="true">{texts.blurry.mark}</span>
+                  <span className={styles.srOnly}>{texts.gallery.lowRes}</span>
+                </span>
+              )}
               <span>{SOURCE_NAMES[imageSource(card)]}</span>
             </p>
             <ImageQuality faces={card.faces} />

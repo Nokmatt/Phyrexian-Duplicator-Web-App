@@ -321,6 +321,23 @@
   white-space: nowrap;
 }
 
+.blurry {
+  position: relative;
+  margin-left: auto;
+  color: var(--text);
+  text-decoration: underline dotted;
+  text-underline-offset: 0.125rem;
+}
+
+.blurryNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 /* À la place de l'édition et de la taille. */
 .quantityError {
   grid-row: 1 / 3;

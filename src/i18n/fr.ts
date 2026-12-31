@@ -103,6 +103,13 @@ export type Texts = {
     >;
     printAlso: (section: string) => string;
     visuals: (count: number) => string;
+    blurry: {
+      mark: string;
+      hint: string;
+      count: (count: number) => string;
+      show: string;
+      showAll: string;
+    };
     typeFilters: {
       clear: string;
       reading: string;
@@ -381,6 +388,14 @@ export const fr = {
       tokens: "Jetons",
     },
     visuals: (count: number) => `${count} visuels`,
+    blurry: {
+      mark: "Flou",
+      hint: "Image floue : clique sur la carte pour choisir un autre visuel.",
+      count: (count: number) =>
+        count > 1 ? `${count} cartes ont une image floue.` : "1 carte a une image floue.",
+      show: "Les voir",
+      showAll: "Voir toutes les cartes",
+    },
     printAlso: (section: string) => `Imprimer aussi : ${section}`,
     typeFilters: {
       clear: "Retirer les filtres de type",

@@ -280,6 +280,7 @@ export function toCard(raw: unknown): ValidCard | null {
           ...((card_faces?.[0]?.type_line ?? type_line)
             ? { typeLine: card_faces?.[0]?.type_line ?? type_line }
             : {}),
+          ...(image_status === "lowres" ? { lowRes: true as const } : {}),
           faces,
         },
         oracleId: oracle_id,

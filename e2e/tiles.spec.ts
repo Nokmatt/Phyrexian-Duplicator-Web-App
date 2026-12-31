@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
 const LONG = "Asmoranomardicadaistinaculdacar and a very long name";
@@ -230,3 +231,101 @@ test("chaque carte donne son DPI et sa taille, en jaune avec « ! » sous 200 DP
   // Seul le début du fichier est demandé, jamais l'image entière.
   expect(new Set(ranges)).toEqual(new Set(["bytes=0-23"]));
 });
+
+/** « Blur… » est peu net ; sa galerie propose aussi un visuel net. */
+async function prepareBlurry(page: Page, list: string) {
+  const raw = (name: string, more: object = {}) => ({
+    ...rawCard(name),
+    oracle_id: `o-${name}`,
+    released_at: "2020-01-01",
+    image_status: name.startsWith("Blur") ? "lowres" : "highres_scan",
+    ...more,
+  });
+  await page.route("https://api.scryfall.com/**", (route) => {
+    const request = route.request();
+    if (request.method() === "GET") {
+      const query = new URL(request.url()).searchParams.get("q") ?? "";
+      const name = /oracleid:o-(Blur \w+)/.exec(query)?.[1];
+      if (!name) return route.fulfill({ json: { data: [] } });
+      const sharp = raw(name, {
+        id: "sharp",
+        set: "neo",
+        image_status: "highres_scan",
+        image_uris: image("sharp"),
+      });
+      return route.fulfill({ json: { data: [raw(name), sharp] } });
+    }
+    const { identifiers } = request.postDataJSON() as { identifiers: { name: string }[] };
+    return route.fulfill({
+      json: { data: identifiers.map(({ name }) => raw(name)), not_found: [] },
+    });
+  });
+  await page.route("https://cards.scryfall.io/**", (route) =>
+    route.fulfill({ path: "tests/fixtures/card.jpg" }),
+  );
+  await page.goto("/");
+  await page.getByLabel("Liste de cartes").fill(list);
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(page.getByRole("status")).toContainText("prêtes");
+}
+
+const tiles = (page: Page) => page.locator("li:has(input)");
+const note = (page: Page) => page.getByText(/une image floue\.$/);
+
+test("Image floue E2+E3+E5+E6 : la marque, « Les voir », puis un visuel net", async ({ page }) => {
+  await prepareBlurry(page, "2 Blur One\n1 Island\n1 Opt");
+  await expect(note(page)).toHaveText("2 cartes ont une image floue.");
+  await expect(tiles(page).filter({ hasText: "Image floue" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Créer le PDF" })).toBeEnabled();
+
+  await page.getByRole("button", { name: "Les voir" }).click();
+  await expect(tiles(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Voir toutes les cartes" }).click();
+  await expect(tiles(page)).toHaveCount(3);
+
+  await page.getByRole("button", { name: "Les voir" }).click();
+  await page.getByRole("button", { name: "Agrandir Blur One" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: /NEO/ }).check();
+  await dialog.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await expect(note(page)).toHaveCount(0);
+  await expect(tiles(page)).toHaveCount(3);
+});
+
+test("Image floue E4 : une carte à 0 et une réserve non imprimée ne comptent pas", async ({
+  page,
+}) => {
+  await prepareBlurry(page, "1 Blur One\n1 Island\n1 Opt\n\nSideboard\n1 Blur Two");
+  await expect(note(page)).toHaveText("1 carte a une image floue.");
+  await page.getByRole("checkbox", { name: /Réserve/ }).check();
+  await expect(note(page)).toHaveText("2 cartes ont une image floue.");
+  await page.getByRole("checkbox", { name: /Réserve/ }).uncheck();
+  await page.getByRole("button", { name: "Les voir" }).click();
+  await page
+    .getByRole("button", { name: /Retirer|Diminuer|moins/i })
+    .first()
+    .click();
+  await expect(note(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Agrandir Island" })).toBeVisible();
+});
+
+for (const theme of ["dark", "light"] as const)
+  test(`Image floue : rangée alignée et accessible, thème ${theme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await prepareBlurry(page, "2 Blur One\n1 Island\n1 Opt");
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 1200 });
+      const tops = await tiles(page).evaluateAll((list) =>
+        list.slice(0, 2).map((tile) => tile.querySelector("input")?.getBoundingClientRect().top),
+      );
+      expect(tops[0]).toBe(tops[1]);
+      const mark = page.getByTitle(/^Image floue/);
+      await mark.scrollIntoViewIfNeeded();
+      await expect(mark).toBeInViewport({ ratio: 1 });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    }
+  });

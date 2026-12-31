@@ -39,5 +39,7 @@ export type Card = {
   lang: string;
   /** Type imprimé, en anglais ; absent des decks enregistrés avant ce champ. */
   typeLine?: string | undefined;
+  /** Scan peu net selon Scryfall. Absent : image nette, ou deck enregistré avant ce champ. */
+  lowRes?: true | undefined;
   faces: CardFace[];
 };

@@ -121,6 +121,13 @@ const isPrinted = ({ line }: DeckEntry, printChoices: PrintChoices) =>
 const entryGroup = ({ card, line }: DeckEntry): CardGroup =>
   line.section === "tokens" ? "tokens" : cardGroup(card?.typeLine);
 
+/** Nombre d'exemplaires dont l'image est peu nette. */
+const blurryCopies = (entry: DeckEntry) =>
+  printRuns(entry, entry.line.quantity).reduce(
+    (sum, { quantity, card }) => sum + (card.lowRes ? quantity : 0),
+    0,
+  );
+
 /** Ce qui est prêt, et la création du PDF. */
 function PrintBar() {
   const exportTexts = useTexts().export;
@@ -256,8 +263,16 @@ function Results() {
   const [activeTypes, setActiveTypes] = useState<ReadonlySet<CardGroup>>(new Set());
   const found = entries.filter(({ card }) => card !== null);
   const ready = found.filter(({ line }) => line.quantity > 0);
-  const visibleReady =
-    activeTypes.size === 0 ? ready : ready.filter((entry) => activeTypes.has(entryGroup(entry)));
+  // Seul ce qui s'imprime compte : une réserve non imprimée ne demande rien.
+  const blurry = ready.filter((entry) => isPrinted(entry, printChoices) && blurryCopies(entry) > 0);
+  const [onlyBlurry, setOnlyBlurry] = useState(false);
+  const hasBlurry = blurry.length > 0;
+  useEffect(() => {
+    if (!hasBlurry) setOnlyBlurry(false);
+  }, [hasBlurry]);
+  const visibleReady = (onlyBlurry && hasBlurry ? blurry : ready).filter(
+    (entry) => activeTypes.size === 0 || activeTypes.has(entryGroup(entry)),
+  );
   const counts: Partial<Record<CardGroup, number>> = {};
   for (const entry of found) {
     const group = entryGroup(entry);
@@ -271,9 +286,11 @@ function Results() {
       else next.add(group);
       return next;
     });
-  // Une nouvelle préparation efface les filtres de type.
+  // Une nouvelle préparation efface les filtres.
   useEffect(() => {
-    if (status === "loading") setActiveTypes(new Set());
+    if (status !== "loading") return;
+    setActiveTypes(new Set());
+    setOnlyBlurry(false);
   }, [status]);
   const removed = found.filter(({ line }) => line.quantity === 0);
   const onScreen = SECTIONS.flatMap((section) =>
@@ -343,6 +360,22 @@ function Results() {
           value={typesProgress}
         />
       )}
+      {status === "ready" && hasBlurry && (
+        <p className={styles.blurryNote}>
+          <span>
+            {texts.blurry.count(blurry.reduce((sum, entry) => sum + blurryCopies(entry), 0))}
+          </span>
+          <button
+            onClick={() => {
+              setOnlyBlurry(!onlyBlurry);
+              setActiveTypes(new Set());
+            }}
+            type="button"
+          >
+            {onlyBlurry ? texts.blurry.showAll : texts.blurry.show}
+          </button>
+        </p>
+      )}
       {status === "ready" && found.length > 0 && (
         <TypeFilters
           active={activeTypes}
@@ -381,6 +414,7 @@ function Results() {
                   return (
                     <CardTile
                       card={runs[0].card}
+                      isBlurry={blurryCopies(entry) > 0}
                       key={line.line}
                       line={line.line}
                       onZoom={(faceIndex) => zoom(line.line, faceIndex, card)}

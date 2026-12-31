@@ -107,6 +107,14 @@ export const en: Texts = {
       tokens: "Tokens",
     },
     visuals: (count: number) => `${count} visuals`,
+    blurry: {
+      mark: "Blurry",
+      hint: "Blurry image: click the card to choose another visual.",
+      count: (count: number) =>
+        count > 1 ? `${count} cards have a blurry image.` : "1 card has a blurry image.",
+      show: "Show them",
+      showAll: "Show all cards",
+    },
     printAlso: (section: string) => `Also print: ${section}`,
     typeFilters: {
       clear: "Remove type filters",
