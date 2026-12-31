@@ -1,3 +1,4 @@
+import { CARD_IMAGE_ORIGIN } from "../domain/card.ts";
 import type { ImageSize } from "../domain/resolution.ts";
 
 /** Un fichier PNG donne sa taille dans ses 24 premiers octets : l'image entière reste où elle est. */
@@ -13,7 +14,7 @@ function pngSize(bytes: ArrayBuffer): ImageSize | null {
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
-/** Pour les autres formats : le navigateur lit l'image lui-même. */
+/** Autre format ou autre source : le navigateur lit l'image lui-même, sans droit d'accès particulier. */
 async function decodedSize(url: string): Promise<ImageSize> {
   const image = new Image();
   image.src = url;
@@ -22,6 +23,8 @@ async function decodedSize(url: string): Promise<ImageSize> {
 }
 
 async function measure(url: string): Promise<ImageSize> {
+  // Seul Scryfall laisse une page lire le début d'un fichier.
+  if (!url.startsWith(CARD_IMAGE_ORIGIN)) return decodedSize(url);
   const response = await fetch(url, { headers: { Range: `bytes=0-${PNG_HEADER - 1}` } });
   if (!response.ok) throw new Error(`Image illisible : ${response.status}`);
   return pngSize(await response.arrayBuffer()) ?? decodedSize(url);
