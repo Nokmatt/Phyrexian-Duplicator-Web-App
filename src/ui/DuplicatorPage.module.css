@@ -607,7 +607,7 @@
 .results[data-view="small"] .details {
   --quality-flow: column;
   --quality-align: start;
-  grid-template-rows: 1rem auto auto;
+  grid-template-rows: auto auto auto;
 }
 
 .results[data-view="small"] .details > * {
@@ -615,6 +615,30 @@
   grid-column: 1 / -1;
   justify-self: start;
   max-width: 100%;
+}
+
+/* Le nom entier d'abord, le coût dessous : côte à côte, un nom se couperait au milieu d'un mot. */
+.results[data-view="small"] .band p {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.results[data-view="small"] .band p > * {
+  align-self: start;
+  margin-left: 0;
+}
+
+.results[data-view="small"] .blurry {
+  margin-left: 0;
+}
+
+.results[data-view="small"] .origin {
+  flex-wrap: wrap;
+  gap: 0 0.375rem;
+}
+
+.results[data-view="small"] .edition {
+  flex: 1 0 100%;
 }
 
 /* En lignes : la vignette, le nom et l'édition, puis le compteur et la suppression à droite. */

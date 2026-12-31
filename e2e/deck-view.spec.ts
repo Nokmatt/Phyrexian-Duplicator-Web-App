@@ -22,7 +22,7 @@ const raw = (name: string) => ({
   collector_number: String(NAMES.indexOf(name) + 1),
   lang: "fr",
   type_line: "Artifact",
-  image_status: "highres_scan",
+  image_status: name === "Opt" ? "lowres" : "highres_scan",
   ...(name === "Malakir Rebirth"
     ? {
         card_faces: ["Malakir Rebirth", "Malakir Mire"].map((face) => ({
@@ -78,6 +78,10 @@ test("Affichage E1+E2+E4 : quatre affichages, gardés après un rechargement", a
   expect(await columns(page)).toBeLessThan(normal);
   await view(page).selectOption("Petites images");
   expect(await columns(page)).toBeGreaterThan(normal);
+  // L'édition se lit en entier, même à côté de « Flou ».
+  const edition = tile(page, "Opt").getByText("CMM 2 · FR");
+  await expect(tile(page, "Opt")).toContainText("Flou");
+  expect(await edition.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
   await page.reload();
   await expect(view(page)).toHaveValue("small");
   await page.evaluate(() => localStorage.setItem("phyrexian-foundry:view", "tableau"));
