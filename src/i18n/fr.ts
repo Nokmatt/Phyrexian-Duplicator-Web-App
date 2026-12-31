@@ -105,8 +105,8 @@ export type Texts = {
       apply: string;
       cancel: string;
       otherFace: string;
-      highRes: string;
       lowRes: string;
+      lowResHint: string;
       loading: string;
       partial: (count: number) => string;
       complete: (count: number) => string;
@@ -324,8 +324,8 @@ export const fr = {
       apply: "Appliquer",
       cancel: "Annuler",
       otherFace: "Voir l'autre face",
-      highRes: "Scan net",
-      lowRes: "Scan peu net",
+      lowRes: "Image floue",
+      lowResHint: "le scan fourni par Scryfall manque de netteté, même si sa taille est bonne.",
       loading: "Recherche des éditions…",
       partial: (count: number) => `${count} visuels, recherche en cours`,
       complete: (count: number) => `${count} visuels`,

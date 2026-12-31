@@ -6,7 +6,7 @@ Retrouver vite la bonne édition parmi des dizaines, et passer d'une carte à la
 
 ## Exigences
 
-- E1: Filtres de la galerie : langue (toutes, français, anglais), « Pleine illustration », « Foil », « Scan net », et un champ pour l'extension (nom ou code).
+- E1: Filtres de la galerie : langue (toutes, français, anglais), « Pleine illustration », « Foil », « Image nette », et un champ pour l'extension (nom ou code).
 - E2: Les filtres se combinent. Le nombre affiché suit : « 12 visuels sur 48 ».
 - E3: Filtrer ne change jamais l'édition choisie, même si elle n'est plus dans la liste.
 - E4: Aucun résultat : une phrase et un bouton « Effacer les filtres ».

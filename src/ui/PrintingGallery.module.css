@@ -94,7 +94,7 @@
 .thumbs {
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(7.75rem, 1fr));
   align-content: start;
   min-height: 0;
   padding: var(--space-1);
@@ -111,7 +111,7 @@
   cursor: pointer;
   /* Taille prévue avant l'affichage : la barre de défilement ne saute pas. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 6.5rem auto 12.75rem;
+  contain-intrinsic-size: auto 8rem auto 14rem;
   box-sizing: border-box;
 }
 
@@ -121,6 +121,13 @@
   height: auto;
   margin-bottom: 0.25rem;
   border-radius: 4.75% / 3.5%;
+}
+
+/* Taille et pastille sur une ligne ; l'une sous l'autre quand la vignette est étroite. */
+.thumb > span:first-of-type {
+  flex-wrap: wrap;
+  gap: 0.125rem 0.3125rem;
+  font-size: 0.625rem;
 }
 
 .thumb:has(:checked) {
@@ -144,7 +151,10 @@
   cursor: pointer;
 }
 
+/* Au-dessus de la case à cocher invisible, pour que l'explication s'affiche au survol. */
 .lowRes {
+  position: relative;
+  z-index: 1;
   display: block;
   color: var(--text-muted);
   font-size: 0.6875rem;

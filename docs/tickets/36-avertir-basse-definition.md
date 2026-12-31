@@ -7,7 +7,7 @@ Avant d'imprimer, la personne sait quelles cartes ont une image de basse défini
 ## Exigences
 
 - E1: Une carte garde l'information « basse définition » donnée par Scryfall. Un ancien deck sans cette information ne montre rien.
-- E2: La vignette porte une marque discrète « Scan peu net » dans la ligne d'édition, avec un nom vocal.
+- E2: La vignette porte une marque discrète « Image floue » dans la ligne d'édition, avec un nom vocal.
 - E3: Au-dessus des cartes, une phrase donne le nombre de cartes concernées et un bouton « Les voir » qui ne montre qu'elles. Un second clic les remontre toutes.
 - E4: La phrase ne compte que ce qui s'imprime. Elle disparaît quand il n'y en a plus.
 - E5: L'impression n'est jamais bloquée pour cette raison.

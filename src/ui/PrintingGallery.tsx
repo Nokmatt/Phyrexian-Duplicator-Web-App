@@ -124,9 +124,13 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
               shownCard.number,
               languageName,
             )}
-            {displayed && ` · ${displayed.highRes ? gallery.highRes : gallery.lowRes}`}
           </p>
           {shown && <ImageQuality faces={[shown]} />}
+          {displayed && !displayed.highRes && (
+            <p className={styles.lowRes}>
+              {gallery.lowRes} : {gallery.lowResHint}
+            </p>
+          )}
           {shownCard.faces.length > 1 && (
             <button
               onClick={() => setShownFace((index) => (index + 1) % shownCard.faces.length)}
@@ -159,7 +163,11 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
                 <label className={styles.thumb} key={printing.card.id}>
                   <img alt="" height={680} loading="lazy" src={face.previewUrl} width={488} />
                   <ImageQuality faces={printing.card.faces} id={`quality-${index}`} />
-                  {!printing.highRes && <span className={styles.lowRes}>{gallery.lowRes}</span>}
+                  {!printing.highRes && (
+                    <span className={styles.lowRes} title={gallery.lowResHint}>
+                      {gallery.lowRes}
+                    </span>
+                  )}
                   <input
                     aria-describedby={`quality-${index}`}
                     aria-label={gallery.edition(

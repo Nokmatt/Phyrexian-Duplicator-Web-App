@@ -172,10 +172,10 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding-bottom: 2.625rem;
+  padding-bottom: 1.875rem;
   /* Une carte hors de l'écran n'est ni calculée ni dessinée ; sa hauteur est retenue. */
   content-visibility: auto;
-  contain-intrinsic-size: none auto 22rem;
+  contain-intrinsic-size: none auto 21.25rem;
 }
 
 .tile[data-faces="2"] {
@@ -329,7 +329,7 @@
 .quantityError {
   position: absolute;
   inset: auto 0 0;
-  height: 2.625rem;
+  height: 1.875rem;
   margin: 0;
   color: var(--danger);
   font-size: 0.6875rem;
@@ -337,21 +337,17 @@
   text-align: center;
 }
 
-/* Édition, netteté et taille, dans la même place réservée : l'erreur les remplace sans décaler. */
+/* Édition, taille et netteté, dans la même place réservée : l'erreur les remplace sans décaler. */
 .details {
   position: absolute;
   inset: auto 0 0;
-  height: 2.625rem;
-  color: var(--text-muted);
-  font-size: var(--text-small);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
-  text-align: center;
+  height: 1.875rem;
 }
 
-.details p {
-  margin: 0 0 0.25rem;
+.edition {
   overflow: hidden;
+  color: var(--text);
+  font-size: 0.75rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

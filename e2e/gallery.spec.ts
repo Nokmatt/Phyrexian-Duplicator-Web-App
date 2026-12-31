@@ -136,11 +136,11 @@ test("E1: la galerie montre la grande carte et ses éditions", async ({ page }) 
   const d = await openGallery(page);
   await expect(d).toHaveAccessibleName("Sol Ring");
   await expect(d.getByRole("button", { name: "Fermer" })).toBeFocused();
-  await expect(d.getByText("Commander Masters, CMM 1, français · Scan net")).toBeVisible();
+  await expect(d.getByText("Commander Masters, CMM 1, français")).toBeVisible();
   await expect(d.getByRole("status")).toHaveText("4 visuels");
   await expect(d.getByRole("radio")).toHaveCount(4);
   await expect(d.getByRole("radio", { name: "Commander Masters, CMM 1, français" })).toBeVisible();
-  await expect(d.getByText("Scan peu net").first()).toBeVisible();
+  await expect(d.getByText("Image floue").first()).toBeVisible();
 });
 
 test("E4+E2+E3: édition actuelle choisie, Appliquer inactif puis application persistante", async ({
@@ -153,7 +153,7 @@ test("E4+E2+E3: édition actuelle choisie, Appliquer inactif puis application pe
   const chosen = d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" });
   await chosen.click();
   await expect(chosen).toBeChecked();
-  await expect(d.getByText("Modern Horizons, MH1 1, anglais · Scan net")).toBeVisible();
+  await expect(d.getByText("Modern Horizons, MH1 1, anglais")).toBeVisible();
   await expect(d.getByRole("button", { name: "Appliquer" })).toBeEnabled();
   await d.getByRole("button", { name: "Appliquer" }).click();
   await expect(dialog(page)).toHaveCount(0);
@@ -312,5 +312,19 @@ test("chaque édition donne son DPI et sa taille, en jaune avec « ! » sous 200
   await expect(d.getByText("25 × 35 px")).toHaveCount(5);
   await expect(
     d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" }),
-  ).toHaveAccessibleDescription(/10 DPI.*Moins de 200 DPI.*25 × 35 px/);
+  ).toHaveAccessibleDescription(/25 × 35 px.*10 DPI.*Moins de 200 DPI/);
+});
+
+test("« Image floue » s'explique au survol, et un clic dessus choisit l'édition", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring");
+  const d = await openGallery(page);
+  const thumb = d.locator("label", { hasText: "Image floue" }).first();
+  const label = thumb.getByText("Image floue");
+  await expect(label).toHaveAttribute("title", /manque de netteté/);
+  await label.click();
+  await expect(thumb.getByRole("radio")).toBeChecked();
+  await expect(d.getByText("Image floue : le scan fourni par Scryfall")).toBeVisible();
 });

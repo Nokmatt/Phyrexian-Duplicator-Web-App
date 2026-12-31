@@ -113,10 +113,11 @@ export function CardTile({ card, line, quantity, onZoom }: Props) {
         </p>
       ) : (
         <div className={styles.details}>
-          <p>
-            {card.set.toUpperCase()} {card.number} · {card.lang.toUpperCase()}
-          </p>
-          <ImageQuality faces={card.faces} />
+          <ImageQuality faces={card.faces}>
+            <span className={styles.edition}>
+              {card.set.toUpperCase()} {card.number} · {card.lang.toUpperCase()}
+            </span>
+          </ImageQuality>
         </div>
       )}
     </li>
