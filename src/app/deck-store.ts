@@ -4,6 +4,7 @@ import { findCards } from "../adapters/scryfall.ts";
 import type { Card } from "../domain/card.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
 import {
+  chooseCard,
   defaultPrintChoices,
   matchesList,
   PROJECT_VERSION,
@@ -44,6 +45,7 @@ type DeckState = {
   prepare: (text: string) => Promise<void>;
   setPrintChoice: (group: PrintGroup, print: boolean) => void;
   setQuantity: (line: number, quantity: number) => void;
+  chooseCard: (line: number, card: Card) => void;
   restoreQuantity: (line: number) => void;
   clearPendingFocus: () => void;
   loadProject: () => Promise<void>;
@@ -255,6 +257,11 @@ export const useDeckStore = create<DeckState>((set) => ({
         pendingFocusLine: quantity === 0 ? line : state.pendingFocusLine,
       };
     });
+    if (useDeckStore.getState().entries !== before.entries) scheduleSave();
+  },
+  chooseCard: (line, card) => {
+    const before = useDeckStore.getState();
+    set((state) => ({ entries: chooseCard(state.entries, line, card) }));
     if (useDeckStore.getState().entries !== before.entries) scheduleSave();
   },
   restoreQuantity: (line) => {

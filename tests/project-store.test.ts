@@ -6,6 +6,7 @@ import {
   type SaveInput,
 } from "../src/adapters/project-store.ts";
 import {
+  chooseCard,
   nextRevision,
   PROJECT_VERSION,
   prunedRevisionIds,
@@ -292,6 +293,51 @@ describe("validation Valibot", () => {
       false,
     );
     expect(parseStoredPointer({ projectId: "current", revision: 3, updatedAt: "x" }).ok).toBe(true);
+  });
+});
+
+describe("domain/project, chooseCard", () => {
+  const card = (id: string, set = "cmm") => ({
+    id,
+    name: "Sol Ring",
+    set,
+    number: "396",
+    lang: "fr",
+    faces: [],
+  });
+  const entries = () => [
+    {
+      line: { line: 1, quantity: 2, name: "Sol Ring", section: "main" as const },
+      card: card("ancienne"),
+      fallback: true,
+      lastNonZero: 2,
+    },
+    {
+      line: { line: 2, quantity: 1, name: "Island", section: "sideboard" as const },
+      card: null,
+      fallback: false,
+    },
+  ];
+
+  it("plan 1 : chooseCard change la carte et garde la quantité et la section", () => {
+    const before = entries();
+    const chosen = card("nouvelle", "abc");
+    const after = chooseCard(before, 1, chosen);
+    expect(after).not.toBe(before);
+    expect(after[0]).toMatchObject({
+      line: { line: 1, quantity: 2, name: "Sol Ring", section: "main" },
+      card: chosen,
+      fallback: false,
+      lastNonZero: 2,
+    });
+    expect(after[1]).toBe(before[1]);
+  });
+
+  it("plan 2 : la même carte ou une ligne inconnue rend la même liste", () => {
+    const before = entries();
+    expect(chooseCard(before, 1, before[0]!.card!)).toBe(before);
+    expect(chooseCard(before, 1, { ...before[0]!.card!, name: "Autre nom" })).toBe(before);
+    expect(chooseCard(before, 99, card("autre"))).toBe(before);
   });
 });
 

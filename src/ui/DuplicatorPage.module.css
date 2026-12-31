@@ -332,6 +332,22 @@
   text-align: center;
 }
 
+/* La ligne d'édition occupe la même place réservée : l'erreur la remplace sans décaler. */
+.editionLine {
+  position: absolute;
+  inset: auto 0 0;
+  height: 1.625rem;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .srOnly {
   position: absolute;
   width: 1px;

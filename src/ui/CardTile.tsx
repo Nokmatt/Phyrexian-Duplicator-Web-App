@@ -101,9 +101,13 @@ export function CardTile({ card, line, quantity, onZoom }: Props) {
           +
         </button>
       </div>
-      {invalid && (
+      {invalid ? (
         <p className={styles.quantityError} id={`quantity-error-${line}`} role="alert">
           {texts.quantityInvalid}
+        </p>
+      ) : (
+        <p className={styles.editionLine}>
+          {card.set.toUpperCase()} {card.number} · {card.lang.toUpperCase()}
         </p>
       )}
     </li>

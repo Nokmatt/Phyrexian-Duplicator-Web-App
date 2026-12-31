@@ -207,6 +207,17 @@ export function uniqueDeckName(name: string, taken: ReadonlySet<string>, word = 
   }
 }
 
+/** Rend la même liste, le même objet, si rien ne change. */
+export function chooseCard<
+  E extends { line: { line: number }; card: Card | null; fallback: boolean },
+>(entries: E[], line: number, card: Card): E[] {
+  const entry = entries.find((candidate) => candidate.line.line === line);
+  if (!entry || entry.card?.id === card.id) return entries;
+  return entries.map((candidate) =>
+    candidate.line.line === line ? { ...candidate, card, fallback: false } : candidate,
+  );
+}
+
 export function isEmptyDeck(deck: Pick<StoredDeckSnapshot, "text" | "entries">): boolean {
   return deck.text.trim() === "" && deck.entries.length === 0;
 }

@@ -12,7 +12,14 @@ const COSTS: Record<string, string | undefined> = {
 };
 
 function rawCard(name: string) {
-  const base = { id: name, name, set: "cmm", collector_number: "1", lang: "en" };
+  const EDITION: Record<string, { set: string; collector_number: string; lang: string }> = {
+    "Sol Ring": { set: "cmm", collector_number: "396", lang: "fr" },
+    "Delver of Secrets": { set: "isd", collector_number: "60", lang: "en" },
+  };
+  const edition = name.startsWith("Fire")
+    ? { set: "m11", collector_number: "42", lang: "en" }
+    : EDITION[name];
+  const base = { id: name, name, set: "cmm", collector_number: "1", lang: "en", ...edition };
   if (name.startsWith("Fire"))
     return {
       ...base,
@@ -139,4 +146,28 @@ test("le commandant écrit dans la liste s'affiche, sinon rien n'est inventé", 
   await page.getByLabel("Liste de cartes").fill("Commandant\n1 Atraxa\n\nDeck\n1 Sol Ring");
   await page.getByRole("button", { name: "Préparer les visuels" }).click();
   await expect(page.getByText("Commandant : Atraxa")).toBeVisible();
+});
+
+test("chaque vignette donne son édition, sans décaler la rangée", async ({ page }) => {
+  for (const width of [320, 1440]) {
+    await prepare(page, ["Sol Ring", "Fire // Ice", "Delver of Secrets"]);
+    await page.setViewportSize({ width, height: 2400 });
+    await expect(page.getByText("CMM 396 · FR")).toHaveCount(1);
+    await expect(page.getByText("M11 42 · EN")).toHaveCount(1);
+    await expect(page.getByText("ISD 60 · EN")).toHaveCount(1);
+    const tops = async () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("li:has(input) input")].map((input) =>
+          Math.round(input.getBoundingClientRect().top),
+        ),
+      );
+    const before = await tops();
+    const quantity = page.locator("input#quantity-1");
+    await quantity.fill("501");
+    await quantity.press("Enter");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.getByText("CMM 396 · FR")).toHaveCount(0);
+    await expect(page.getByText("M11 42 · EN")).toHaveCount(1);
+    await expect(await tops()).toEqual(before);
+  }
 });
