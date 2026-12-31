@@ -82,6 +82,21 @@ export function CloseIcon() {
   );
 }
 
+/** Un dé. */
+export function DiceIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" height="16" viewBox="0 0 24 24" width="16">
+      <rect height="16" rx="3" stroke="currentColor" strokeWidth="1.6" width="16" x="4" y="4" />
+      <path
+        d="M8.5 8.5v.01M15.5 8.5v.01M12 12v.01M8.5 15.5v.01M15.5 15.5v.01"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="2.4"
+      />
+    </svg>
+  );
+}
+
 /** Deux flèches en diagonale : vers les coins pour agrandir, vers le centre pour réduire. */
 export function ResizeIcon({ shrink }: { shrink: boolean }) {
   return (

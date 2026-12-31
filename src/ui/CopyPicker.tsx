@@ -1,54 +1,49 @@
-import type { Ref } from "react";
+import type { Card } from "../domain/card.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./CopyPicker.module.css";
-
-/** Au-delà, une rangée de boutons prendrait la place des vignettes. */
-const MAX_BUTTONS = 12;
+import { ImageQuality } from "./ImageQuality.tsx";
 
 type Props = {
-  quantity: number;
+  /** Le visuel de chaque exemplaire, dans l'ordre. */
+  cards: Card[];
   /** Exemplaire visé, à partir de 0 ; `null` pour tous. */
   copy: number | null;
   onCopy: (copy: number | null) => void;
-  ref: Ref<HTMLFieldSetElement>;
 };
 
-/** Où appliquer le visuel : à tous les exemplaires de la carte, ou à un seul. */
-export function CopyPicker({ quantity, copy, onCopy, ref }: Props) {
+/** Une vignette par exemplaire, avec son numéro et sa netteté. Un clic choisit celui à changer. */
+export function CopyPicker({ cards, copy, onCopy }: Props) {
   const texts = useTexts().duplicator.gallery.copies;
-  const copies = Array.from({ length: quantity }, (_, index) => index);
   return (
-    <fieldset className={styles.picker} ref={ref}>
-      <legend>{texts.legend}</legend>
-      {quantity > MAX_BUTTONS ? (
-        <select
-          aria-label={texts.legend}
-          onChange={(event) =>
-            onCopy(event.target.value === "" ? null : Number(event.target.value))
-          }
-          value={copy ?? ""}
-        >
-          <option value="">{texts.all}</option>
-          {copies.map((index) => (
-            <option key={index} value={index}>
-              {texts.one(index + 1)}
-            </option>
-          ))}
-        </select>
-      ) : (
-        [null, ...copies].map((value) => (
-          <label key={value ?? "all"}>
-            <input
-              aria-label={value === null ? texts.all : texts.one(value + 1)}
-              checked={value === copy}
-              name="copy"
-              onChange={() => onCopy(value)}
-              type="radio"
-            />
-            {value === null ? texts.allShort : value + 1}
-          </label>
-        ))
-      )}
+    <fieldset className={styles.picker}>
+      <legend className={styles.legend}>{texts.legend}</legend>
+      <label className={styles.all} title={texts.all}>
+        <input
+          aria-label={texts.all}
+          checked={copy === null}
+          name="copy"
+          onChange={() => onCopy(null)}
+          type="radio"
+        />
+        {texts.allShort}
+      </label>
+      {cards.map((card, index) => (
+        <label className={styles.copy} key={index}>
+          <span className={styles.visual}>
+            <img alt="" height={680} loading="lazy" src={card.faces[0]?.previewUrl} width={488} />
+            <span className={styles.number}>{index + 1}</span>
+          </span>
+          <ImageQuality faces={card.faces} id={`copy-quality-${index}`} pillOnly />
+          <input
+            aria-describedby={`copy-quality-${index}`}
+            aria-label={texts.one(index + 1)}
+            checked={copy === index}
+            name="copy"
+            onChange={() => onCopy(index)}
+            type="radio"
+          />
+        </label>
+      ))}
     </fieldset>
   );
 }

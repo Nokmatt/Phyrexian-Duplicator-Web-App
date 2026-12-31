@@ -14,6 +14,16 @@ Dans la galerie, la personne choisit un visuel pour tous les exemplaires ou pour
 - E6: Au-delà de 12 exemplaires, le choix de l'exemplaire est une liste déroulante. Jusqu'à 12, ce sont des boutons.
 - E7: `pnpm check` réussit. Aucun test présent n'est retiré ni affaibli.
 
+## Changement demandé après essai, le 31 décembre
+
+Il remplace E1, E3 et E6 :
+
+- À gauche de la grande carte, une colonne défilante montre une vignette par exemplaire, avec son numéro et sa pastille DPI. « Tous » est en haut.
+- Le visuel choisi se voit tout de suite sur la vignette. Rien n'est enregistré avant « Appliquer », qui applique tous les choix faits et ferme la fenêtre.
+- « Appliquer à tous » donne à toute la carte le visuel de l'exemplaire visé.
+- « Au hasard » tire un visuel pour l'exemplaire visé, « Tous au hasard » un visuel par exemplaire, parmi ceux que les filtres laissent, sans doublon tant qu'il en reste assez.
+- Avec un seul exemplaire : ni colonne, ni bouton pour tous.
+
 ## Fichiers
 
 À modifier : `src/ui/PrintingGallery.tsx` et sa feuille de style, `src/ui/CardTile.tsx`, `src/ui/DuplicatorPage.tsx`, `src/i18n/fr.ts`, `src/i18n/en.ts`, `e2e/gallery.spec.ts`.

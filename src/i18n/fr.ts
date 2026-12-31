@@ -161,7 +161,14 @@ export type Texts = {
       gathererError: string;
       gathererAbsent: string;
       applyNext: string;
-      copies: { legend: string; all: string; allShort: string; one: (number: number) => string };
+      copies: {
+        legend: string;
+        all: string;
+        allShort: string;
+        one: (number: number) => string;
+        applyAll: string;
+      };
+      random: { one: string; hint: string; all: string; allHint: string };
       filtered: (shown: number, total: number, searching: boolean) => string;
       filters: {
         title: (active: number) => string;
@@ -455,6 +462,13 @@ export const fr = {
         all: "Tous les exemplaires",
         allShort: "Tous",
         one: (number: number) => `Exemplaire ${number}`,
+        applyAll: "Appliquer à tous",
+      },
+      random: {
+        one: "Au hasard",
+        hint: "Un visuel au hasard parmi ceux qui sont affichés",
+        all: "Tous au hasard",
+        allHint: "Un visuel au hasard pour chaque exemplaire, parmi ceux qui sont affichés",
       },
       filtered: (shown: number, total: number, searching: boolean) =>
         `${shown} ${shown > 1 ? "visuels" : "visuel"} sur ${total}${searching ? ", recherche en cours" : ""}`,

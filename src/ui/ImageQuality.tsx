@@ -5,10 +5,14 @@ import { type ImageSize, LOW_DPI, printDpi, worstSize } from "../domain/resoluti
 import { useTexts } from "../i18n/language.ts";
 import styles from "./ImageQuality.module.css";
 
-type Props = { faces: CardFace[]; id?: string };
+type Props = {
+  faces: CardFace[];
+  id?: string /** Sans la taille, là où la place manque. */;
+  pillOnly?: boolean;
+};
 
 /** Taille de l'image, puis netteté à l'impression dans une pastille. Mesurée quand elle devient visible. */
-export function ImageQuality({ faces, id }: Props) {
+export function ImageQuality({ faces, id, pillOnly = false }: Props) {
   const texts = useTexts().duplicator.quality;
   const ref = useRef<HTMLSpanElement>(null);
   const [size, setSize] = useState<ImageSize | null | undefined>(undefined);
@@ -41,7 +45,9 @@ export function ImageQuality({ faces, id }: Props) {
 
   return (
     <span className={styles.quality} id={id} ref={ref}>
-      <span className={styles.size}>{size ? texts.size(size.width, size.height) : "\u00a0"}</span>
+      {!pillOnly && (
+        <span className={styles.size}>{size ? texts.size(size.width, size.height) : "\u00a0"}</span>
+      )}
       <span
         className={styles.pill}
         data-level={dpi === undefined ? "unknown" : low ? "low" : "good"}

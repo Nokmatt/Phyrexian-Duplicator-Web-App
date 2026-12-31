@@ -172,6 +172,13 @@ export const en: Texts = {
         all: "All copies",
         allShort: "All",
         one: (number: number) => `Copy ${number}`,
+        applyAll: "Apply to all",
+      },
+      random: {
+        one: "Random",
+        hint: "A random visual among those shown",
+        all: "All random",
+        allHint: "A random visual for each copy, among those shown",
       },
       filtered: (shown: number, total: number, searching: boolean) =>
         `${shown} of ${total} visuals${searching ? ", search in progress" : ""}`,

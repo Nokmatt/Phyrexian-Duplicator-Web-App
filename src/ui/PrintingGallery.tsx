@@ -11,12 +11,13 @@ import {
   type Printing,
   type PrintingFilters,
 } from "../domain/printing.ts";
+import { drawRandom } from "../domain/random.ts";
 import { imageSource, SOURCE_NAMES } from "../domain/source.ts";
 import { useTexts } from "../i18n/language.ts";
 import { CopyPicker } from "./CopyPicker.tsx";
 import { useGallerySize } from "./gallery-size.ts";
 import { ImageQuality } from "./ImageQuality.tsx";
-import { CloseIcon, ResizeIcon } from "./icons.tsx";
+import { CloseIcon, DiceIcon, ResizeIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
 import { PrintingFiltersPanel } from "./PrintingFilters.tsx";
 import styles from "./PrintingGallery.module.css";
@@ -52,29 +53,37 @@ export function PrintingGallery({
   const quantity = entry?.line.quantity ?? 1;
   /** Exemplaire visé ; `null` pour tous. */
   const [copy, setCopy] = useState<number | null>(null);
-  const pickerRef = useRef<HTMLFieldSetElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const mainRef = useRef<HTMLDivElement>(null);
+  const leftRef = useRef<HTMLDivElement>(null);
   const { size, toggleMaximized, startResize, startSplit, setSplit } = useGallerySize();
   const isLarge = size.maximized || size.width !== undefined;
-  // Le tirage entier, pas son identifiant : « Réessayer » repart d'une liste plus courte.
-  const [chosen, setChosen] = useState<Printing | null>(null);
+  /**
+   * Les visuels choisis dans cette fenêtre, par exemplaire, tant que rien n'est appliqué.
+   * Le tirage entier, pas son identifiant : « Réessayer » repart d'une liste plus courte.
+   */
+  const [picks, setPicks] = useState<Record<number, Printing>>({});
   const [shownFace, setShownFace] = useState(faceIndex);
   const [attempt, setAttempt] = useState(0);
   const search = usePrintingsStore((state) => state.cards[printingsKey(card)]);
   const printings = search?.printings ?? NONE;
 
-  /** Le visuel actuel de ce qui est visé. */
-  const current = (copy !== null && entry && cardOfCopy(entry, copy)) || card;
-  const selectedId = chosen?.card.id ?? current.id;
+  const copies = Array.from({ length: quantity }, (_, index) => index);
+  const savedCards = copies.map((index) => (entry && cardOfCopy(entry, index)) ?? card);
+  /** Le visuel de chaque exemplaire, avec les choix en cours. */
+  const copyCards = savedCards.map((saved, index) => picks[index]?.card ?? saved);
+  const isSame = copyCards.every(({ id }) => id === copyCards[0]?.id);
+  /** L'exemplaire montré en grand : le premier quand tous sont visés. */
+  const target = copy ?? 0;
+  const current = copyCards[target] ?? card;
+  // Tous visés avec des visuels différents : aucun n'est coché, chacun reste donc cliquable.
+  const selectedId = copy !== null || isSame ? current.id : undefined;
   // La carte du deck n'a ni nom d'extension ni définition tant que sa propre édition n'est pas reçue.
-  const displayed = chosen ?? printings.find((printing) => printing.card.id === current.id);
+  const displayed = picks[target] ?? printings.find((printing) => printing.card.id === current.id);
   const shownCard = displayed?.card ?? current;
   const shown = shownCard.faces[shownFace] ?? shownCard.faces[0];
   const searching = !search || !isRead(search);
-  // Le visuel de la ligne reste applicable à tous quand des exemplaires ont le leur.
-  const isCurrent = selectedId === current.id && !(copy === null && entry?.copyChoices);
+  const isUnchanged = copyCards.every(({ id }, index) => id === savedCards[index]?.id);
   const activeFilters = countFilters(filters);
   // La saisie reste fluide, même avec les 2 000 visuels d'un terrain de base.
   const visible = filterPrintings(printings, useDeferredValue(filters));
@@ -104,33 +113,38 @@ export function PrintingGallery({
 
   const close = () => dialogRef.current?.close();
 
-  const applyChoice = () => {
-    if (isCurrent) return;
-    const picked = chosen?.card ?? current;
-    if (copy === null) chooseCard(line, picked);
-    else chooseCopyCard(line, copy, picked);
-  };
-  const showCopy = (next: number | null) => {
-    setCopy(next);
-    setChosen(null);
-  };
-  /** Passe à l'exemplaire suivant. Faux après le dernier, ou quand tous sont visés. */
-  const toNextCopy = () => {
-    if (copy === null || copy + 1 >= quantity) return false;
-    showCopy(copy + 1);
-    // « Appliquer » se désactive et perdrait le focus.
-    requestAnimationFrame(() =>
-      pickerRef.current?.querySelector<HTMLElement>("input:checked, select")?.focus(),
+  const pick = (printing: Printing) =>
+    setPicks(
+      copy === null
+        ? Object.fromEntries(copies.map((index) => [index, printing]))
+        : { ...picks, [copy]: printing },
     );
-    return true;
+  /** Un autre visuel pour l'exemplaire visé, de préférence un que la carte n'utilise pas encore. */
+  const pickRandom = () => {
+    const used = new Set(copyCards.map(({ id }) => id));
+    const [printing] = drawRandom(visible, 1, { avoid: (each) => used.has(each.card.id) });
+    if (printing) pick(printing);
+  };
+  const pickAllRandom = () => {
+    const drawn = drawRandom(visible, quantity);
+    if (drawn.length > 0) setPicks(Object.fromEntries(drawn.entries()));
+  };
+
+  const save = (cards: Card[]) => {
+    const [first] = cards;
+    if (first && cards.every(({ id }) => id === first.id)) return chooseCard(line, first);
+    for (const [index, each] of cards.entries()) chooseCopyCard(line, index, each);
   };
   const apply = () => {
-    applyChoice();
-    if (!toNextCopy()) close();
+    if (!isUnchanged) save(copyCards);
+    close();
+  };
+  const applyToAll = () => {
+    save(copies.map(() => current));
+    close();
   };
   const applyAndNext = () => {
-    applyChoice();
-    if (toNextCopy()) return;
+    if (!isUnchanged) save(copyCards);
     if (onNext) onNext();
     else close();
   };
@@ -185,67 +199,67 @@ export function PrintingGallery({
           <CloseIcon />
         </button>
       </div>
-      <div className={styles.body}>
-        <div className={styles.main} ref={mainRef}>
-          {shown && (
-            <div className={styles.stage}>
-              {/* En grand, l'image d'origine arrive par-dessus l'aperçu déjà affiché. */}
-              <img
-                alt={shown.name}
-                height={680}
-                src={isLarge ? shown.originalUrl : shown.previewUrl}
-                style={isLarge ? { backgroundImage: `url("${shown.previewUrl}")` } : undefined}
-                width={488}
-              />
-            </div>
-          )}
-          <p className={styles.meta}>
-            {gallery.edition(
-              displayed?.setName ?? "",
-              shownCard.set,
-              shownCard.number,
-              languageName,
-            )}{" "}
-            · {SOURCE_NAMES[imageSource(shownCard)]}
-          </p>
-          {shown && <ImageQuality faces={[shown]} />}
-          {displayed?.highRes === false && (
-            <p className={styles.lowRes}>
-              {gallery.lowRes} : {gallery.lowResHint}
+      <div className={styles.body} data-copies={quantity > 1 || undefined}>
+        <div className={styles.left} ref={leftRef}>
+          {quantity > 1 && <CopyPicker cards={copyCards} copy={copy} onCopy={setCopy} />}
+          <div className={styles.main}>
+            {shown && (
+              <div className={styles.stage}>
+                {/* En grand, l'image d'origine arrive par-dessus l'aperçu déjà affiché. */}
+                <img
+                  alt={shown.name}
+                  height={680}
+                  src={isLarge ? shown.originalUrl : shown.previewUrl}
+                  style={isLarge ? { backgroundImage: `url("${shown.previewUrl}")` } : undefined}
+                  width={488}
+                />
+              </div>
+            )}
+            <p className={styles.meta}>
+              {gallery.edition(
+                displayed?.setName ?? "",
+                shownCard.set,
+                shownCard.number,
+                languageName,
+              )}{" "}
+              · {SOURCE_NAMES[imageSource(shownCard)]}
             </p>
-          )}
-          {shownCard.faces.length > 1 && (
-            <button
-              onClick={() => setShownFace((index) => (index + 1) % shownCard.faces.length)}
-              type="button"
-            >
-              {gallery.otherFace}
-            </button>
-          )}
+            {shown && <ImageQuality faces={[shown]} />}
+            {displayed?.highRes === false && (
+              <p className={styles.lowRes}>
+                {gallery.lowRes} : {gallery.lowResHint}
+              </p>
+            )}
+            {shownCard.faces.length > 1 && (
+              <button
+                onClick={() => setShownFace((index) => (index + 1) % shownCard.faces.length)}
+                type="button"
+              >
+                {gallery.otherFace}
+              </button>
+            )}
+          </div>
         </div>
         <div className={styles.side}>
           {/* biome-ignore lint/a11y/useSemanticElements: un <hr> ne se déplace pas. */}
           <div
             aria-label={gallery.split}
             aria-orientation="vertical"
-            aria-valuenow={Math.round(size.split ?? mainRef.current?.clientWidth ?? 0)}
+            aria-valuenow={Math.round(size.split ?? leftRef.current?.clientWidth ?? 0)}
             className={styles.split}
             onKeyDown={(event) => {
               const step = { ArrowLeft: -32, ArrowRight: 32 }[event.key];
-              if (!step || !dialogRef.current || !mainRef.current) return;
+              if (!step || !dialogRef.current || !leftRef.current) return;
               event.preventDefault();
-              setSplit(dialogRef.current, mainRef.current.clientWidth + step);
+              setSplit(dialogRef.current, leftRef.current.clientWidth + step);
             }}
             onPointerDown={(event) => {
-              if (dialogRef.current && mainRef.current)
-                startSplit(event, dialogRef.current, mainRef.current.clientWidth);
+              if (dialogRef.current && leftRef.current)
+                startSplit(event, dialogRef.current, leftRef.current.clientWidth);
             }}
             role="separator"
             tabIndex={0}
           />
-          {quantity > 1 && (
-            <CopyPicker copy={copy} onCopy={showCopy} quantity={quantity} ref={pickerRef} />
-          )}
           <PrintingFiltersPanel
             filters={filters}
             sources={[...new Set(printings.map(({ source }) => source))]}
@@ -261,6 +275,30 @@ export function PrintingGallery({
                 {gallery.filters.clear}
               </button>
             )}
+            <span className={styles.random}>
+              {(copy !== null || quantity === 1) && (
+                <button
+                  disabled={visible.length === 0}
+                  onClick={pickRandom}
+                  title={gallery.random.hint}
+                  type="button"
+                >
+                  <DiceIcon />
+                  {gallery.random.one}
+                </button>
+              )}
+              {quantity > 1 && (
+                <button
+                  disabled={visible.length === 0}
+                  onClick={pickAllRandom}
+                  title={gallery.random.allHint}
+                  type="button"
+                >
+                  <DiceIcon />
+                  {gallery.random.all}
+                </button>
+              )}
+            </span>
           </div>
           <div className={styles.progress}>
             {searching && (
@@ -325,7 +363,7 @@ export function PrintingGallery({
                     checked={printing.card.id === selectedId}
                     className={styles.srOnly}
                     name="printing"
-                    onChange={() => setChosen(printing)}
+                    onChange={() => pick(printing)}
                     type="radio"
                   />
                 </label>
@@ -338,7 +376,16 @@ export function PrintingGallery({
         <button className={styles.cancel} onClick={close} type="button">
           {gallery.cancel}
         </button>
-        <button data-variant="primary" disabled={isCurrent} onClick={apply} type="button">
+        {copy !== null && (
+          <button
+            disabled={savedCards.every(({ id }) => id === current.id)}
+            onClick={applyToAll}
+            type="button"
+          >
+            {gallery.copies.applyAll}
+          </button>
+        )}
+        <button data-variant="primary" disabled={isUnchanged} onClick={apply} type="button">
           {gallery.apply}
         </button>
         <button onClick={applyAndNext} title="Ctrl + Enter" type="button">
