@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPdf } from "../adapters/pdf-client.ts";
 import { usePrintStore } from "../app/print-store.ts";
 import type { CardFace } from "../domain/card.ts";
@@ -16,7 +16,8 @@ const RELEASE_DELAY_MS = 10_000;
 const LIST_CHANGED = "list-changed";
 
 type Job =
-  | { state: "idle" | "done" | "stopped" | "changed" | "failed" }
+  | { state: "idle" | "stopped" | "changed" | "failed" }
+  | { state: "done"; url: string; tab: "opened" | "blocked" | "none" }
   | { state: "running"; done: number; total: number };
 type Props = {
   entries: { quantity: number; faces: CardFace[] }[];
@@ -25,13 +26,15 @@ type Props = {
   isStale: boolean;
 };
 
-function download(pdf: Blob) {
+function download(url: string) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(pdf);
+  link.href = url;
   link.download = FILE_NAME;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), RELEASE_DELAY_MS);
 }
+
+/** Faux si le navigateur a bloqué l'onglet : il le fait souvent quand le clic date de plus de 5 s. */
+const openInTab = (url: string): boolean => window.open(url, "_blank") !== null;
 
 export function ExportPanel({ entries, missingCount, isStale }: Props) {
   const texts = useTexts().export;
@@ -42,8 +45,21 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
   const [optionsOpen, setOptionsOpen] = useState(true);
   const [job, setJob] = useState<Job>({ state: "idle" });
   const controller = useRef<AbortController | null>(null);
+  /** Dernier PDF créé, gardé en mémoire pour l'onglet et le bouton « Ouvrir le PDF ». */
+  const fileUrl = useRef<string | null>(null);
+  const releaseFile = useCallback(() => {
+    const url = fileUrl.current;
+    fileUrl.current = null;
+    if (url) setTimeout(() => URL.revokeObjectURL(url), RELEASE_DELAY_MS);
+  }, []);
   // Une nouvelle liste retire ce panneau : l'export en cours s'arrête avec lui.
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      releaseFile();
+    },
+    [releaseFile],
+  );
   // Un changement de liste ou de réglage rend périmés un PDF « prêt » et un PDF en cours de création.
   const fingerprint = JSON.stringify([
     settings,
@@ -90,8 +106,13 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
         signal,
       );
       if (signal.aborted) return;
-      download(pdf);
-      setJob({ state: "done" });
+      releaseFile();
+      const url = URL.createObjectURL(pdf);
+      fileUrl.current = url;
+      // Un navigateur réglé pour ne pas afficher les PDF les téléchargerait une seconde fois.
+      const tab = !navigator.pdfViewerEnabled ? "none" : openInTab(url) ? "opened" : "blocked";
+      download(url);
+      setJob({ state: "done", url, tab });
     } catch {
       setJob({
         state: !signal.aborted ? "failed" : signal.reason === LIST_CHANGED ? "changed" : "stopped",
@@ -104,7 +125,10 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
   const messages = {
     idle: "",
     running: texts.running,
-    done: texts.done,
+    done:
+      job.state === "done" && job.tab === "blocked"
+        ? `${texts.done} ${texts.tabBlocked}`
+        : texts.done,
     stopped: texts.stopped,
     changed: texts.changed,
     failed: "",
@@ -154,6 +178,11 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
           type="button"
         >
           {optionsOpen ? texts.hideOptions : texts.showOptions}
+        </button>
+      )}
+      {job.state === "done" && job.tab !== "none" && (
+        <button onClick={() => openInTab(job.url)} type="button">
+          {texts.open}
         </button>
       )}
       {isRunning && (

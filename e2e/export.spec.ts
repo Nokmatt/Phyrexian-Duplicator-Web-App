@@ -290,3 +290,46 @@ test("cartes absentes annoncées, sans défaut d'accessibilité ni débordement 
   );
   expect(overflow).toBe(0);
 });
+
+/** Le navigateur des essais n'affiche pas les PDF : celui de la personne, si. */
+const showsPdf = () =>
+  Object.defineProperty(Navigator.prototype, "pdfViewerEnabled", { get: () => true });
+
+test("le PDF fini s'ouvre aussi dans un nouvel onglet", async ({ page }) => {
+  await page.addInitScript(showsPdf);
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring");
+  const tab = page.waitForEvent("popup");
+  const file = page.waitForEvent("download");
+  await create(page).click();
+  expect((await tab).isClosed()).toBe(false);
+  expect((await file).suggestedFilename()).toBe("phyrexian-foundry.pdf");
+  await expect(page.getByText(READY, { exact: true })).toBeVisible();
+  const again = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Ouvrir le PDF" }).click();
+  await again;
+});
+
+test("onglet bloqué par le navigateur : le PDF est téléchargé et un bouton l'ouvre", async ({
+  page,
+}) => {
+  await page.addInitScript(showsPdf);
+  await page.addInitScript(() => {
+    const open = window.open.bind(window);
+    let blocked = true;
+    window.open = (...args) => {
+      if (!blocked) return open(...args);
+      blocked = false;
+      return null;
+    };
+  });
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring");
+  const file = page.waitForEvent("download");
+  await create(page).click();
+  await file;
+  await expect(page.getByText("Ton navigateur a bloqué l'onglet")).toBeVisible();
+  const tab = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Ouvrir le PDF" }).click();
+  await tab;
+});

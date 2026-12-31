@@ -245,6 +245,9 @@ export const en: Texts = {
     assembling: "Laying out the PDF",
     progress: (done: number, total: number) => `${plural(done, "image", "images")} of ${total}`,
     done: "PDF ready. Print it at 100%, without adjustment.",
+    open: "Open the PDF",
+    tabBlocked:
+      "Your browser blocked the tab: click “Open the PDF”, or allow pop-ups for this site.",
     stopped: "Creation stopped.",
     changed: "The list changed during creation: create the PDF again.",
     failed: "The PDF could not be created. The list is kept: try again in a moment.",

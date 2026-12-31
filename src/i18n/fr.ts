@@ -211,6 +211,8 @@ export type Texts = {
     progress: (done: number, total: number) => string;
     assembling: string;
     done: string;
+    open: string;
+    tabBlocked: string;
     stopped: string;
     changed: string;
     failed: string;
@@ -466,6 +468,9 @@ export const fr = {
     assembling: "Mise en page du PDF",
     progress: (done: number, total: number) => `${plural(done, "image", "images")} sur ${total}`,
     done: "PDF prêt. Imprime-le à 100 %, sans ajustement.",
+    open: "Ouvrir le PDF",
+    tabBlocked:
+      "Ton navigateur a bloqué l'onglet : clique sur « Ouvrir le PDF », ou autorise les fenêtres pour ce site.",
     stopped: "Création arrêtée.",
     changed: "La liste a changé pendant la création : relance le PDF.",
     failed: "Le PDF n'a pas pu être créé. La liste est conservée : réessaie dans un instant.",
