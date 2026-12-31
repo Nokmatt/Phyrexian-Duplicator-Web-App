@@ -242,6 +242,51 @@ describe("validation Valibot", () => {
       }).ok,
     ).toBe(false);
   });
+  it("oracleId est gardé, et un ancien deck sans oracleId s'ouvre", () => {
+    const card = {
+      id: "id-Sol Ring",
+      oracleId: "oracle-1",
+      name: "Sol Ring",
+      set: "cmm",
+      number: "396",
+      lang: "en",
+      faces: [
+        {
+          name: "Sol Ring",
+          previewUrl: "https://cards.scryfall.io/normal/x.jpg",
+          originalUrl: "https://cards.scryfall.io/png/x.png",
+        },
+      ],
+    };
+    const withOracle = parseStoredSnapshot({
+      ...snapshotInput,
+      revision: 1,
+      entries: [
+        {
+          line: { line: 1, quantity: 1, name: "Sol Ring", section: "main" as const },
+          card,
+          fallback: false,
+        },
+      ],
+    });
+    expect(withOracle.ok).toBe(true);
+    if (withOracle.ok) expect(withOracle.value.entries[0]?.card?.oracleId).toBe("oracle-1");
+    const { oracleId: _ignored, ...oldCard } = card;
+    const old = parseStoredSnapshot({
+      ...snapshotInput,
+      revision: 1,
+      entries: [
+        {
+          line: { line: 1, quantity: 1, name: "Sol Ring", section: "main" as const },
+          card: oldCard,
+          fallback: false,
+        },
+      ],
+    });
+    expect(old.ok).toBe(true);
+    if (old.ok) expect(old.value.entries[0]?.card?.oracleId).toBeUndefined();
+  });
+
   it("rejette un pointeur sans révision valide", () => {
     expect(parseStoredPointer({ projectId: "current", revision: -1, updatedAt: "x" }).ok).toBe(
       false,

@@ -14,6 +14,7 @@ export type CardFace = {
 };
 export type Card = {
   id: string;
+  oracleId?: string | undefined;
   name: string;
   set: string;
   number: string;

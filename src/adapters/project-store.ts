@@ -70,6 +70,7 @@ const CardFaceSchema = v.object({
 });
 const CardSchema = v.object({
   id: v.string(),
+  oracleId: v.optional(v.string()),
   name: v.string(),
   set: v.string(),
   number: v.string(),

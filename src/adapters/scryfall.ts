@@ -33,6 +33,10 @@ const RawCard = v.object({
   collector_number: v.string(),
   lang: v.string(),
   oracle_id: v.optional(v.string()),
+  set_name: v.optional(v.string()),
+  layout: v.optional(v.string()),
+  full_art: v.optional(v.boolean()),
+  finishes: v.optional(v.array(v.string())),
   printed_name: v.optional(v.string()),
   released_at: v.optional(v.string()),
   image_status: v.optional(v.string()),
@@ -85,6 +89,10 @@ type ValidCard = {
   fullNames: string[];
   imageStatus: string | undefined;
   releasedAt: string | undefined;
+  setName: string;
+  layout: string;
+  fullArt: boolean;
+  finishes: string[];
 };
 
 /** Compare sans casse ni accents ; œ, æ et l'apostrophe courbe valent oe, ae et '. */
@@ -129,7 +137,7 @@ const bestMatch = (requested: string, cards: ValidCard[], minimum = 1): ValidCar
   return best;
 };
 /** Recherche du nom exact. Avec une barre : la première face ou le nom entier. */
-const exactName = (name: string): string => {
+export const exactName = (name: string): string => {
   const exact = (value: string) => `!"${value.replaceAll('"', "")}"`;
   const first = firstFace(name);
   return first === name.trim() ? exact(first) : `(${exact(first)} or ${exact(name.trim())})`;
@@ -147,7 +155,7 @@ const toPart = (name: string, cost: string | undefined): CardPart =>
   cost !== undefined && MANA_COST_PATTERN.test(cost) ? { name, manaCost: cost } : { name };
 
 /** Rend `null` si la carte est mal formée, numérique, sans vraie image, ou avec une image d'un autre site. */
-function toCard(raw: unknown): ValidCard | null {
+export function toCard(raw: unknown): ValidCard | null {
   const parsed = v.safeParse(RawCard, raw);
   if (!parsed.success) return null;
   const {
@@ -157,6 +165,10 @@ function toCard(raw: unknown): ValidCard | null {
     collector_number: number,
     lang,
     oracle_id,
+    set_name,
+    layout,
+    full_art,
+    finishes,
     printed_name,
     released_at,
     image_status,
@@ -200,19 +212,31 @@ function toCard(raw: unknown): ValidCard | null {
   ];
   return faces.length > 0
     ? {
-        card: { id, name, set, number, lang, faces },
+        card: {
+          id,
+          ...(oracle_id !== undefined ? { oracleId: oracle_id } : {}),
+          name,
+          set,
+          number,
+          lang,
+          faces,
+        },
         oracleId: oracle_id,
         names,
         mainNames,
         fullNames,
         imageStatus: image_status,
         releasedAt: released_at,
+        setName: set_name ?? "",
+        layout: layout ?? "",
+        fullArt: full_art ?? false,
+        finishes: finishes ?? [],
       }
     : null;
 }
 
 /** Fait les requêtes l'une après l'autre, avec les pauses demandées. Un 404 rend une liste vide. */
-function createClient(options: LookupOptions) {
+export function createClient(options: LookupOptions) {
   const { fetch: send = fetch, wait = pause, signal } = options;
   let isFirst = true;
 
