@@ -1,7 +1,7 @@
 # Règles du projet Phyrexian Foundry
 
 - **Branche principale : `fork1`.** Ne jamais pousser, fusionner ni ouvrir de demande vers `main`.
-- **Tout se passe dans le navigateur.** Aucun serveur, aucun compte. Une liste de cartes n'est envoyée qu'à Scryfall, pour retrouver les cartes.
+- **Tout se passe dans le navigateur.** Aucun serveur, aucun compte. Une liste de cartes n'est envoyée qu'à Scryfall, pour retrouver les cartes. L'aide locale (`aide/`, ticket 32) est facultative, sur `127.0.0.1` seulement : sans elle, tout marche avec Scryfall.
 - **Quatre couches** : `src/domain` (règles pures, sans React, réseau ni stockage), `src/adapters` (réseau, stockage), `src/workers` (calculs longs), `src/ui` et `src/app` (écrans). `domain` n'importe rien des autres.
 - **Tout texte affiché** vient de `src/i18n/fr.ts` et `src/i18n/en.ts`, avec les mêmes clés.
 - **Données reçues** (réseau, fichiers, messages de worker) : validées avec Valibot avant usage. Jamais de `dangerouslySetInnerHTML`.
