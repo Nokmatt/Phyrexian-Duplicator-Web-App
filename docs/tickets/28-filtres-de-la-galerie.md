@@ -6,14 +6,15 @@ Retrouver vite la bonne édition parmi des dizaines, et passer d'une carte à la
 
 ## Exigences
 
-- E1: Filtres de la galerie : langue (toutes, français, anglais), « Pleine illustration », « Foil », « Image nette », et un champ pour l'extension (nom ou code).
+- E1: Filtres de la galerie : source (toutes, Scryfall, Gatherer), langue (toutes, français, anglais), « Pleine illustration », « Foil », « Image nette », et un champ pour l'extension (nom ou code).
 - E2: Les filtres se combinent. Le nombre affiché suit : « 12 visuels sur 48 ».
 - E3: Filtrer ne change jamais l'édition choisie, même si elle n'est plus dans la liste.
 - E4: Aucun résultat : une phrase et un bouton « Effacer les filtres ».
 - E5: Les filtres restent en place d'une carte à l'autre pendant la visite.
 - E6: Ctrl + Entrée applique et ouvre la carte suivante du deck, dans l'ordre de l'écran. À la dernière carte, la fenêtre se ferme. Un bouton « Appliquer et suivante » fait la même chose.
 - E7: Un lien « Chercher sur Scryfall » ouvre la carte dans un nouvel onglet.
-- E8: `pnpm check` réussit. Aucun test présent n'est retiré ni affaibli.
+- E8: Gatherer ne dit pas si une carte est en pleine illustration ou foil. Ses éditions reprennent ces informations du même tirage chez Scryfall, même extension et même numéro, s'il existe. « Image nette » ne cache que les images signalées floues par Scryfall.
+- E9: `pnpm check` réussit. Aucun test présent n'est retiré ni affaibli.
 
 ## Fichiers
 
@@ -27,6 +28,7 @@ Dans `src/domain/printing.ts` :
 
 ```ts
 export type PrintingFilters = {
+  source: "all" | ImageSource;
   lang: "all" | "fr" | "en";
   fullArt: boolean;
   foil: boolean;
@@ -48,7 +50,7 @@ Chaque exigence E a un test nommé.
 
 ## Plan de test
 
-1. Normal, `tests/printing-filters.test.ts` : chaque filtre seul, puis combinés.
+1. Normal, `tests/printing-filters.test.ts` : chaque filtre seul, puis combinés ; une édition Gatherer retrouvée par le tirage Scryfall.
 2. Limite, même fichier : aucun filtre rend tout, extension écrite avec accents ou en majuscules.
 3. Écran, `e2e/gallery.spec.ts` : filtrer, aucun résultat, effacer.
 4. Clavier : Ctrl + Entrée sur deux cartes de suite, puis fermeture à la dernière.
