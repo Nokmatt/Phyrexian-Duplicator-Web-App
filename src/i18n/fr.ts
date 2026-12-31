@@ -1,3 +1,6 @@
+import { manaFr } from "./mana.fr.ts";
+import { readMana } from "./mana.ts";
+
 const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
 /** Forme des textes affichés : chaque langue fournit ces clés, avec des chaînes libres. */
@@ -120,6 +123,7 @@ export type Texts = {
     imported: (name: string) => string;
     unknownDate: string;
   };
+  mana: { cost: (codes: string[]) => string; unknown: string };
   export: {
     title: string;
     profile: string;
@@ -200,7 +204,7 @@ export const fr = {
     quantityLabel: (name: string) => `Quantité de ${name}`,
     decrease: (name: string) => `Diminuer la quantité de ${name}`,
     increase: (name: string) => `Augmenter la quantité de ${name}`,
-    quantityInvalid: "Quantité refusée : choisis un nombre entier entre 0 et 500.",
+    quantityInvalid: "Quantité refusée : entre 0 et 500.",
     removedTitle: "Cartes retirées de l'impression",
     restore: (name: string) => `Réintégrer ${name}`,
     sections: {
@@ -274,6 +278,10 @@ export const fr = {
     deleted: "Deck supprimé.",
     imported: (name: string) => `Deck importé : ${name}.`,
     unknownDate: "Date inconnue",
+  },
+  mana: {
+    cost: (codes: string[]) => `Coût : ${readMana(codes, manaFr)}`,
+    unknown: "Coût inconnu : prépare de nouveau la liste",
   },
   export: {
     title: "Créer le PDF",

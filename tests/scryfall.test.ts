@@ -16,8 +16,8 @@ const rawCard = (name: string, extra: object = { image_uris: images(name) }) => 
 const DELVER = "Delver of Secrets // Insectile Aberration";
 const delver = rawCard(DELVER, {
   card_faces: [
-    { name: "Delver of Secrets", image_uris: images("front") },
-    { name: "Insectile Aberration", image_uris: images("back") },
+    { name: "Delver of Secrets", mana_cost: "{U}", image_uris: images("front") },
+    { name: "Insectile Aberration", mana_cost: "", image_uris: images("back") },
   ],
 });
 const list = (...data: unknown[]) => Response.json({ data, not_found: [] });
@@ -49,7 +49,9 @@ function fakeScryfall(...replies: (Response | Error)[]) {
 
 describe("findCards", () => {
   it("plan 1, normal : Sol Ring a 1 face et Delver of Secrets en a 2", async () => {
-    const api = fakeScryfall(list(rawCard("Sol Ring"), delver));
+    const api = fakeScryfall(
+      list(rawCard("Sol Ring", { mana_cost: "{1}", image_uris: images("Sol Ring") }), delver),
+    );
     const { results } = await findCards([{ name: "Sol Ring" }, { name: DELVER }], api);
 
     expect(results.map((r) => r.card?.name ?? null)).toEqual(["Sol Ring", DELVER]);
@@ -65,6 +67,7 @@ describe("findCards", () => {
           name: "Sol Ring",
           previewUrl: "https://cards.scryfall.io/normal/Sol Ring.jpg",
           originalUrl: "https://cards.scryfall.io/png/Sol Ring.png",
+          parts: [{ name: "Sol Ring", manaCost: "{1}" }],
         },
       ],
     });
@@ -73,12 +76,46 @@ describe("findCards", () => {
         name: "Delver of Secrets",
         previewUrl: images("front").normal,
         originalUrl: images("front").png,
+        parts: [{ name: "Delver of Secrets", manaCost: "{U}" }],
       },
       {
         name: "Insectile Aberration",
         previewUrl: images("back").normal,
         originalUrl: images("back").png,
+        parts: [{ name: "Insectile Aberration", manaCost: "" }],
       },
+    ]);
+  });
+
+  it("coût de mana : terrain, donnée absente ou mal écrite, et carte scindée", async () => {
+    const image_uris = images("x");
+    const fire = [
+      { name: "Fire", mana_cost: "{1}{R}" },
+      { name: "Ice", mana_cost: "{1}{U}" },
+    ];
+    const api = fakeScryfall(
+      list(
+        rawCard("High Market", { mana_cost: "", image_uris }),
+        rawCard("Island", { image_uris }),
+        rawCard("Opt", { mana_cost: "<b>U</b>", image_uris }),
+        rawCard("Fire // Ice", { mana_cost: "{1}{R} // {1}{U}", image_uris, card_faces: fire }),
+      ),
+    );
+    const names = ["High Market", "Island", "Opt", "Fire // Ice"];
+    const { results } = await findCards(
+      names.map((name) => ({ name })),
+      api,
+    );
+    expect(results.map((r) => r.card?.faces.map((face) => face.parts))).toEqual([
+      [[{ name: "High Market", manaCost: "" }]],
+      [[{ name: "Island" }]],
+      [[{ name: "Opt" }]],
+      [
+        [
+          { name: "Fire", manaCost: "{1}{R}" },
+          { name: "Ice", manaCost: "{1}{U}" },
+        ],
+      ],
     ]);
   });
 

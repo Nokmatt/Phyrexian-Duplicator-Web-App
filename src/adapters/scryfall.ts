@@ -1,5 +1,6 @@
 import * as v from "valibot";
-import { CARD_IMAGE_ORIGIN, type Card } from "../domain/card.ts";
+import { CARD_IMAGE_ORIGIN, type Card, type CardPart } from "../domain/card.ts";
+import { MANA_COST_PATTERN } from "../domain/mana.ts";
 
 export type CardRequest = { name: string; set?: string | undefined; number?: string | undefined };
 export type CardLookupResult = {
@@ -36,12 +37,14 @@ const RawCard = v.object({
   released_at: v.optional(v.string()),
   image_status: v.optional(v.string()),
   digital: v.optional(v.boolean()),
+  mana_cost: v.optional(v.string()),
   image_uris: v.optional(ImageUris),
   card_faces: v.optional(
     v.array(
       v.object({
         name: v.string(),
         printed_name: v.optional(v.string()),
+        mana_cost: v.optional(v.string()),
         image_uris: v.optional(ImageUris),
       }),
     ),
@@ -139,6 +142,10 @@ const isBetterFrench = (candidate: ValidCard, current: ValidCard): boolean => {
   return (candidate.releasedAt ?? "") > (current.releasedAt ?? "");
 };
 
+/** Un coût absent ou mal écrit reste inconnu : on n'en invente pas. */
+const toPart = (name: string, cost: string | undefined): CardPart =>
+  cost !== undefined && MANA_COST_PATTERN.test(cost) ? { name, manaCost: cost } : { name };
+
 /** Rend `null` si la carte est mal formée, numérique, sans vraie image, ou avec une image d'un autre site. */
 function toCard(raw: unknown): ValidCard | null {
   const parsed = v.safeParse(RawCard, raw);
@@ -154,12 +161,16 @@ function toCard(raw: unknown): ValidCard | null {
     released_at,
     image_status,
     digital,
+    mana_cost,
     image_uris,
     card_faces,
   } = parsed.output;
   if (digital === true) return null;
   if (image_status === "missing" || image_status === "placeholder") return null;
-  const sides = image_uris ? [{ name, image_uris }] : (card_faces ?? []);
+  // Une seule image pour deux noms (carte scindée, aventure) : deux parties sur la même face.
+  const sides = image_uris
+    ? [{ name, image_uris, parts: card_faces ?? [{ name, mana_cost }] }]
+    : (card_faces ?? []).map((face) => ({ ...face, parts: [face] }));
   const faces = sides.flatMap((side) =>
     side.image_uris
       ? [
@@ -167,6 +178,7 @@ function toCard(raw: unknown): ValidCard | null {
             name: side.name,
             previewUrl: side.image_uris.normal,
             originalUrl: side.image_uris.png,
+            parts: side.parts.map((part) => toPart(part.name, part.mana_cost)),
           },
         ]
       : [],

@@ -1,6 +1,7 @@
 import { type IDBPDatabase, openDB } from "idb";
 import * as v from "valibot";
 import { CARD_IMAGE_ORIGIN } from "../domain/card.ts";
+import { MANA_COST_PATTERN } from "../domain/mana.ts";
 import {
   CURRENT_PROJECT_ID,
   defaultPrintChoices,
@@ -53,10 +54,18 @@ const DeckLineSchema = v.object({
   number: v.optional(v.string()),
 });
 const ImageUrl = v.pipe(v.string(), v.startsWith(CARD_IMAGE_ORIGIN));
+/** « Who // What // When // Where // Why » en a cinq. */
+const MAX_CARD_PARTS = 5;
+const CardPartSchema = v.object({
+  name: v.string(),
+  manaCost: v.optional(v.pipe(v.string(), v.regex(MANA_COST_PATTERN))),
+});
 const CardFaceSchema = v.object({
   name: v.string(),
   previewUrl: ImageUrl,
   originalUrl: ImageUrl,
+  // Absent des decks enregistrés avant l'affichage des coûts.
+  parts: v.optional(v.pipe(v.array(CardPartSchema), v.maxLength(MAX_CARD_PARTS))),
 });
 const CardSchema = v.object({
   id: v.string(),

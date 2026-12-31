@@ -1,4 +1,6 @@
 import type { Texts } from "./fr.ts";
+import { manaEn } from "./mana.en.ts";
+import { readMana } from "./mana.ts";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -65,7 +67,7 @@ export const en: Texts = {
     quantityLabel: (name: string) => `Quantity for ${name}`,
     decrease: (name: string) => `Decrease the quantity for ${name}`,
     increase: (name: string) => `Increase the quantity for ${name}`,
-    quantityInvalid: "Quantity rejected: choose a whole number between 0 and 500.",
+    quantityInvalid: "Quantity rejected: between 0 and 500.",
     removedTitle: "Cards removed from printing",
     restore: (name: string) => `Restore ${name}`,
     sections: {
@@ -135,6 +137,10 @@ export const en: Texts = {
     deleted: "Deck deleted.",
     imported: (name: string) => `Deck imported: ${name}.`,
     unknownDate: "Unknown date",
+  },
+  mana: {
+    cost: (codes) => `Cost: ${readMana(codes, manaEn)}`,
+    unknown: "Unknown cost: prepare the list again",
   },
   export: {
     title: "Create the PDF",

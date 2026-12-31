@@ -298,6 +298,20 @@ describe("bibliothèque : contenu gardé et fichiers reçus", () => {
     });
   });
 
+  it("coût de mana : gardé, facultatif pour un ancien deck, et refusé s'il est mal écrit", () => {
+    const withParts = (parts?: object[]) => {
+      const deck = structuredClone(prepared);
+      Object.assign(deck.entries[0]?.card?.faces[0] ?? {}, parts ? { parts } : {});
+      return parseExportText(file(deck));
+    };
+    const parts = [{ name: "Sol Ring", manaCost: "{1}" }, { name: "Inconnu" }];
+    const read = withParts(parts);
+    expect(read.kind === "ok" && read.snapshot.entries[0]?.card?.faces[0]?.parts).toEqual(parts);
+    expect(withParts().kind).toBe("ok");
+    expect(withParts([{ name: "Sol Ring", manaCost: "<img src=x>" }]).kind).not.toBe("ok");
+    expect(withParts(Array(6).fill({ name: "A" })).kind).not.toBe("ok");
+  });
+
   it("un champ inconnu d'un fichier n'est jamais enregistré", async () => {
     const store = makeStore(fakeDb());
     const imported = await store.importDeck(file({ ...prepared, piège: "<script>" }));

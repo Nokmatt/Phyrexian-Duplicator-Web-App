@@ -143,7 +143,10 @@ function Results() {
       {status === "loading" && (
         <ul className={styles.grid} aria-hidden="true">
           {entries.map(({ line }) => (
-            <li className={styles.placeholder} key={line.line} />
+            <li className={styles.tile} key={line.line}>
+              <div className={styles.band}>{line.name}</div>
+              <div className={styles.art} />
+            </li>
           ))}
         </ul>
       )}

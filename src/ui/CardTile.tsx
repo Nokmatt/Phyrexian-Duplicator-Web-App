@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useDeckStore } from "../app/deck-store.ts";
 import type { Card } from "../domain/card.ts";
 import { decreaseQuantity, increaseQuantity, parseQuantity } from "../domain/quantity.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./DuplicatorPage.module.css";
+import { ManaCost } from "./ManaCost.tsx";
 
 export function CardTile({ card, line, quantity }: { card: Card; line: number; quantity: number }) {
   const texts = useTexts().duplicator;
@@ -26,21 +27,21 @@ export function CardTile({ card, line, quantity }: { card: Card; line: number; q
 
   return (
     <li className={styles.tile} data-faces={card.faces.length}>
-      <div className={styles.faces}>
-        {card.faces.map((face) => (
-          <img
-            alt={face.name}
-            height={680}
-            key={face.previewUrl}
-            loading="lazy"
-            src={face.previewUrl}
-            width={488}
-          />
-        ))}
-      </div>
-      <p className={styles.caption}>
-        <span>{card.name}</span>
-      </p>
+      {card.faces.map((face) => (
+        <Fragment key={face.previewUrl}>
+          <div className={styles.band}>
+            {(face.parts ?? [{ name: face.name }]).map((part) => (
+              <p key={part.name}>
+                <ManaCost cost={part.manaCost} />
+                {part.name}
+              </p>
+            ))}
+          </div>
+          <div className={styles.art}>
+            <img alt={face.name} height={680} loading="lazy" src={face.previewUrl} width={488} />
+          </div>
+        </Fragment>
+      ))}
       <div className={styles.controls}>
         <button
           aria-label={texts.decrease(card.name)}
@@ -93,7 +94,7 @@ export function CardTile({ card, line, quantity }: { card: Card; line: number; q
         </button>
       </div>
       {invalid && (
-        <p className={styles.error} id={`quantity-error-${line}`} role="alert">
+        <p className={styles.quantityError} id={`quantity-error-${line}`} role="alert">
           {texts.quantityInvalid}
         </p>
       )}
