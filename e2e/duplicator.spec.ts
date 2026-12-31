@@ -9,10 +9,29 @@ const images = (id: string) => ({
 });
 
 function rawCard(name: string, set = "cmm", number = "1") {
-  const base = { id: `${name}-${set}-${number}`, name, set, collector_number: number, lang: "en" };
+  const typeLine =
+    name === "Sol Ring"
+      ? "Artifact"
+      : name === "Island" || name === "Forest"
+        ? "Land"
+        : name === "Delver of Secrets"
+          ? "Creature — Human"
+          : undefined;
+  const base = {
+    id: `${name}-${set}-${number}`,
+    name,
+    set,
+    collector_number: number,
+    lang: "en",
+    ...(typeLine ? { type_line: typeLine } : {}),
+  };
   if (name !== "Delver of Secrets")
     return { ...base, image_uris: images(`${name}-${set}-${number}`) };
-  const faces = DELVER.split(" // ").map((face) => ({ name: face, image_uris: images(face) }));
+  const faces = DELVER.split(" // ").map((face, index) => ({
+    name: face,
+    type_line: index === 0 ? "Creature — Human" : "Creature — Insect",
+    image_uris: images(face),
+  }));
   return { ...base, name: DELVER, card_faces: faces };
 }
 
@@ -371,4 +390,67 @@ test("un seul bouton rouge : préparer si la liste a changé, sinon créer le PD
   await expect(red).toHaveText(["Créer le PDF"]);
   await page.reload();
   await expect(red).toHaveText(["Créer le PDF"]);
+});
+
+test("E1 : un bouton par type présent, avec le compteur de quantités", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, `4 Sol Ring\n1 ${DELVER}\n2 Island\n1 Forest`);
+  await expect(page.getByRole("button", { name: "Créatures 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Artefacts 4" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Terrains 3" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Éphémères 0" })).toHaveCount(0);
+});
+
+test("E2 : les filtres se cumulent et aucun actif montre tout", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, `4 Sol Ring\n1 ${DELVER}\n2 Island`);
+  await page.getByRole("button", { name: "Créatures 1" }).click();
+  await expect(page.getByRole("img", { name: "Delver of Secrets" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Sol Ring" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Artefacts 4" }).click();
+  await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Créatures 1" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "Créatures 1" }).click();
+  await page.getByRole("button", { name: "Artefacts 4" }).click();
+  await expect(page.getByRole("img", { name: "Island" })).toBeVisible();
+});
+
+test("E3 : le retrait des filtres apparaît en premier dès qu'un filtre est actif", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "4 Sol Ring\n2 Island");
+  await expect(page.getByRole("button", { name: "Retirer les filtres de type" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Terrains 2" }).click();
+  const clear = page.getByRole("button", { name: "Retirer les filtres de type" });
+  await expect(clear).toBeVisible();
+  await expect(clear).toHaveText("Retirer les filtres de type");
+  await clear.click();
+  await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
+});
+
+test("E9 : le nombre de cartes visibles est annoncé", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, "4 Sol Ring\n2 Island");
+  await expect(page.getByText("visibles")).toHaveCount(0);
+  await page.getByRole("button", { name: "Terrains 2" }).click();
+  await expect(page.getByText("2 cartes visibles")).toBeVisible();
+  await page.getByRole("button", { name: "Artefacts 4" }).click();
+  await expect(page.getByText("6 cartes visibles")).toBeVisible();
+});
+
+test("E7 : un type actif passé à 0 garde son bouton", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, "4 Sol Ring\n2 Island");
+  await page.getByRole("button", { name: "Terrains 2" }).click();
+  await page.getByRole("textbox", { name: "Quantité de Island" }).fill("0");
+  await page.getByRole("textbox", { name: "Quantité de Island" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Terrains 0" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Terrains 0" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });

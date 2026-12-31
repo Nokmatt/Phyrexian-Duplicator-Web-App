@@ -1,0 +1,33 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.button,
+.active,
+.clear {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+  font: inherit;
+}
+
+.active {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.clear {
+  font-weight: 600;
+}
+
+.visible {
+  margin: 0;
+}

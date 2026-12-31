@@ -335,6 +335,18 @@ describe("domain/project, chooseCard", () => {
     expect(after[1]).toBe(before[1]);
   });
 
+  it("ticket 38 : une édition sans type garde le type déjà connu", () => {
+    const [first, ...others] = entries();
+    if (!first) throw new Error("entrée absente");
+    const before = [{ ...first, card: { ...card("ancienne"), typeLine: "Artifact" } }, ...others];
+    expect(chooseCard(before, 1, card("nouvelle"))[0]?.card).toMatchObject({
+      id: "nouvelle",
+      typeLine: "Artifact",
+    });
+    const typed = { ...card("nouvelle"), typeLine: "Creature" };
+    expect(chooseCard(before, 1, typed)[0]?.card).toEqual(typed);
+  });
+
   it("plan 2 : la même carte ou une ligne inconnue rend la même liste", () => {
     const before = entries();
     expect(chooseCard(before, 1, card("ancienne"))).toBe(before);

@@ -99,6 +99,29 @@ export type Texts = {
       string
     >;
     printAlso: (section: string) => string;
+    typeFilters: {
+      clear: string;
+      visible: (count: number) => string;
+      groups: Record<
+        | "creatures"
+        | "planeswalkers"
+        | "battles"
+        | "instants"
+        | "sorceries"
+        | "artifacts"
+        | "enchantments"
+        | "lands"
+        | "kindred"
+        | "planes"
+        | "phenomena"
+        | "schemes"
+        | "conspiracies"
+        | "dungeons"
+        | "vanguards"
+        | "other",
+        string
+      >;
+    };
     noCardsToPrint: string;
     noGroupToPrint: string;
     quality: {
@@ -347,6 +370,28 @@ export const fr = {
       tokens: "Jetons",
     },
     printAlso: (section: string) => `Imprimer aussi : ${section}`,
+    typeFilters: {
+      clear: "Retirer les filtres de type",
+      visible: (count: number) => `${count} ${count > 1 ? "cartes visibles" : "carte visible"}`,
+      groups: {
+        creatures: "Créatures",
+        planeswalkers: "Planeswalkers",
+        battles: "Batailles",
+        instants: "Éphémères",
+        sorceries: "Rituels",
+        artifacts: "Artefacts",
+        enchantments: "Enchantements",
+        lands: "Terrains",
+        kindred: "Parenté",
+        planes: "Plans",
+        phenomena: "Phénomènes",
+        schemes: "Machinations",
+        conspiracies: "Conspirations",
+        dungeons: "Donjons",
+        vanguards: "Avant-garde",
+        other: "Autres cartes",
+      },
+    },
     noGroupToPrint:
       "Aucune carte à imprimer : coche « Imprimer aussi » pour un groupe afin de créer le PDF.",
     noCardsToPrint:

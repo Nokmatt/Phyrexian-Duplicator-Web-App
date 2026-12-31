@@ -37,5 +37,7 @@ export type Card = {
   set: string;
   number: string;
   lang: string;
+  /** Type imprimé, en anglais ; absent des decks enregistrés avant ce champ. */
+  typeLine?: string | undefined;
   faces: CardFace[];
 };

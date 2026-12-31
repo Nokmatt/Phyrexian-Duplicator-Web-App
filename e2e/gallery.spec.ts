@@ -20,7 +20,7 @@ function rawCard(
   set: string,
   number: string,
   lang = "en",
-  opts: { setName?: string; imageStatus?: string; faces?: string[] } = {},
+  opts: { setName?: string; imageStatus?: string; faces?: string[]; typeLine?: string } = {},
 ) {
   const base = {
     id: `${name}-${set}-${number}-${lang}`,
@@ -30,6 +30,7 @@ function rawCard(
     collector_number: number,
     lang,
     oracle_id: `oracle-${name}`,
+    ...(opts.typeLine ? { type_line: opts.typeLine } : {}),
     image_status: opts.imageStatus ?? "highres_scan",
   };
   if (opts.faces) {
@@ -47,7 +48,7 @@ const SOL_PAGE_1 = () => [
 ];
 const SOL_PAGE_2 = () => [
   rawCard("Sol Ring", "2ed", "1", "en", { setName: "Unlimited Edition", imageStatus: "lowres" }),
-  rawCard("Sol Ring", "mh1", "1", "en", { setName: "Modern Horizons" }),
+  rawCard("Sol Ring", "mh1", "1", "en", { setName: "Modern Horizons", typeLine: "Artifact" }),
 ];
 const DELVER_FACES = ["Delver of Secrets", "Insectile Aberration"];
 
@@ -725,6 +726,19 @@ test("Deck E5+E6 : le français remplace l'anglais, sauf une extension écrite o
   release();
   await expect(editions(page)).toHaveCount(0, { timeout: 15_000 });
   await expect(editionLine(page)).toContainText("2ED 1 · EN");
+});
+
+test("Types E8 : la recherche des éditions complète les types inconnus, même sous une image de Gatherer", async ({
+  page,
+}) => {
+  const scryfall = await mockScryfall(page);
+  scryfall.frenchForDeck = false;
+  await mockHelper(page);
+  await prepareExactly(page, "1 Sol Ring\n1 Sol Ring (CMM) 1");
+  await expect(editions(page)).toHaveCount(0, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Artefacts 2" }).click();
+  await expect(page.getByText("9ED a · FR")).toBeVisible();
+  await expect(page.getByText("CMM 1 · EN")).toBeVisible();
 });
 
 test("Deck E5 : une carte inconnue de Scryfall prend l'édition de Gatherer", async ({ page }) => {

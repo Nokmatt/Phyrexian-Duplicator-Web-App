@@ -5,6 +5,7 @@ import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.t
 import { deckProgress } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import type { Card } from "../domain/card.ts";
+import { type CardGroup, cardGroup } from "../domain/card-type.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
 import { NO_FILTERS } from "../domain/printing.ts";
 import { isPrintGroup, type PrintChoices } from "../domain/project.ts";
@@ -21,6 +22,7 @@ import { PrintingGallery } from "./PrintingGallery.tsx";
 import { SaveAlerts } from "./SaveStatus.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 import { describeSearch } from "./search-text.ts";
+import { TypeFilters } from "./TypeFilters.tsx";
 
 export function DuplicatorPage() {
   const texts = useTexts().duplicator;
@@ -218,11 +220,32 @@ function Results() {
   const zoom = (line: number, faceIndex: number, card: Card) =>
     setZoomed((last) => ({ card, faceIndex, line, id: (last?.id ?? 0) + 1 }));
   const [filters, setFilters] = useState(NO_FILTERS);
+  const [activeTypes, setActiveTypes] = useState<ReadonlySet<CardGroup>>(new Set());
   const found = entries.filter(({ card }) => card !== null);
   const ready = found.filter(({ line }) => line.quantity > 0);
+  const visibleReady =
+    activeTypes.size === 0
+      ? ready
+      : ready.filter(({ card }) => activeTypes.has(cardGroup(card?.typeLine)));
+  const counts: Partial<Record<CardGroup, number>> = {};
+  for (const { card, line } of found) {
+    const group = cardGroup(card?.typeLine);
+    counts[group] = (counts[group] ?? 0) + line.quantity;
+  }
+  const toggleType = (group: CardGroup) =>
+    setActiveTypes((current) => {
+      const next = new Set(current);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
+  // Une nouvelle préparation efface les filtres de type.
+  useEffect(() => {
+    if (status === "loading") setActiveTypes(new Set());
+  }, [status]);
   const removed = found.filter(({ line }) => line.quantity === 0);
   const onScreen = SECTIONS.flatMap((section) =>
-    ready.filter(({ line }) => line.section === section),
+    visibleReady.filter(({ line }) => line.section === section),
   );
   const next = zoomed
     ? onScreen[onScreen.findIndex(({ line }) => line.line === zoomed.line) + 1]
@@ -277,9 +300,18 @@ function Results() {
           ))}
         </ul>
       )}
-      {ready.length > 0 &&
+      {status === "ready" && found.length > 0 && (
+        <TypeFilters
+          active={activeTypes}
+          counts={counts}
+          onClear={() => setActiveTypes(new Set())}
+          onToggle={toggleType}
+          visibleCount={visibleReady.reduce((sum, { line }) => sum + line.quantity, 0)}
+        />
+      )}
+      {visibleReady.length > 0 &&
         SECTIONS.map((section) => {
-          const group = ready.filter(({ line }) => line.section === section);
+          const group = visibleReady.filter(({ line }) => line.section === section);
           if (group.length === 0) return null;
           return (
             <div className={styles.group} key={section}>

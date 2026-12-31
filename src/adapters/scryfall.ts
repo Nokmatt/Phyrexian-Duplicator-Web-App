@@ -61,6 +61,7 @@ const RawCard = v.object({
   set: v.string(),
   collector_number: v.string(),
   lang: v.string(),
+  type_line: v.optional(v.string()),
   oracle_id: v.optional(v.string()),
   set_name: v.optional(v.string()),
   layout: v.optional(v.string()),
@@ -77,6 +78,7 @@ const RawCard = v.object({
     v.array(
       v.object({
         name: v.string(),
+        type_line: v.optional(v.string()),
         printed_name: v.optional(v.string()),
         flavor_name: v.optional(v.string()),
         mana_cost: v.optional(v.string()),
@@ -211,6 +213,7 @@ export function toCard(raw: unknown): ValidCard | null {
     set,
     collector_number: number,
     lang,
+    type_line,
     oracle_id,
     set_name,
     layout,
@@ -273,6 +276,10 @@ export function toCard(raw: unknown): ValidCard | null {
           set,
           number,
           lang,
+          // La première face décide : son type d'abord, sinon celui de la carte.
+          ...((card_faces?.[0]?.type_line ?? type_line)
+            ? { typeLine: card_faces?.[0]?.type_line ?? type_line }
+            : {}),
           faces,
         },
         oracleId: oracle_id,

@@ -75,6 +75,7 @@ const CardSchema = v.object({
   set: v.string(),
   number: v.string(),
   lang: v.string(),
+  typeLine: v.optional(v.string()),
   faces: v.array(CardFaceSchema),
 });
 const SavedEntrySchema = v.object({

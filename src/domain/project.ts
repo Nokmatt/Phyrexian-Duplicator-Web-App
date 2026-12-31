@@ -207,6 +207,10 @@ export function uniqueDeckName(name: string, taken: ReadonlySet<string>, word = 
   }
 }
 
+/** Gatherer ne donne pas le type : la carte garde celui qui est déjà connu. */
+export const withType = (card: Card, typeLine: string | undefined): Card =>
+  card.typeLine === undefined && typeLine !== undefined ? { ...card, typeLine } : card;
+
 /** Rend la même liste, le même objet, si rien ne change. */
 export function chooseCard<
   E extends { line: { line: number }; card: Card | null; fallback: boolean },
@@ -214,7 +218,13 @@ export function chooseCard<
   const entry = entries.find((candidate) => candidate.line.line === line);
   if (!entry || entry.card?.id === card.id) return entries;
   return entries.map((candidate) =>
-    candidate.line.line === line ? { ...candidate, card, fallback: false } : candidate,
+    candidate.line.line === line
+      ? {
+          ...candidate,
+          card: withType(card, entry.card?.typeLine),
+          fallback: false,
+        }
+      : candidate,
   );
 }
 

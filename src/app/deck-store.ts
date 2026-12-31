@@ -13,6 +13,7 @@ import {
   type PrintGroup,
   type ProjectSnapshot,
   type StoredDeckSnapshot,
+  withType,
 } from "../domain/project.ts";
 import { restoreQuantity as restoreQuantityValue } from "../domain/quantity.ts";
 import { type CardSearch, printingsKey } from "./printings-queue.ts";
@@ -77,21 +78,34 @@ async function toRequest({ name, set, number, section }: DeckLine): Promise<Card
   return { name, set, number, isToken: true, ...(set ? {} : await findFrenchToken(name)) };
 }
 
-/** Une fois les deux sources lues : le français le plus récent, ou l'anglais si la carte manquait. */
+/**
+ * Une fois les sources lues : le français le plus récent, ou l'anglais si la carte manquait.
+ * Un deck enregistré avant les filtres reçoit aussi le type de ses cartes.
+ */
 function takeBetterPrinting({ card: searched, printings }: CardSearch) {
   // Une carte absente ne prend que Gatherer : par son nom seul, Scryfall rendrait aussi un jeton.
   const isMissing = searched.faces.length === 0;
   const best = isMissing ? printings.find(({ source }) => source === "gatherer") : printings[0];
   if (!best) return;
+  const typeLine = printings.find(({ card }) => card.typeLine !== undefined)?.card.typeLine;
+  const isSearched = (entry: DeckEntry) =>
+    printingsKey(cardToSearch(entry)) === printingsKey(searched);
   const isBetter = (entry: DeckEntry) =>
     !settledLines.has(entry.line.line) &&
-    printingsKey(cardToSearch(entry)) === printingsKey(searched) &&
+    isSearched(entry) &&
     (isMissing ? entry.card === null : entry.card?.lang !== "fr" && best.card.lang === "fr");
   const { entries } = useDeckStore.getState();
-  if (!entries.some(isBetter)) return;
-  useDeckStore.setState({
-    entries: entries.map((entry) => (isBetter(entry) ? { ...entry, card: best.card } : entry)),
+  let changed = false;
+  const updated = entries.map((entry) => {
+    const card = isBetter(entry) ? best.card : isSearched(entry) ? entry.card : null;
+    const typed =
+      card && withType(card, entry.card?.typeLine ?? (isMissing ? undefined : typeLine));
+    if (!typed || typed === entry.card) return entry;
+    changed = true;
+    return { ...entry, card: typed };
   });
+  if (!changed) return;
+  useDeckStore.setState({ entries: updated });
   scheduleSave();
 }
 
