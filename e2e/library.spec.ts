@@ -31,6 +31,8 @@ test("bibliothèque : deux decks rouverts sans mélange", async ({ page }) => {
   await saveCurrent(page, "Premier");
 
   await page.goto("/");
+  // Le deck enregistré revient d'abord : écrire pendant son retour mélangerait les deux textes.
+  await expect(list(page)).toHaveValue("1 Sol Ring");
   await list(page).fill("2 Lightning Bolt");
   await saveCurrent(page, "Second");
   const stored = await page.evaluate(async () => {
