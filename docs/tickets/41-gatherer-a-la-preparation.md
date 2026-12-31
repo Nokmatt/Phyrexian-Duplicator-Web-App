@@ -1,47 +1,38 @@
-# 41. Chercher aussi chez Gatherer pendant « Préparer les visuels »
+# 41. Toutes les éditions, chez Scryfall et chez Gatherer, dès la préparation
 
 ## Objectif
 
-Une carte sans image française chez Scryfall prend celle de Gatherer dès la préparation du deck, sans ouvrir la galerie.
+« Préparer les visuels » cherche toutes les éditions françaises et anglaises de chaque carte, toujours dans les deux sources. Le deck s'affiche vite, la recherche complète continue derrière.
 
 ## Exigences
 
-- E1: Quand Scryfall a répondu, les cartes s'affichent tout de suite et le deck est utilisable. Gatherer complète ensuite, carte par carte.
-- E2: Sont demandées à Gatherer, en français : les lignes sans extension écrite dont la carte n'est pas en français, et les lignes que Scryfall n'a pas trouvées. Jamais une ligne avec une extension écrite, ni une carte trouvée par son nom alternatif.
-- E3: L'édition française la plus récente remplace la carte. Sans édition française, la carte de Scryfall reste.
-- E4: Une ligne que Scryfall n'a pas trouvée prend, faute de français, l'édition anglaise la plus récente de Gatherer. Elle quitte alors la liste des cartes absentes.
-- E5: Une carte que la personne a changée ou retirée entre-temps n'est jamais remplacée. Une nouvelle préparation, ou l'ouverture d'un autre deck, arrête la recherche en cours.
-- E6: Pendant la recherche, une `LoadingBar` donne le pourcentage, le temps passé et l'étape : « Gatherer · carte 3 sur 12 · Sol Ring ».
-- E7: Une seule page est lue par carte, et une carte écrite deux fois n'est demandée qu'une fois.
-- E8: Après trois pannes de suite, la recherche s'arrête avec une phrase courte. Le deck reste utilisable. Une carte absente de Gatherer n'est pas une panne.
-- E9: Sans l'aide locale, rien n'est demandé et rien ne s'affiche.
-- E10: `pnpm check` réussit. Aucun test présent n'est retiré ni affaibli.
+- E1: Quand Scryfall a donné une image par carte, les cartes s'affichent et le deck est utilisable. La recherche des éditions commence aussitôt, sans rien demander à la personne.
+- E2: Pour chaque carte du deck, toutes les pages de Scryfall et toutes les pages de Gatherer, en français et en anglais, sont lues. Aucune carte n'est écartée : ni une extension écrite, ni un nom alternatif, ni un terrain de base.
+- E3: Les éditions trouvées servent à la galerie : une carte déjà cherchée s'ouvre complète, sans nouvelle requête.
+- E4: Une carte ouverte dans la galerie passe avant les autres. La préparation et la galerie partagent la même recherche, jamais deux fois la même.
+- E5: Une carte dont l'image n'est pas en français prend l'édition française la plus récente des deux sources. Une carte introuvable chez Scryfall prend l'édition de Gatherer, en français d'abord, et quitte la liste des cartes absentes.
+- E6: Ne sont jamais remplacées : une ligne avec une extension écrite, une carte trouvée par son nom alternatif, une carte que la personne a changée elle-même.
+- E7: Une `LoadingBar` donne le pourcentage, le temps passé et l'étape : « Éditions · carte 3 sur 100 · Sol Ring · Gatherer, page 2 sur 3 ». Elle finit à 100 % quand tout est lu.
+- E8: Une panne n'arrête pas le reste. À la fin, une phrase dit combien de cartes sont incomplètes et chez quelle source, avec « Réessayer » qui ne relance que celles-là. Une carte absente de Gatherer n'est pas une panne.
+- E9: Une nouvelle préparation, ou l'ouverture d'un autre deck, arrête la recherche. Les cartes déjà lues restent en mémoire.
+- E10: Débit : au plus une requête toutes les 550 ms vers Scryfall pour tout le site, galerie comprise, et une seule à la fois vers Gatherer. Les deux sources avancent en parallèle.
+- E11: Sans l'aide locale, Scryfall est lu en entier et une phrase dit que Gatherer n'est pas disponible.
+- E12: Une carte écrite deux fois n'est cherchée qu'une fois.
+- E13: `pnpm check` réussit. Aucun test présent n'est retiré ni affaibli.
 
-## Fichiers
+## Deux moitiés
 
-À modifier : `src/adapters/gatherer.ts`, `src/adapters/scryfall.ts`, `src/app/deck-store.ts`, `src/ui/DuplicatorPage.tsx`, `src/i18n/fr.ts`, `src/i18n/en.ts`, `tests/gatherer.test.ts`, `tests/scryfall.test.ts`, `e2e/duplicator.spec.ts`.
-Ne pas toucher : `aide`, le PDF, `src/ui/PrintingGallery.tsx`.
+- 41a, sans écran : `src/app/printings-queue.ts` (à créer), `src/adapters/scryfall.ts` (délai commun, `flavor` dans les résultats de `findCards`), `tests/printings-queue.test.ts`, `tests/scryfall.test.ts`. Couvre E2, E4, E8, E10 et E12.
+- 41b, à l'écran : `src/app/deck-store.ts`, `src/ui/DuplicatorPage.tsx`, `src/ui/PrintingGallery.tsx`, `src/i18n/fr.ts`, `src/i18n/en.ts`, `e2e/duplicator.spec.ts`, `e2e/gallery.spec.ts`. Couvre le reste.
+
+Ne pas toucher : le PDF. Dans `aide/server.ts`, un seul changement permis : garder 3 000 pages en mémoire au lieu de 200, car un deck de 100 cartes en demande plus de 200.
 
 ## Décisions déjà prises
 
-- `findCards` rend `flavor: boolean` dans chaque résultat, en plus de `card` et `fallback`.
-- Dans `src/adapters/gatherer.ts` :
-
-```ts
-/** Cherche une édition pour chaque demande et rend chaque carte dès qu'elle est trouvée. */
-export async function completeFromGatherer(
-  requests: { line: number; name: string; card: Card | null }[],
-  options: {
-    signal?: AbortSignal;
-    onStep?: (step: { index: number; total: number; name: string }) => void;
-    onCard: (line: number, card: Card) => void;
-  },
-): Promise<{ stopped: boolean }>;
-```
-
-- La carte construite suit la même règle que celle de la galerie : même identifiant, mêmes coûts et même nom anglais que la carte de départ.
-- L'avancement de Gatherer a son propre état dans le deck. `status` vaut déjà « ready » : le PDF n'attend pas.
-- L'enregistrement suit la voie habituelle, une fois par carte remplacée.
+- La file garde l'ordre du deck, sauf que les cartes sans image française passent d'abord et que la carte ouverte dans la galerie passe devant.
+- La file reçoit la fonction de recherche des deux sources écrite pour le ticket 33 et range chaque liste complète dans `printings-cache.ts`.
+- La recherche des éditions a son propre état. `status` vaut déjà « ready » : le PDF n'attend pas.
+- L'enregistrement suit la voie habituelle, une fois par carte remplacée. Les listes d'éditions ne sont pas enregistrées avec le deck.
 
 ## Critères d'acceptation
 
@@ -49,10 +40,10 @@ Chaque exigence E a un test nommé.
 
 ## Plan de test
 
-1. Normal : deck de trois cartes, dont une sans français chez Scryfall ; elle passe en français chez Gatherer.
-2. Limite : extension écrite, nom alternatif, carte changée à la main pendant la recherche, doublons, aide absente.
-3. Erreur : trois pannes de suite, puis carte absente (404) qui ne compte pas.
-4. Vrai deck de 100 cartes sur le site d'essai : durée notée, cartes visibles dès la fin de Scryfall.
+1. Normal : trois cartes, dont une sans français chez Scryfall ; les trois listes contiennent les deux sources, la galerie s'ouvre sans requête.
+2. Limite : extension écrite, nom alternatif, carte changée à la main pendant la recherche, doublon, terrain de base à plusieurs pages, aide absente.
+3. Erreur : panne de Gatherer sur une carte, puis « Réessayer » ; carte absente (404).
+4. Vrai deck de 100 cartes sur le site d'essai : durée totale notée, cartes visibles dès la fin de la première étape, page fluide pendant la recherche.
 
 ## Remise
 
