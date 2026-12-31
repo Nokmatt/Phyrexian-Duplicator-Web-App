@@ -126,6 +126,19 @@ test("une carte s'agrandit, tient à l'écran, se ferme et rend le focus", async
   await expect(dialog).toHaveCount(0);
 });
 
+test("la souris sur une carte ne cache pas son image", async ({ page }) => {
+  await prepare(page, ["Sol Ring", "Opt"]);
+  const zoom = page.getByRole("button", { name: "Agrandir Sol Ring" });
+  await zoom.hover();
+  // Le fond changerait en fondu : attendre sa fin, sinon la couleur de départ suffirait à passer.
+  await zoom.evaluate((button) =>
+    Promise.all(button.getAnimations().map((animation) => animation.finished)),
+  );
+  expect(await zoom.evaluate((button) => getComputedStyle(button).backgroundColor)).toBe(
+    "rgba(0, 0, 0, 0)",
+  );
+});
+
 test("une carte rouverte aussitôt fermée reste ouverte", async ({ page }) => {
   await prepare(page, ["Sol Ring", "Opt"]);
   const open = page.getByRole("button", { name: "Agrandir Sol Ring" });
