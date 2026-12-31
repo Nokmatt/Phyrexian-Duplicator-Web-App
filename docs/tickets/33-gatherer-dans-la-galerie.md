@@ -27,9 +27,11 @@ Ne pas toucher : `aide`, `src/domain/sheet.ts`, `src/adapters/scryfall.ts`.
 
 - `src/domain/card.ts` : ajouter `GATHERER_IMAGE_ORIGIN = "https://gatherer-static.wizards.com/Cards/"` et `isCardImage(url: string): boolean`.
 - Le deck garde l'adresse d'origine de l'image. Le navigateur sait l'afficher ; le worker du PDF la télécharge par `/aide/gatherer/image/`.
-- `Printing.source` devient `"scryfall" | "gatherer"`. Pour Gatherer : `fullArt` et `foil` faux, `highRes` faux, faute d'information. `card.id` : `gatherer:` suivi de l'identifiant.
+- `Printing.source` devient `"scryfall" | "gatherer"`. Pour Gatherer : `fullArt` et `foil` faux, `highRes` inconnu : seule la pastille DPI juge l'image. `card.id` : `gatherer:` suivi de l'identifiant.
 - La carte garde les `oracleId`, coûts de mana et noms anglais de la carte de départ. Seuls l'extension, le numéro, la langue et les images changent.
 - `slug` : première face du nom anglais, sans accents ni apostrophes, en minuscules, tout le reste remplacé par un tiret.
+- L'aide rend une page à la fois avec `&page=N` : `{ page, pages, editions }`, pour dire en direct où en est la lecture.
+- Une carte absente de Gatherer (réponse 404), comme les noms à accents, garde Scryfall et le dit en une phrase, sans « Réessayer ».
 - Garder seulement les cartes dont `oracleName` est le nom anglais de la carte ou de sa première face, sans tenir compte de la casse ni des accents.
 
 ## Critères d'acceptation
