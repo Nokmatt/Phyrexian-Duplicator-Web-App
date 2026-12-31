@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useId, useRef } from "react";
 import type { LibrarySummary } from "../domain/project.ts";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
-import { MoreIcon } from "./icons.tsx";
+import { ActionIcon, MoreIcon } from "./icons.tsx";
 import styles from "./LibraryPage.module.css";
 
 export type DeckAction = "rename" | "duplicate" | "export" | "delete";
@@ -44,6 +44,7 @@ export function DeckRow({ deck, onOpen, onAction, children }: Props) {
               : texts.unknownDate}
           </p>
           <button className={styles.open} onClick={onOpen} type="button">
+            <ActionIcon action="open" />
             {texts.open}
           </button>
         </>
@@ -88,6 +89,7 @@ function Menu({ actions, deckName, onAction }: MenuProps) {
               }}
               type="button"
             >
+              <ActionIcon action={action} />
               {texts[action]}
             </button>
           </Fragment>

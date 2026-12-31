@@ -258,12 +258,12 @@ test("E5: réserve, maybeboard et jetons suivent leur case, dans le compteur et 
   await expect(also(page, "Réserve")).not.toBeChecked();
   await expect(also(page, "Maybeboard")).not.toBeChecked();
   await expect(page.getByRole("checkbox")).toHaveCount(3);
-  await expect(page.getByText("5 cartes · 5 faces · 1 feuille A4")).toBeVisible();
+  await expect(page.getByText("5 cartes prêtes · 5 faces · 1 feuille A4")).toBeVisible();
 
   await also(page, "Réserve").check();
   await also(page, "Maybeboard").check();
   await expect(status(page)).toHaveText("10 cartes prêtes");
-  await expect(page.getByText("10 cartes · 10 faces · 2 feuilles A4")).toBeVisible();
+  await expect(page.getByText("10 cartes prêtes · 10 faces · 2 feuilles A4")).toBeVisible();
   await also(page, "Jetons").uncheck();
   await expect(status(page)).toHaveText("6 cartes prêtes");
 });

@@ -557,7 +557,7 @@ export const fr = {
     hideOptions: "Replier les réglages",
     summary: (cards: number, faces: number, sheets: number) =>
       [
-        plural(cards, "carte", "cartes"),
+        plural(cards, "carte prête", "cartes prêtes"),
         plural(faces, "face", "faces"),
         plural(sheets, "feuille A4", "feuilles A4"),
       ].join(" · "),

@@ -165,3 +165,63 @@ test("drapeau et interrupteur : compacts, avec une zone de clic de 44 px", async
     expect(box?.width).toBeLessThanOrEqual(64);
   }
 });
+
+const toggle = (page: Page) => page.getByRole("button", { name: "Replier la liste" });
+
+test("Finitions E1+E2 : une icône devant le texte, le nom lu à voix haute ne change pas", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const prepare = page.getByRole("button", { name: "Préparer les visuels", exact: true });
+  await expect(prepare.locator("svg[aria-hidden=true]")).toHaveCount(1);
+  expect((await toggle(page).boundingBox())?.width).toBeGreaterThan(100);
+  await page.setViewportSize({ width: 390, height: 800 });
+  const box = await toggle(page).boundingBox();
+  expect(box?.width).toBeLessThanOrEqual(44);
+  await page.setViewportSize({ width: 1440, height: 800 });
+
+  await page.goto("/library");
+  for (const name of ["Importer", "Enregistrer le deck"]) {
+    const button = page.getByRole("button", { name });
+    await expect(button.locator("svg[aria-hidden=true]")).toHaveCount(1);
+  }
+});
+
+test("Finitions E4 : le logo Foundry au-dessus des liens du pied de page", async ({ page }) => {
+  await page.goto("/");
+  const links = page.getByRole("navigation", { name: "Informations légales" });
+  const logo = links.locator("xpath=preceding-sibling::img");
+  await expect(logo).toHaveAttribute("alt", "");
+  const [image, nav] = [await logo.boundingBox(), await links.boundingBox()];
+  expect(image?.height).toBe(20);
+  expect((image?.y ?? 0) + 20).toBeLessThanOrEqual(nav?.y ?? 0);
+});
+
+test("Finitions E5 : 32 à 36 px à la souris, 44 px au doigt", async ({ page, browser }) => {
+  const heights = async (tab: Page) => {
+    const measured: number[] = [];
+    for (const [path, names] of [
+      ["/", ["Préparer les visuels", "Replier la liste"]],
+      ["/library", ["Importer", "Enregistrer le deck"]],
+    ] as const) {
+      await tab.goto(path);
+      for (const name of names)
+        measured.push((await tab.getByRole("button", { name }).boundingBox())?.height ?? 0);
+    }
+    return measured;
+  };
+  for (const height of await heights(page)) {
+    expect(height).toBeGreaterThanOrEqual(32);
+    expect(height).toBeLessThanOrEqual(36);
+  }
+  const phone = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+    hasTouch: true,
+    isMobile: true,
+    locale: "fr-FR",
+    viewport: { width: 390, height: 800 },
+  });
+  for (const height of await heights(await phone.newPage()))
+    expect(height).toBeGreaterThanOrEqual(44);
+  await phone.close();
+});

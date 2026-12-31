@@ -16,7 +16,7 @@ import { useTexts } from "../i18n/language.ts";
 import { CardTile } from "./CardTile.tsx";
 import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
-import { ListIcon } from "./icons.tsx";
+import { ActionIcon, ListIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
 import { PrintingGallery } from "./PrintingGallery.tsx";
 import { SaveAlerts } from "./SaveStatus.tsx";
@@ -83,6 +83,7 @@ function DeckForm() {
       />
       {/* Un seul bouton rouge à la fois : ici tant que les cartes ne suivent pas la liste. */}
       <button type="submit" data-variant={status === "ready" && !isChanged ? undefined : "primary"}>
+        <ActionIcon action="prepare" />
         {texts.prepare}
       </button>
     </form>
@@ -138,6 +139,7 @@ function PrintBar() {
       )}
       {status === "ready" && nothingToPrint && (
         <button data-variant="primary" disabled type="button">
+          <ActionIcon action="pdf" />
           {exportTexts.create}
         </button>
       )}

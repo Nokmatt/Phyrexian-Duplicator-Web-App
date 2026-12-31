@@ -67,7 +67,7 @@ function recordDownloads(page: Page) {
 test("plan 1, parcours complet : 10 Sol Ring donnent un PDF de 2 pages", async ({ page }) => {
   const network = await mockScryfall(page);
   await prepare(page, "10 Sol Ring");
-  await expect(page.getByText("10 cartes · 10 faces · 2 feuilles A4")).toBeVisible();
+  await expect(page.getByText("10 cartes prêtes · 10 faces · 2 feuilles A4")).toBeVisible();
   await expect(page.getByLabel("Massicot (cartes collées)")).toBeChecked();
 
   const waiting = page.waitForEvent("download");
@@ -153,7 +153,7 @@ test("Personnalisé : caché par défaut, bloque un réglage impossible, garde s
 
   await page.getByLabel("Recto verso").check();
   await expect(page.getByText("Page 1 sur 4")).toBeVisible();
-  await expect(page.getByText("10 cartes · 10 faces · 2 feuilles A4")).toBeVisible();
+  await expect(page.getByText("10 cartes prêtes · 10 faces · 2 feuilles A4")).toBeVisible();
   await page.route("https://backs.scryfall.io/**", (route) =>
     route.fulfill({
       headers: { "access-control-allow-origin": "*" },

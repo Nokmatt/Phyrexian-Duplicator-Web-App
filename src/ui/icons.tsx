@@ -100,3 +100,31 @@ export function ResizeIcon({ shrink }: { shrink: boolean }) {
     </svg>
   );
 }
+
+/** Les actions des boutons : même trait et même taille que `ListIcon`. */
+const ACTIONS = {
+  /** Une carte devant une autre. */
+  prepare: "M8.5 3.5h11v14h-11zM5.5 7v13.5H16M11 13.5l2-2.5 1.5 1.5 1-1 1.5 2",
+  pdf: "M6 3.5h8l4.5 4.5v12.5H6zM13.5 3.5v5h5M12.2 11.5v5.5m-2.5-2.3 2.5 2.5 2.5-2.5",
+  save: "M4.5 4.5h12l3 3v12h-15zM8 4.5v5h7v-5M8 19.5v-6h8v6",
+  import: "M12 3.5v11m-4-4 4 4 4-4M4.5 15.5v4h15v-4",
+  export: "M12 14.5v-11m-4 4 4-4 4 4M4.5 15.5v4h15v-4",
+  open: "M3.5 18.5v-13h6l2 2.5h7v3M3.5 18.5l3-7.5h14l-3 7.5z",
+  rename: "M4.5 19.5l1-4.5 10-10 3.5 3.5-10 10zM13 7.5l3.5 3.5",
+  duplicate: "M8.5 8.5h11v11h-11zM15.5 5.5v-1h-11v11h1",
+  delete: "M4.5 7h15M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10.5 10.5v5.5m3-5.5v5.5",
+} as const;
+
+export function ActionIcon({ action }: { action: keyof typeof ACTIONS }) {
+  return (
+    <svg aria-hidden="true" fill="none" height="16" viewBox="0 0 24 24" width="16">
+      <path
+        d={ACTIONS[action]}
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.6"
+      />
+    </svg>
+  );
+}

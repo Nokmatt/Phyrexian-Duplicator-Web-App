@@ -283,7 +283,7 @@ export const en: Texts = {
     hideOptions: "Hide the settings",
     summary: (cards: number, faces: number, sheets: number) =>
       [
-        plural(cards, "card", "cards"),
+        plural(cards, "card ready", "cards ready"),
         plural(faces, "face", "faces"),
         plural(sheets, "A4 sheet", "A4 sheets"),
       ].join(" · "),

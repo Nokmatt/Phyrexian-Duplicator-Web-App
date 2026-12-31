@@ -20,6 +20,7 @@ import {
 import type { LibraryError } from "../i18n/fr.ts";
 import { useTexts } from "../i18n/language.ts";
 import { type DeckAction, DeckRow } from "./DeckRow.tsx";
+import { ActionIcon } from "./icons.tsx";
 import styles from "./LibraryPage.module.css";
 import { LoadingBar } from "./LoadingBar.tsx";
 import { PageTitle } from "./PageTitle.tsx";
@@ -200,6 +201,7 @@ export function LibraryPage() {
       <PageTitle slogan={texts.slogan} title={texts.title} tool="decks">
         <div className={styles.tools}>
           <button onClick={() => fileInput.current?.click()} type="button">
+            <ActionIcon action="import" />
             {texts.import}
           </button>
           <input
@@ -223,6 +225,7 @@ export function LibraryPage() {
             }}
             type="button"
           >
+            <ActionIcon action="save" />
             {texts.saveCurrent}
           </button>
         </div>

@@ -7,6 +7,13 @@
   text-align: center;
 }
 
+.logo {
+  display: block;
+  width: auto;
+  height: 1.25rem;
+  margin: 0 auto var(--space-1);
+}
+
 .bottom footer {
   padding-block: var(--space-1) 0.75rem;
 }

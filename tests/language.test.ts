@@ -85,8 +85,8 @@ test("les nombres : 1 et 2 cartes, en français et en anglais", async () => {
   expect(fr.duplicator.ready(2)).toBe("2 cartes prêtes");
   expect(en.duplicator.ready(1)).toBe("1 card ready");
   expect(en.duplicator.ready(2)).toBe("2 cards ready");
-  expect(fr.export.summary(1, 1, 1)).toBe("1 carte · 1 face · 1 feuille A4");
-  expect(en.export.summary(2, 2, 1)).toBe("2 cards · 2 faces · 1 A4 sheet");
+  expect(fr.export.summary(1, 1, 1)).toBe("1 carte prête · 1 face · 1 feuille A4");
+  expect(en.export.summary(2, 2, 1)).toBe("2 cards ready · 2 faces · 1 A4 sheet");
   expect(en.export.missing(1)).toBe("1 card not found will not be in the PDF.");
   expect(en.export.missing(2)).toBe("2 cards not found will not be in the PDF.");
 });
@@ -109,8 +109,8 @@ test("zéro, un et deux : pluriel anglais à zéro, singulier français à zéro
   expect(fr.export.progress(0, 1)).toBe("0 image sur 1");
   expect(fr.export.progress(1, 1)).toBe("1 image sur 1");
   expect(fr.export.progress(2, 3)).toBe("2 images sur 3");
-  expect(en.export.summary(0, 1, 1)).toBe("0 cards · 1 face · 1 A4 sheet");
-  expect(fr.export.summary(0, 1, 1)).toBe("0 carte · 1 face · 1 feuille A4");
+  expect(en.export.summary(0, 1, 1)).toBe("0 cards ready · 1 face · 1 A4 sheet");
+  expect(fr.export.summary(0, 1, 1)).toBe("0 carte prête · 1 face · 1 feuille A4");
 });
 
 test("les deux langues ont le bouton de l'autre langue", async () => {

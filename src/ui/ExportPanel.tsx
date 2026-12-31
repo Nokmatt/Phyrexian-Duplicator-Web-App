@@ -5,6 +5,7 @@ import { type CardFace, HELPER_MISSING } from "../domain/card.ts";
 import { listSurfaces, MASSICOT, planPages, printProblems } from "../domain/sheet.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./ExportPanel.module.css";
+import { ActionIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
 import { PrintOptions, PrintProblems } from "./PrintOptions.tsx";
 
@@ -201,6 +202,7 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
         onClick={create}
         type="button"
       >
+        <ActionIcon action="pdf" />
         {texts.create}
       </button>
 

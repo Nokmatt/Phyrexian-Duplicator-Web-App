@@ -6,6 +6,7 @@ export function Footer() {
   const texts = useTexts().layout;
   return (
     <div className={styles.bottom}>
+      <img alt="" className={styles.logo} src="/logos/foundry.webp" />
       <nav aria-label={texts.legalNav} className={styles.links}>
         <Link to="/legal/conditions">{texts.legal.conditions}</Link>
         <Link to="/legal/mentions">{texts.legal.mentions}</Link>

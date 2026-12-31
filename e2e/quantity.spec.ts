@@ -64,10 +64,10 @@ test("quantité : + et − changent le total et le nombre de feuilles", async ({
   await mockScryfall(page);
   await prepare(page, "4 Sol Ring");
   await expect(status(page)).toHaveText("4 cartes prêtes");
-  await expect(page.getByText("4 cartes · 4 faces · 1 feuille A4")).toBeVisible();
+  await expect(page.getByText("4 cartes prêtes · 4 faces · 1 feuille A4")).toBeVisible();
   await increase(page, "Sol Ring").click();
   await expect(status(page)).toHaveText("5 cartes prêtes");
-  await expect(page.getByText("5 cartes · 5 faces · 1 feuille A4")).toBeVisible();
+  await expect(page.getByText("5 cartes prêtes · 5 faces · 1 feuille A4")).toBeVisible();
   await decrease(page, "Sol Ring").click();
   await expect(status(page)).toHaveText("4 cartes prêtes");
 });

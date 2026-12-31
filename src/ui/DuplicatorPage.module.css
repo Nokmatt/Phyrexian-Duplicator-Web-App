@@ -31,6 +31,23 @@
   align-items: center;
 }
 
+/* Sur téléphone, l'icône suffit à l'écran. Le nom reste lu à voix haute. */
+@media (max-width: 37.49rem) {
+  .toggle {
+    min-width: var(--control);
+    padding: 0;
+  }
+
+  .toggle span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .changed {
   flex: 1 0 100%;
   margin: 0;
