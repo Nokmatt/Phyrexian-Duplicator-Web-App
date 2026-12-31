@@ -37,7 +37,7 @@ test("E1 : chaque filtre seul", () => {
   expect(ids({ lang: "fr" })).toEqual(["fr", "g-fr"]);
   expect(ids({ lang: "en" })).toEqual(["art", "foil", "floue", "g-art"]);
   expect(ids({ foil: true })).toEqual(["foil"]);
-  expect(ids({ set: "secret" })).toEqual(["art", "g-art"]);
+  expect(ids({ set: "SLD" })).toEqual(["art", "g-art"]);
 });
 
 test("E2 : les filtres se combinent", () => {
@@ -57,10 +57,9 @@ test("E8 : « Image nette » ne cache que les images signalées floues par Scryf
   expect(ids({ highRes: true })).toEqual(["fr", "art", "foil", "g-art", "g-fr"]);
 });
 
-test("limite : aucun filtre rend tout, l'extension ignore casse, accents et espaces", () => {
+test("limite : aucun filtre rend tout, l'extension se compare sans casse, par son code entier", () => {
   expect(ids({})).toHaveLength(list.length);
-  expect(ids({ set: " EPOQUE " })).toEqual(["foil"]);
-  expect(ids({ set: "époque" })).toEqual(["foil"]);
+  expect(ids({ set: "MH" })).toEqual([]);
   expect(ids({ set: "MH3" })).toEqual(["foil"]);
   expect(ids({ set: "9ed" })).toEqual(["g-fr"]);
 });

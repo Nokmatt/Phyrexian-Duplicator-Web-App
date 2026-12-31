@@ -615,7 +615,9 @@ test("Filtres E1+E2+E3+E4 : combiner, aucun résultat, effacer, sans changer le 
   await d.getByLabel("Image nette").check();
   await expect(d.getByRole("status")).toHaveText("2 visuels sur 7");
   await expect(d.getByText("Filtres (3)")).toBeVisible();
-  await d.getByLabel("Extension").fill("introuvable");
+  await d.getByRole("button", { name: "Extension Toutes" }).click();
+  await d.getByRole("combobox", { name: "Nom, code ou numéro" }).fill("ninth");
+  await page.keyboard.press("Enter");
   await expect(d.getByText("Aucun visuel ne correspond aux filtres.")).toBeVisible();
   await expect(d.getByRole("radio")).toHaveCount(0);
   await d.getByRole("button", { name: "Effacer les filtres" }).click();
@@ -624,6 +626,59 @@ test("Filtres E1+E2+E3+E4 : combiner, aucun résultat, effacer, sans changer le 
   await d.getByRole("button", { name: "Appliquer", exact: true }).click();
   await expect(editionLine(page)).toContainText("9ED a · FR");
 });
+
+for (const size of [
+  { width: 320, height: 568 },
+  { width: 1440, height: 900 },
+])
+  test(`Extensions : liste déroulante avec recherche, à la souris et au clavier, à ${size.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await mockScryfall(page);
+    await prepare(page, "1 Sol Ring");
+    const d = await openGallery(page);
+    await expect(d.getByRole("status")).toHaveText("4 visuels");
+    const filters = d.getByText("Filtres", { exact: true });
+    if (size.width < 660) await filters.click();
+    const opener = d.getByRole("button", { name: /^Extension/ });
+    const field = d.getByRole("combobox", { name: "Nom, code ou numéro" });
+    const options = d.getByRole("listbox").getByRole("option");
+    await opener.click();
+    await expect(field).toBeFocused();
+    await expect(options.first()).toHaveText("Toutes");
+    const all = await options.count();
+    expect(all).toBeGreaterThan(3);
+    const panel = await field.locator("..").boundingBox();
+    expect(panel?.x).toBeGreaterThanOrEqual(0);
+    expect((panel?.x ?? 0) + (panel?.width ?? 0)).toBeLessThanOrEqual(size.width);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+    // La liste se réduit à chaque lettre : code, nom partiel, puis rien.
+    await field.fill("2E");
+    await expect(options).toHaveText([/Unlimited Edition/]);
+    await field.fill("horizons");
+    await expect(options).toHaveText([/Modern Horizons/]);
+    await field.fill("introuvable");
+    await expect(options).toHaveCount(0);
+    await expect(d.getByText("Aucune extension ne correspond.")).toBeVisible();
+
+    // Échap ferme la liste, pas la fenêtre, et ne change rien.
+    await page.keyboard.press("Escape");
+    await expect(field).toHaveCount(0);
+    await expect(d).toBeVisible();
+    await expect(opener).toBeFocused();
+    await expect(d.getByRole("status")).toHaveText("4 visuels");
+
+    await page.keyboard.press("Enter");
+    await field.fill("mh1");
+    await page.keyboard.press("Enter");
+    await expect(opener).toHaveAccessibleName("Extension Modern Horizons");
+    await expect(d.getByRole("status")).toHaveText("1 visuel sur 4");
+    await opener.click();
+    await options.first().click();
+    await expect(d.getByRole("status")).toHaveText("4 visuels");
+  });
 
 test("Filtres E5+E6 : Ctrl + Entrée applique, ouvre la suivante avec les mêmes filtres, puis ferme", async ({
   page,
@@ -941,7 +996,8 @@ test("Au hasard : un visuel différent par exemplaire, parmi ceux que les filtre
   expect([after[0], after[1], after[3]]).toEqual([before[0], before[1], before[3]]);
 
   // Avec un filtre, le tirage reste dans ce qui est affiché.
-  await d.getByLabel("Extension").fill("2ED");
+  await d.getByRole("button", { name: "Extension Toutes" }).click();
+  await d.getByRole("option", { name: "Unlimited Edition" }).click();
   await expect(d.getByRole("status")).toHaveText("1 visuel sur 4");
   await all.click();
   expect(new Set(await copyImages(page)).size).toBe(1);

@@ -262,7 +262,7 @@ export function PrintingGallery({
           />
           <PrintingFiltersPanel
             filters={filters}
-            sources={[...new Set(printings.map(({ source }) => source))]}
+            printings={printings}
             name={card.name}
             onFilters={onFilters}
           />

@@ -33,7 +33,7 @@ export type PrintingFilters = {
   fullArt: boolean;
   foil: boolean;
   highRes: boolean;
-  /** Nom ou code d'extension, sans tenir compte de la casse ni des accents. */
+  /** Code de l'extension choisie ; vide pour toutes. */
   set: string;
 };
 
@@ -46,7 +46,8 @@ export const NO_FILTERS: PrintingFilters = {
   set: "",
 };
 
-const fold = (text: string) =>
+/** Sans casse, accents ni espaces autour. */
+export const fold = (text: string) =>
   text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
@@ -83,8 +84,6 @@ export function filterPrintings(printings: Printing[], filters: PrintingFilters)
       (!fullArt || fullArt.has(printKey(printing))) &&
       (!foil || foil.has(printKey(printing))) &&
       (!filters.highRes || printing.highRes !== false) &&
-      (set === "" ||
-        fold(printing.card.set).startsWith(set) ||
-        fold(printing.setName).includes(set)),
+      (set === "" || fold(printing.card.set) === set),
   );
 }

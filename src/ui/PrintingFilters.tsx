@@ -1,26 +1,30 @@
-import { useState } from "react";
-import { countFilters, type PrintingFilters } from "../domain/printing.ts";
+import { useMemo, useState } from "react";
+import { listSets } from "../domain/card-set.ts";
+import { countFilters, type Printing, type PrintingFilters } from "../domain/printing.ts";
 import { type ImageSource, SOURCE_NAMES } from "../domain/source.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./PrintingFilters.module.css";
+import { SetPicker } from "./SetPicker.tsx";
 
 /** Sur un petit écran, les filtres laissent d'abord la place aux visuels. */
 const ROOMY = "(min-width: 41.3125rem) and (min-height: 37.5rem)";
 
 export function PrintingFiltersPanel({
   filters,
-  sources,
+  printings,
   name,
   onFilters,
 }: {
   filters: PrintingFilters;
-  /** Celles qui ont donné au moins un visuel. */
-  sources: ImageSource[];
+  /** Tous les visuels reçus, avant les filtres. */
+  printings: Printing[];
   name: string;
   onFilters: (filters: PrintingFilters) => void;
 }) {
   const { filters: texts, langNames } = useTexts().duplicator.gallery;
   const [openAtFirst] = useState(() => window.matchMedia(ROOMY).matches);
+  const sources = [...new Set(printings.map(({ source }) => source))];
+  const sets = useMemo(() => listSets(printings), [printings]);
   return (
     <details className={styles.filters} open={openAtFirst}>
       <summary>{texts.title(countFilters(filters))}</summary>
@@ -60,15 +64,11 @@ export function PrintingFiltersPanel({
             </select>
           </label>
         )}
-        <label>
-          {texts.set}
-          <input
-            autoComplete="off"
-            onChange={(event) => onFilters({ ...filters, set: event.target.value })}
-            type="search"
-            value={filters.set}
-          />
-        </label>
+        <SetPicker
+          onChoose={(set) => onFilters({ ...filters, set })}
+          sets={sets}
+          value={filters.set}
+        />
         {(["fullArt", "foil", "highRes"] as const).map((trait) => (
           <label key={trait}>
             <input

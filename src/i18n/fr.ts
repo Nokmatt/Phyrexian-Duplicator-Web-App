@@ -179,6 +179,9 @@ export type Texts = {
         foil: string;
         highRes: string;
         set: string;
+        setSearch: string;
+        setNone: string;
+        setDetail: (code: string, numbers: string) => string;
         none: string;
         clear: string;
         searchScryfall: string;
@@ -481,6 +484,9 @@ export const fr = {
         foil: "Foil",
         highRes: "Image nette",
         set: "Extension",
+        setSearch: "Nom, code ou numéro",
+        setNone: "Aucune extension ne correspond.",
+        setDetail: (code: string, numbers: string) => `${code} · n° ${numbers}`,
         none: "Aucun visuel ne correspond aux filtres.",
         clear: "Effacer les filtres",
         searchScryfall: "Chercher sur Scryfall",
