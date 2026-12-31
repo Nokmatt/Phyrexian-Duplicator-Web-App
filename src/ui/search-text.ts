@@ -1,13 +1,14 @@
 import type { CardSearch } from "../app/printings-queue.ts";
-import { SOURCE_NAMES } from "../domain/source.ts";
+import { type ImageSource, SOURCE_NAMES } from "../domain/source.ts";
 import type { Texts } from "../i18n/fr.ts";
 
 /** « Gatherer · français · page 1 sur 2 · Sol Ring » : la dernière étape de cette carte. */
 export function describeSearch({ card, last, ...halves }: CardSearch, texts: Texts["duplicator"]) {
   // Une source finie n'a plus rien à dire : l'autre, encore en lecture, prend la parole.
-  const other = last === "scryfall" ? "gatherer" : "scryfall";
-  const source =
-    halves[last].status !== "running" && halves[other].status === "running" ? other : last;
+  const isRunning = (source: ImageSource) => halves[source].status === "running";
+  const source = isRunning(last)
+    ? last
+    : ((["gatherer", "scryfall"] as const).find(isRunning) ?? last);
   const page = halves[source].page;
   return [
     SOURCE_NAMES[source],

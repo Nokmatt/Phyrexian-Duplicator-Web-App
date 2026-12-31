@@ -2,7 +2,15 @@ import * as v from "valibot";
 import { CARD_IMAGE_ORIGIN, type Card, type CardPart } from "../domain/card.ts";
 import { MANA_COST_PATTERN } from "../domain/mana.ts";
 
-export type CardRequest = { name: string; set?: string | undefined; number?: string | undefined };
+export type CardRequest = {
+  name: string;
+  set?: string | undefined;
+  number?: string | undefined;
+  /** Une ligne de la section Jetons. */
+  isToken?: boolean | undefined;
+  /** Le jeton exact, quand il est déjà connu : plusieurs portent parfois le même nom. */
+  oracleId?: string | undefined;
+};
 export type CardLookupResult = {
   request: CardRequest;
   card: Card | null;
@@ -20,7 +28,7 @@ export type LookupOptions = {
 /** Ce que la recherche fait en ce moment. `from` et `to` comptent les cartes, à partir de 1. */
 export type SearchStep =
   | {
-      kind: "lookup" | "french" | "name" | "flavor" | "edition";
+      kind: "lookup" | "french" | "name" | "flavor" | "edition" | "token";
       from: number;
       to: number;
       total: number;
@@ -178,6 +186,15 @@ const isBetterFrench = (candidate: ValidCard, current: ValidCard): boolean => {
   const currentHigh = current.imageStatus === "highres_scan";
   if (candidateHigh !== currentHigh) return candidateHigh;
   return (candidate.releasedAt ?? "") > (current.releasedAt ?? "");
+};
+
+/** Le jeton simple avant celui qui a un autre jeton au dos, puis le français, puis le meilleur. */
+const isBetterToken = (name: string, candidate: ValidCard, current: ValidCard): boolean => {
+  const isSimple = ({ fullNames }: ValidCard) =>
+    fullNames.some((fullName) => nameKey(fullName) === nameKey(name));
+  if (isSimple(candidate) !== isSimple(current)) return isSimple(candidate);
+  if (candidate.card.lang !== current.card.lang) return candidate.card.lang === "fr";
+  return isBetterFrench(candidate, current);
 };
 
 /** Un coût absent ou mal écrit reste inconnu : on n'en invente pas. */
@@ -350,7 +367,7 @@ const requestKey = (request: CardRequest): string =>
       `set:${request.set.toLowerCase()}:${request.number}:${nameKey(request.name)}`
     : request.set
       ? `set-name:${request.set.toLowerCase()}:${nameKey(request.name)}`
-      : `name:${nameKey(request.name)}`;
+      : `${request.isToken ? "token" : "name"}:${request.oracleId ?? ""}:${nameKey(request.name)}`;
 
 const isRequested = (request: CardRequest): boolean => Boolean(request.set);
 
@@ -368,7 +385,7 @@ export async function findCards(
   });
   /** Annonce un groupe de `size` cartes, à partir de la position `start` dans `cards`. */
   const announce = (
-    kind: "lookup" | "french" | "name" | "flavor" | "edition",
+    kind: "lookup" | "french" | "name" | "flavor" | "edition" | "token",
     cards: Request[],
     start = 0,
     size = cards.length,
@@ -410,7 +427,11 @@ export async function findCards(
       });
     }
   }
-  const pending = [...unique.values()].filter((entry) => firstFace(entry.request.name) !== "");
+  const named = [...unique.values()].filter((entry) => firstFace(entry.request.name) !== "");
+  // Un jeton sans extension se cherche à part : son nom désigne parfois aussi une vraie carte.
+  const isTokenName = (entry: Request) => entry.request.isToken === true && !entry.requested;
+  const tokens = named.filter(isTokenName);
+  const pending = named.filter((entry) => !isTokenName(entry));
 
   /** Tous les tirages français imprimables qui répondent à la recherche, page après page. */
   const searchFrench = async (
@@ -481,7 +502,8 @@ export async function findCards(
   const requestedCount = pending.filter((entry) => entry.requested).length;
   const laterSteps =
     batches(pending.length - requestedCount, FRENCH_BATCH_SIZE) +
-    batches(requestedCount, FRENCH_BATCH_SIZE);
+    batches(requestedCount, FRENCH_BATCH_SIZE) +
+    tokens.length;
   for (let start = 0; start < identifiers.length; start += BATCH_SIZE) {
     // Un nom à barre est demandé deux fois : la position en cartes reste une bonne approximation.
     announce("lookup", pending, Math.min(start, pending.length - 1), BATCH_SIZE);
@@ -668,6 +690,29 @@ export async function findCards(
       ).card;
     }
     advance(left);
+  }
+
+  for (const [index, entry] of tokens.entries()) {
+    announce("token", tokens, index, 1);
+    const { name, oracleId } = entry.request;
+    const identity = oracleId ? `oracleid:${oracleId}` : exactName(name);
+    const params = new URLSearchParams({
+      unique: "prints",
+      include_multilingual: "true",
+      include_extras: "true",
+      q: `${identity} is:token (lang:fr or lang:en) -is:digital`,
+    });
+    const { data } = await request(`${API}/search?${params}`);
+    const best = data
+      .map(toCard)
+      .filter((valid) => valid !== null && matchLevel(name, valid) > 0)
+      .reduce<ValidCard | null>(
+        (chosen, valid) =>
+          valid && (!chosen || isBetterToken(name, valid, chosen)) ? valid : chosen,
+        null,
+      );
+    if (best) apply(entry, best);
+    advance(tokens.length - index - 1);
   }
 
   options.onProgress?.(1);

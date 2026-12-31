@@ -68,6 +68,7 @@ export type Texts = {
       name: string;
       flavor: string;
       edition: string;
+      token: string;
       position: (from: number, to: number, total: number) => string;
       page: (number: number, total: number) => string;
       pause: (seconds: number) => string;
@@ -242,7 +243,7 @@ export type Texts = {
     stopped: string;
     changed: string;
     failed: string;
-    failedGatherer: string;
+    failedHelper: string;
   };
 };
 
@@ -303,6 +304,7 @@ export const fr = {
       name: "Recherche par nom",
       flavor: "Noms alternatifs",
       edition: "Éditions demandées, en français",
+      token: "Jetons",
       position: (from: number, to: number, total: number) =>
         from === to ? `carte ${from} sur ${total}` : `cartes ${from} à ${to} sur ${total}`,
       page: (number: number, total: number) => `page ${number} sur ${total}`,
@@ -371,7 +373,8 @@ export const fr = {
       noOther: "Aucune autre édition trouvée.",
       error: "La recherche des éditions a échoué. Les visuels déjà reçus restent utilisables.",
       gathererError: "Gatherer ne répond pas.",
-      gathererAbsent: "Gatherer n'a pas cette carte : seuls les visuels de Scryfall sont proposés.",
+      gathererAbsent:
+        "Gatherer n'a pas cette carte : seuls les visuels des autres sources sont proposés.",
       applyNext: "Appliquer et suivante",
       filtered: (shown: number, total: number, searching: boolean) =>
         `${shown} ${shown > 1 ? "visuels" : "visuel"} sur ${total}${searching ? ", recherche en cours" : ""}`,
@@ -529,7 +532,7 @@ export const fr = {
     stopped: "Création arrêtée.",
     changed: "La liste a changé pendant la création : relance le PDF.",
     failed: "Le PDF n'a pas pu être créé. La liste est conservée : réessaie dans un instant.",
-    failedGatherer:
-      "Ce deck contient des visuels de Gatherer. Ouvre le site avec son lanceur pour créer le PDF.",
+    failedHelper:
+      "Ce deck contient des visuels de Gatherer ou de Wizards. Ouvre le site avec son lanceur pour créer le PDF.",
   },
 } as const;

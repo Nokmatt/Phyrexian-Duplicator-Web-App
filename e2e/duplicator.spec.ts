@@ -24,7 +24,8 @@ async function mockScryfall(page: Page, { status = 200, delay = 0 } = {}) {
     if (network.status !== 200) return route.fulfill({ status: network.status, json: {} });
     if (route.request().url().includes("/search")) {
       const q = new URL(route.request().url()).searchParams.get("q") ?? "";
-      const data = q.includes("Sol Ring") ? [rawCard("Sol Ring")] : [];
+      const token = q.includes("is:token") && /!"([^"]+)"/.exec(q)?.[1];
+      const data = token ? [rawCard(token)] : q.includes("Sol Ring") ? [rawCard("Sol Ring")] : [];
       return route.fulfill({ status: 200, json: { data } });
     }
     const { identifiers } = route.request().postDataJSON() as {

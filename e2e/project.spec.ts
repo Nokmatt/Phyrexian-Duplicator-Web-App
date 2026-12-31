@@ -17,6 +17,8 @@ function rawCard(name: string, set = "cmm", number = "1") {
 async function mockScryfall(page: Page, counter: { requests: number }) {
   await page.route("https://api.scryfall.com/**", async (route) => {
     counter.requests += 1;
+    // La recherche des éditions, en arrière-plan, passe par une simple lecture.
+    if (route.request().method() === "GET") return route.fulfill({ status: 404, json: {} });
     const { identifiers } = route.request().postDataJSON() as {
       identifiers: Array<{ name?: string; set?: string; collector_number?: string }>;
     };

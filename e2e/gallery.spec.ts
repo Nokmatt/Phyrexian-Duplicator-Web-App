@@ -552,7 +552,7 @@ for (const status of [200, 404]) {
     await expect(editionLine(page)).toContainText("Gatherer");
     await page.getByRole("button", { name: "Créer le PDF" }).click();
     await expect(page.getByRole("alert")).toHaveText(
-      "Ce deck contient des visuels de Gatherer. Ouvre le site avec son lanceur pour créer le PDF.",
+      "Ce deck contient des visuels de Gatherer ou de Wizards. Ouvre le site avec son lanceur pour créer le PDF.",
     );
   });
 }
@@ -765,4 +765,62 @@ test("Deck E8+E11 : les cartes incomplètes se relancent, l'aide absente se dit"
   await page.route(/\/aide\/etat$/, (route) => route.fulfill({ status: 404 }));
   await prepare(page, "1 Sol Ring");
   await expect(page.getByText("Gatherer n'est pas disponible ici", { exact: false })).toBeVisible();
+});
+
+const TREASURE = "3c549374-6c37-42e0-8d88-a8555d46732d";
+
+async function mockTreasure(page: Page) {
+  await page.route("https://media.wizards.com/**", (route) =>
+    route.fulfill({ path: "tests/fixtures/card.png" }),
+  );
+  await page.route(/api\.scryfall\.com.*search/, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    if (!q.includes(TREASURE)) return route.fulfill({ status: 404, json: {} });
+    const token = { ...rawCard("Treasure", "tcmm", "9"), oracle_id: TREASURE, layout: "token" };
+    return route.fulfill({ json: { data: [token], has_more: false } });
+  });
+}
+
+test("Jetons E2+E4+E5 : « Trésor » trouve le jeton, prend l'image française de Wizards et s'imprime", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  const helper = await mockHelper(page);
+  helper.answer = "absent";
+  await mockTreasure(page);
+  const printed: string[] = [];
+  await page.route(/\/aide\/wizards\/image\//, (route) => {
+    printed.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ path: "tests/fixtures/card.png" });
+  });
+  await prepareExactly(page, "Tokens\n3 Trésor");
+  const line = page.getByRole("listitem").filter({ hasText: "Treasure" });
+  await expect(line).toContainText("Wizards");
+  await expect(line).toContainText("FR");
+  const d = await openGallery(page, "Treasure");
+  await expect(d.getByRole("radio").first()).toHaveAccessibleName(/français$/);
+  await d.getByLabel("Source").selectOption("wizards");
+  await expect(d.getByRole("status")).toHaveText(/^\d+ visuels sur \d+$/);
+  await page.keyboard.press("Escape");
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Créer le PDF" }).click();
+  await waiting;
+  expect(printed).toHaveLength(1);
+  expect(printed[0]).toMatch(/^\/aide\/wizards\/image\/\d{4}\/.*fr_[0-9a-f]{10}\.png$/);
+});
+
+test("Jetons E6 : sans l'aide, l'image de Wizards s'affiche et le PDF dit quoi faire", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await mockTreasure(page);
+  await prepareExactly(page, "Tokens\n1 Trésor");
+  await expect(page.getByRole("img", { name: "Treasure" })).toHaveAttribute(
+    "src",
+    /^https:\/\/media\.wizards\.com\/.*fr_/,
+  );
+  await page.getByRole("button", { name: "Créer le PDF" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Ce deck contient des visuels de Gatherer ou de Wizards.",
+  );
 });

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { countFilters, type PrintingFilters } from "../domain/printing.ts";
-import { SOURCE_NAMES } from "../domain/source.ts";
+import { type ImageSource, SOURCE_NAMES } from "../domain/source.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./PrintingFilters.module.css";
 
@@ -9,12 +9,13 @@ const ROOMY = "(min-width: 41.3125rem) and (min-height: 37.5rem)";
 
 export function PrintingFiltersPanel({
   filters,
-  hasGatherer,
+  sources,
   name,
   onFilters,
 }: {
   filters: PrintingFilters;
-  hasGatherer: boolean;
+  /** Celles qui ont donné au moins un visuel. */
+  sources: ImageSource[];
   name: string;
   onFilters: (filters: PrintingFilters) => void;
 }) {
@@ -38,7 +39,7 @@ export function PrintingFiltersPanel({
           </select>
         </label>
         {/* Sans l'aide, une seule source : ce choix n'aurait pas de sens. */}
-        {(hasGatherer || filters.source !== "all") && (
+        {(sources.length > 1 || filters.source !== "all") && (
           <label>
             {texts.source}
             <select
@@ -48,8 +49,14 @@ export function PrintingFiltersPanel({
               value={filters.source}
             >
               <option value="all">{texts.all}</option>
-              <option value="scryfall">{SOURCE_NAMES.scryfall}</option>
-              <option value="gatherer">{SOURCE_NAMES.gatherer}</option>
+              {Object.entries(SOURCE_NAMES).map(
+                ([source, sourceName]) =>
+                  (sources.includes(source as ImageSource) || source === filters.source) && (
+                    <option key={source} value={source}>
+                      {sourceName}
+                    </option>
+                  ),
+              )}
             </select>
           </label>
         )}

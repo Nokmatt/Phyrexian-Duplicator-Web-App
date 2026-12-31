@@ -14,7 +14,7 @@ export type SourceState = {
 /** Ce qui est connu des éditions d'une carte. */
 export type CardSearch = Record<ImageSource, SourceState> & {
   card: Card;
-  /** Les deux sources réunies : tout le français, puis tout l'anglais. */
+  /** Toutes les sources réunies : tout le français, puis tout l'anglais. */
   printings: Printing[];
   /** La source qui a répondu en dernier. */
   last: ImageSource;
@@ -30,7 +30,9 @@ export type PrintingsState = {
 
 export const NO_SEARCH: PrintingsState = { cards: {}, deck: [], last: null };
 
-const SOURCES = ["scryfall", "gatherer"] as const;
+/** Lues sur le réseau, page par page : ce sont elles qui prennent du temps. */
+const READ_SOURCES = ["scryfall", "gatherer"] as const;
+const SOURCES = [...READ_SOURCES, "wizards"] as const;
 const PENDING: SourceState = { status: "pending", printings: [] };
 
 export const isSettled = ({ status }: SourceState) => status !== "pending" && status !== "running";
@@ -41,7 +43,10 @@ export function printingsKey(card: Card): string {
   return card.oracleId ? `oracle:${card.oracleId}` : `name:${card.name}`;
 }
 
-/** Une voie par source, une carte à la fois dans chaque voie. Les deux voies avancent ensemble. */
+const merge = (search: CardSearch) =>
+  sortPrintings(SOURCES.flatMap((source) => search[source].printings));
+
+/** Une voie par source, une carte à la fois dans chaque voie. Les voies avancent ensemble. */
 export function createPrintingsQueue({
   search,
   onChange,
@@ -51,10 +56,11 @@ export function createPrintingsQueue({
 }) {
   let state = NO_SEARCH;
   let onRead: ((search: CardSearch) => void) | undefined;
-  const waiting: Record<ImageSource, string[]> = { scryfall: [], gatherer: [] };
+  const waiting: Record<ImageSource, string[]> = { scryfall: [], gatherer: [], wizards: [] };
   const running: Record<ImageSource, { key: string; controller: AbortController } | null> = {
     scryfall: null,
     gatherer: null,
+    wizards: null,
   };
 
   const publish = (next: Partial<PrintingsState>) => {
@@ -66,8 +72,7 @@ export function createPrintingsQueue({
     const before = state.cards[key];
     if (!before) return;
     const card = { ...before, [source]: next, last: source };
-    if (next.printings !== before[source].printings)
-      card.printings = sortPrintings([...card.scryfall.printings, ...card.gatherer.printings]);
+    if (next.printings !== before[source].printings) card.printings = merge(card);
     publish({ cards: { ...state.cards, [key]: card }, last: key });
   };
 
@@ -113,6 +118,7 @@ export function createPrintingsQueue({
         card,
         scryfall: PENDING,
         gatherer: PENDING,
+        wizards: PENDING,
         printings: [],
         last: "scryfall",
       };
@@ -133,14 +139,9 @@ export function createPrintingsQueue({
       now.controller.abort();
       running[source] = null;
       const card = cards[now.key];
-      if (card) {
-        const other = source === "scryfall" ? card.gatherer : card.scryfall;
-        cards[now.key] = {
-          ...card,
-          [source]: PENDING,
-          printings: sortPrintings(other.printings),
-        };
-      }
+      if (!card) continue;
+      const stopped = { ...card, [source]: PENDING };
+      cards[now.key] = { ...stopped, printings: merge(stopped) };
     }
     publish({ cards, deck: [], last: null });
   };
@@ -161,7 +162,7 @@ export function createPrintingsQueue({
 
   return {
     stop,
-    /** Lit toutes les cartes d'un deck. `whenRead` reçoit chaque carte dont les deux sources ont répondu. */
+    /** Lit toutes les cartes d'un deck. `whenRead` reçoit chaque carte dont toutes les sources ont répondu. */
     startDeck(cards: Card[], whenRead?: (search: CardSearch) => void) {
       stop();
       onRead = whenRead;
@@ -203,14 +204,14 @@ export type DeckProgress = {
   value: number;
   /** La carte qui a avancé en dernier. */
   current: CardSearch | undefined;
-  failed: Record<ImageSource, number>;
+  failed: Record<(typeof READ_SOURCES)[number], number>;
   /** Vrai quand Gatherer n'a pas pu être lu, faute d'aide locale. */
   noAide: boolean;
 };
 
 export function deckProgress({ cards, deck, last }: PrintingsState): DeckProgress {
   const searches = deck.flatMap((key) => cards[key] ?? []);
-  const halves = searches.flatMap((search) => SOURCES.map((source) => search[source]));
+  const halves = searches.flatMap((search) => READ_SOURCES.map((source) => search[source]));
   const read = halves.reduce(
     (sum, half) =>
       sum + (isSettled(half) ? 1 : half.status === "running" ? (half.progress ?? 0) : 0),

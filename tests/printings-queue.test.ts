@@ -33,7 +33,7 @@ const printing = (source: ImageSource, id: string): Printing => ({
 /** Deux sources dont chaque réponse est donnée à la main. */
 function sources() {
   let state = NO_SEARCH;
-  const asked: Record<ImageSource, string[]> = { scryfall: [], gatherer: [] };
+  const asked: Record<"scryfall" | "gatherer", string[]> = { scryfall: [], gatherer: [] };
   const open: Partial<
     Record<
       ImageSource,
@@ -45,7 +45,7 @@ function sources() {
     >
   > = {};
   const search =
-    (source: ImageSource): SourceSearch =>
+    (source: "scryfall" | "gatherer"): SourceSearch =>
     (wanted, { onStep }) => {
       asked[source].push(wanted.name);
       return new Promise((end, reject) => {
@@ -53,7 +53,11 @@ function sources() {
       });
     };
   const queue = createPrintingsQueue({
-    search: { scryfall: search("scryfall"), gatherer: search("gatherer") },
+    search: {
+      scryfall: search("scryfall"),
+      gatherer: search("gatherer"),
+      wizards: async () => ({ outcome: "unknown", printings: [] }),
+    },
     onChange: (next) => {
       state = next;
     },
@@ -66,7 +70,7 @@ function sources() {
     state: () => state,
     progress: () => deckProgress(state),
     of: (name: string) => state.cards[printingsKey(card(name))] as CardSearch,
-    async answer(source: ImageSource, outcome: SourceResult["outcome"] = "done") {
+    async answer(source: "scryfall" | "gatherer", outcome: SourceResult["outcome"] = "done") {
       const name = asked[source].at(-1) ?? "";
       open[source]?.end({
         outcome,
@@ -74,7 +78,7 @@ function sources() {
       });
       await settle();
     },
-    async fail(source: ImageSource) {
+    async fail(source: "scryfall" | "gatherer") {
       open[source]?.fail();
       await settle();
     },

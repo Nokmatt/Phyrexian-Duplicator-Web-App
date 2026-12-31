@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPdf } from "../adapters/pdf-client.ts";
 import { usePrintStore } from "../app/print-store.ts";
-import { type CardFace, GATHERER_UNAVAILABLE } from "../domain/card.ts";
+import { type CardFace, HELPER_MISSING } from "../domain/card.ts";
 import { listSurfaces, MASSICOT, planPages, printProblems } from "../domain/sheet.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./ExportPanel.module.css";
@@ -16,7 +16,7 @@ const RELEASE_DELAY_MS = 10_000;
 const LIST_CHANGED = "list-changed";
 
 type Job =
-  | { state: "idle" | "stopped" | "changed" | "failed" | "failedGatherer" }
+  | { state: "idle" | "stopped" | "changed" | "failed" | "failedHelper" }
   | { state: "done"; url: string; tab: "opened" | "blocked" | "none" }
   | { state: "running"; done: number; total: number };
 type Props = {
@@ -117,8 +117,8 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
       if (signal.aborted) {
         setJob({ state: signal.reason === LIST_CHANGED ? "changed" : "stopped" });
       } else {
-        const noHelper = error instanceof Error && error.message === GATHERER_UNAVAILABLE;
-        setJob({ state: noHelper ? "failedGatherer" : "failed" });
+        const noHelper = error instanceof Error && error.message === HELPER_MISSING;
+        setJob({ state: noHelper ? "failedHelper" : "failed" });
       }
     } finally {
       controller.current = null;
@@ -135,7 +135,7 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
     stopped: texts.stopped,
     changed: texts.changed,
     failed: "",
-    failedGatherer: "",
+    failedHelper: "",
   };
 
   return (
@@ -205,7 +205,7 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
       </button>
 
       {missingCount > 0 && <p className={styles.note}>{texts.missing(missingCount)}</p>}
-      {(job.state === "failed" || job.state === "failedGatherer") && (
+      {(job.state === "failed" || job.state === "failedHelper") && (
         <p className={styles.note} role="alert">
           {texts[job.state]}
         </p>

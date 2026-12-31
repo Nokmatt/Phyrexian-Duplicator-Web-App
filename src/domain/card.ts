@@ -1,13 +1,22 @@
 /** Seule origine admise pour une image, qu'elle vienne du réseau, du stockage ou d'un fichier. */
 export const CARD_IMAGE_ORIGIN = "https://cards.scryfall.io/";
 export const GATHERER_IMAGE_ORIGIN = "https://gatherer-static.wizards.com/Cards/";
-/** Marqueur transmis à l'écran : une image Gatherer sans l'aide ne peut pas être téléchargée. */
-export const GATHERER_UNAVAILABLE = "gatherer-unavailable";
+/** Marqueur transmis à l'écran : sans l'aide, une image de Gatherer ou de Wizards ne se télécharge pas. */
+export const HELPER_MISSING = "helper-missing";
 const GATHERER_IMAGE_PATTERN =
   /^https:\/\/gatherer-static\.wizards\.com\/Cards\/medium\/[0-9a-fA-F]{64}\.png$/;
-/** Seule liste d'origines admises : Scryfall, ou Gatherer au fichier `medium/<64 hex>.png`. */
+/** Les jetons français que Wizards publie avec ses articles. */
+export const WIZARDS_IMAGE_ORIGIN = "https://media.wizards.com/";
+export const WIZARDS_PATH_PATTERN =
+  /^\d{4}\/[a-z0-9]+\/([A-Za-z0-9]{8,24}\/)?(fr|en)_[0-9a-f]{10}\.png$/;
+/** Seule liste d'origines admises. Hors de Scryfall, la forme exacte de l'adresse est exigée. */
 export function isCardImage(url: string): boolean {
-  return url.startsWith(CARD_IMAGE_ORIGIN) || GATHERER_IMAGE_PATTERN.test(url);
+  return (
+    url.startsWith(CARD_IMAGE_ORIGIN) ||
+    GATHERER_IMAGE_PATTERN.test(url) ||
+    (url.startsWith(WIZARDS_IMAGE_ORIGIN) &&
+      WIZARDS_PATH_PATTERN.test(url.slice(WIZARDS_IMAGE_ORIGIN.length)))
+  );
 }
 /**
  * Un nom imprimé et son coût, comme « {3}{B}{B} ». Coût vide : la carte n'en a pas.

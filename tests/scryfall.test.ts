@@ -936,6 +936,60 @@ describe("findCards", () => {
     expect(plain.results[0]?.flavor).toBe(false);
   });
 
+  it("Ticket 34, E1+E4+E5 : le jeton simple d'abord, puis le français, le net et le plus récent", async () => {
+    const token = (id: string, more: Record<string, unknown> = {}) =>
+      rawCard("Treasure", {
+        id,
+        layout: "token",
+        image_status: "highres_scan",
+        image_uris: images(id),
+        ...more,
+      });
+    const double = rawCard("Dinosaur // Treasure", {
+      id: "double",
+      lang: "fr",
+      image_uris: undefined,
+      card_faces: ["Dinosaur", "Treasure"].map((name) => ({ name, image_uris: images(name) })),
+    });
+    const old = token("ancien", { released_at: "2019-01-01" });
+    const recent = token("recent", { released_at: "2024-01-01" });
+    const blurry = token("flou", { released_at: "2025-01-01", image_status: "lowres" });
+    const french = token("francais", { lang: "fr", released_at: "2018-01-01" });
+    const ask = async (...cards: unknown[]) => {
+      const { results } = await findCards(
+        [{ name: "Treasure", isToken: true }],
+        fakeScryfall(list(...cards)),
+      );
+      return results[0]?.card?.id;
+    };
+    expect(await ask(double, old, blurry, recent)).toBe("recent");
+    expect(await ask(double, recent, french)).toBe("francais");
+    expect(await ask(double)).toBe("double");
+    expect(await ask()).toBeUndefined();
+  });
+
+  it("Ticket 34, E2+E6 : une requête par jeton, et le même nom ailleurs reste une carte", async () => {
+    const token = rawCard("Treasure", { id: "jeton", layout: "token", image_uris: images("t") });
+    const api = fakeScryfall(list(), list(), list(), list(token));
+    const { results } = await findCards(
+      [
+        { name: "Treasure" },
+        { name: "Treasure", isToken: true },
+        { name: "treasure", isToken: true },
+      ],
+      api,
+    );
+    expect(results.map(({ card }) => card?.id)).toEqual([undefined, "jeton", "jeton"]);
+    const urls = api.fetch.mock.calls.map(([url]) => decodeURIComponent(String(url)));
+    expect(urls.filter((url) => url.includes("is:token"))).toHaveLength(1);
+  });
+
+  it("Ticket 37, E4 : un jeton déjà identifié se cherche par son oracleId", async () => {
+    const api = fakeScryfall(list());
+    await findCards([{ name: "Treasure", isToken: true, oracleId: "o-1" }], api);
+    expect(decodeURIComponent(String(api.fetch.mock.calls[0]?.[0]))).toContain("oracleid:o-1");
+  });
+
   it("une liste vide ou un nom vide ne fait aucune requête", async () => {
     const api = fakeScryfall();
     expect(await findCards([], api)).toEqual({ results: [] });

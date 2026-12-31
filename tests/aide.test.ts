@@ -398,6 +398,30 @@ test("E4 : l'image est relue sur gatherer-static et renvoyée en PNG", async () 
   }
 });
 
+test("Ticket 37, E5 : l'aide relit une image de Wizards, et refuse toute autre adresse", async () => {
+  const started = await start(
+    () => new Response("image", { headers: { "Content-Type": "image/png" } }),
+  );
+  try {
+    for (const path of ["2023/lci/fr_4f1e1b404a.png", "2025/fin/d7HaGQos5Ezg/en_72686647b6.png"]) {
+      const response = await fetch(`${started.base}/aide/wizards/image/${path}`);
+      expect(response.headers.get("content-type")).toBe("image/png");
+      expect(started.calls.at(-1)).toBe(`https://media.wizards.com/${path}`);
+    }
+    for (const bad of [
+      "2023/lci/4f1e1b404a.png",
+      "2023/lci/fr_4f1e1b404a.jpg",
+      "2023/%2e%2e/fr_4f1e1b404a.png",
+      "2023/lci/fr_4f1e1b404a.png/x",
+      "https://ailleurs.test/fr_4f1e1b404a.png",
+    ])
+      expect((await fetch(`${started.base}/aide/wizards/image/${bad}`)).status).toBe(400);
+    expect(started.calls).toHaveLength(2);
+  } finally {
+    await started.close();
+  }
+});
+
 test("E4 : un nom d'image invalide rend 400 sans appeler Gatherer", async () => {
   const started = await start();
   try {

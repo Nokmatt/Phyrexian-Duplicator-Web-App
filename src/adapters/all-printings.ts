@@ -3,6 +3,7 @@ import type { Printing } from "../domain/printing.ts";
 import type { ImageSource } from "../domain/source.ts";
 import { GathererError, hasAide, listGathererPrintings } from "./gatherer.ts";
 import { listPrintings } from "./printings.ts";
+import { listWizardsPrintings } from "./wizards-tokens.ts";
 
 export type GathererPage = { lang: "fr" | "en"; page: number; pages: number };
 
@@ -54,7 +55,15 @@ const searchGatherer: SourceSearch = async (card, { signal, onStep }) => {
   }
 };
 
+/** Un catalogue déjà rangé sur le site : tout arrive d'un coup, et seuls des jetons y sont. */
+const searchWizards: SourceSearch = async (card) => {
+  // Un complément : sans ce catalogue, la carte reste complète chez les deux autres.
+  const printings = await listWizardsPrintings(card).catch(() => []);
+  return { outcome: printings.length > 0 ? "done" : "unknown", printings };
+};
+
 export const searchSource: Record<ImageSource, SourceSearch> = {
   scryfall: searchScryfall,
   gatherer: searchGatherer,
+  wizards: searchWizards,
 };

@@ -21,7 +21,18 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const CACHE_MAX = 3000;
 const PAGE_PATTERN = /^[1-9][0-9]{0,2}$/;
 const SLUG_PATTERN = /^[a-z0-9-]{1,200}$/;
-const IMAGE_PATTERN = /^\/aide\/gatherer\/image\/medium\/([0-9a-fA-F]{64})\.png$/;
+/** Les seules images relues, avec leur adresse exacte. */
+const IMAGES = [
+  {
+    pattern: /^\/aide\/gatherer\/image\/(medium\/[0-9a-fA-F]{64}\.png)$/,
+    origin: "https://gatherer-static.wizards.com/Cards/",
+  },
+  {
+    pattern:
+      /^\/aide\/wizards\/image\/(\d{4}\/[a-z0-9]+\/(?:[A-Za-z0-9]{8,24}\/)?(?:fr|en)_[0-9a-f]{10}\.png)$/,
+    origin: "https://media.wizards.com/",
+  },
+];
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -317,13 +328,13 @@ export function createAide(options: AideOptions): import("node:http").Server {
         }
         return;
       }
-      const imageMatch = IMAGE_PATTERN.exec(path);
-      if (imageMatch !== null) {
+      const image = IMAGES.flatMap(({ pattern, origin }) => {
+        const file = pattern.exec(path)?.[1];
+        return file === undefined ? [] : `${origin}${file}`;
+      })[0];
+      if (image !== undefined) {
         try {
-          const response = await gathererFetch(
-            `https://gatherer-static.wizards.com/Cards/medium/${imageMatch[1]}.png`,
-            "image/png",
-          );
+          const response = await gathererFetch(image, "image/png");
           if (response.status !== 200) throw new Error("Gatherer indisponible");
           res.writeHead(200, {
             "Content-Type": "image/png",
@@ -335,7 +346,7 @@ export function createAide(options: AideOptions): import("node:http").Server {
         }
         return;
       }
-      if (path.startsWith("/aide/gatherer/image/")) {
+      if (/^\/aide\/(gatherer|wizards)\/image\//.test(path)) {
         sendJson(res, 400, { erreur: "image" });
         return;
       }

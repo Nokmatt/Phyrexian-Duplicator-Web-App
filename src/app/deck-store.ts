@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { projectStore } from "../adapters/project-store.ts";
-import { findCards, type SearchStep } from "../adapters/scryfall.ts";
+import { type CardRequest, findCards, type SearchStep } from "../adapters/scryfall.ts";
+import { findFrenchToken } from "../adapters/wizards-tokens.ts";
 import type { Card } from "../domain/card.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
 import {
@@ -70,14 +71,22 @@ const settledLines = new Set<number>();
 const cardToSearch = ({ line, card }: DeckEntry): Card =>
   card ?? { id: "", name: line.name, set: "", number: "", lang: "", faces: [] };
 
+async function toRequest({ name, set, number, section }: DeckLine): Promise<CardRequest> {
+  if (section !== "tokens") return { name, set, number };
+  // « Trésor » se cherche sous son nom anglais. Une extension écrite désigne déjà le jeton.
+  return { name, set, number, isToken: true, ...(set ? {} : await findFrenchToken(name)) };
+}
+
 /** Une fois les deux sources lues : le français le plus récent, ou l'anglais si la carte manquait. */
 function takeBetterPrinting({ card: searched, printings }: CardSearch) {
-  const best = printings[0];
+  // Une carte absente ne prend que Gatherer : par son nom seul, Scryfall rendrait aussi un jeton.
+  const isMissing = searched.faces.length === 0;
+  const best = isMissing ? printings.find(({ source }) => source === "gatherer") : printings[0];
   if (!best) return;
   const isBetter = (entry: DeckEntry) =>
     !settledLines.has(entry.line.line) &&
     printingsKey(cardToSearch(entry)) === printingsKey(searched) &&
-    (entry.card === null || (entry.card.lang !== "fr" && best.card.lang === "fr"));
+    (isMissing ? entry.card === null : entry.card?.lang !== "fr" && best.card.lang === "fr");
   const { entries } = useDeckStore.getState();
   if (!entries.some(isBetter)) return;
   useDeckStore.setState({
@@ -248,18 +257,15 @@ export const useDeckStore = create<DeckState>((set) => ({
       entries: lines.map(initial),
     });
     try {
-      const { results } = await findCards(
-        lines.map((line) => ({ name: line.name, set: line.set, number: line.number })),
-        {
-          signal,
-          onStep: (searchStep) => {
-            if (!signal.aborted) set({ searchStep });
-          },
-          onProgress: (searchProgress) => {
-            if (!signal.aborted) set({ searchProgress });
-          },
+      const { results } = await findCards(await Promise.all(lines.map(toRequest)), {
+        signal,
+        onStep: (searchStep) => {
+          if (!signal.aborted) set({ searchStep });
         },
-      );
+        onProgress: (searchProgress) => {
+          if (!signal.aborted) set({ searchProgress });
+        },
+      });
       if (signal.aborted) return;
       const entries = lines.map((line, index) => ({
         ...initial(line),

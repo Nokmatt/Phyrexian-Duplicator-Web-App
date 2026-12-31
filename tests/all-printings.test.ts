@@ -116,7 +116,8 @@ describe("toutes les éditions d'une carte", () => {
     const pages = states.flatMap(({ gatherer }) => gatherer.page ?? []);
     expect(pages).toContainEqual({ lang: "fr", page: 1, pages: 1 });
     expect(pages).toContainEqual({ lang: "en", page: 1, pages: 1 });
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    const asked = fetchMock.mock.calls.filter(([url]) => !String(url).includes("/catalogues/"));
+    expect(asked).toHaveLength(4);
   });
 
   it("E1: sans l'aide, aucune requête Gatherer", async () => {
