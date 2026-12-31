@@ -224,8 +224,7 @@
 
 /* Toute l'image est le bouton : aucun fond, même au survol, sinon il cacherait la carte.
    Le cadre de saisie est dedans : l'image coupe ce qui dépasse. */
-.art button,
-.art button:hover {
+.art button {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -284,6 +283,10 @@
   color: var(--text-muted);
   font-size: 1.1875rem;
   line-height: 1;
+}
+
+.art button:hover {
+  background: none;
 }
 
 .controls button:hover {
