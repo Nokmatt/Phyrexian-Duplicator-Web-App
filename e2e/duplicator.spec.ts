@@ -463,3 +463,111 @@ test("E7 : un type actif passé à 0 garde son bouton", async ({ page }) => {
     "true",
   );
 });
+
+test("39 E1 : ouvrir un .txt remplace la liste et propose de reprendre l'ancienne", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await list(page).fill("1 Island");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "deck.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("4 Sol Ring\n2 Island"),
+  });
+  await expect(list(page)).toHaveValue("4 Sol Ring\n2 Island");
+  await page.getByRole("button", { name: "Reprendre l'ancienne liste" }).click();
+  await expect(list(page)).toHaveValue("1 Island");
+});
+
+test("39 E1 : un CSV Quantity,Card Name devient une liste", async ({ page }) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "deck.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from('Quantity,Card Name\n4,"Sol Ring"\n1,Island'),
+  });
+  await expect(list(page)).toHaveValue("4 Sol Ring\n1 Island");
+  await expect(page.getByRole("button", { name: "Reprendre l'ancienne liste" })).toHaveCount(0);
+});
+
+test("39 E2 : déposer un fichier sur le champ le charge", async ({ page }) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await page.locator("#deck-list").waitFor();
+  await page.evaluate(() => {
+    const field = document.querySelector("#deck-list") as HTMLTextAreaElement;
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["2 Island"], "deck.dec", { type: "text/plain" }));
+    field.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true }));
+  });
+  await expect(list(page)).toHaveValue("2 Island");
+});
+
+test("39 E3 : la reprise disparaît à la prochaine préparation", async ({ page }) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await list(page).fill("1 Island");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "deck.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("4 Sol Ring"),
+  });
+  await expect(page.getByRole("button", { name: "Reprendre l'ancienne liste" })).toBeVisible();
+  await button(page).click();
+  await expect(page.getByRole("button", { name: "Reprendre l'ancienne liste" })).toHaveCount(0);
+});
+
+test("39 E4 : un fichier vide ou non-texte ne change pas la liste", async ({ page }) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await list(page).fill("1 Island");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "vide.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(""),
+  });
+  await expect(page.getByRole("alert")).toHaveText(
+    "Le fichier est vide : la liste n'a pas changé.",
+  );
+  await expect(list(page)).toHaveValue("1 Island");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "image.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
+  });
+  await expect(page.getByRole("alert")).toContainText("n'est pas un texte de liste");
+  await expect(list(page)).toHaveValue("1 Island");
+});
+
+test("39 E3 : la reprise se fait au clavier", async ({ page }) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await list(page).fill("1 Island");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "deck.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("4 Sol Ring"),
+  });
+  const restore = page.getByRole("button", { name: "Reprendre l'ancienne liste" });
+  await restore.focus();
+  await page.keyboard.press("Enter");
+  await expect(list(page)).toHaveValue("1 Island");
+});
+
+test("39 : un Reset oublie aussi l'ancienne liste", async ({ page }) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await list(page).fill("1 Island");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "deck.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("4 Sol Ring"),
+  });
+  await expect(list(page)).toHaveValue("4 Sol Ring");
+  await page.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Confirmer" }).click();
+  await expect(list(page)).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Reprendre l'ancienne liste" })).toHaveCount(0);
+});

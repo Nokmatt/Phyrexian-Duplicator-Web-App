@@ -58,6 +58,11 @@ export type Texts = {
     commander: (names: string) => string;
     listChanged: string;
     listHint: string;
+    openFile: string;
+    openFileHint: string;
+    restorePrevious: string;
+    fileLoaded: string;
+    fileErrors: Record<"empty" | "tooLarge" | "notText" | "unreadable", string>;
     prepare: string;
     reset: string;
     resetHint: string;
@@ -349,6 +354,16 @@ export const fr = {
     commander: (names: string) => `Commandant : ${names}`,
     listChanged: "Liste modifiée : prépare de nouveau les visuels.",
     listHint: "Une carte par ligne, en français ou en anglais. Exemple : 4 Sol Ring",
+    openFile: "Ouvrir un fichier",
+    openFileHint: "Dépose un fichier .txt, .dec, .csv ou .mtga sur le champ, ou choisis-le.",
+    restorePrevious: "Reprendre l'ancienne liste",
+    fileLoaded: "Fichier chargé dans la liste.",
+    fileErrors: {
+      empty: "Le fichier est vide : la liste n'a pas changé.",
+      tooLarge: "Le fichier dépasse 1 000 000 de caractères : la liste n'a pas changé.",
+      notText: "Ce fichier n'est pas un texte de liste : la liste n'a pas changé.",
+      unreadable: "Le fichier n'a pas pu être lu : la liste n'a pas changé.",
+    },
     prepare: "Préparer les visuels",
     reset: "Reset",
     resetHint: "Vider le Duplicator",

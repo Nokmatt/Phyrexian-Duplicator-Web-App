@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { SearchStep } from "../adapters/scryfall.ts";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
 import { deckProgress } from "../app/printings-queue.ts";
@@ -8,6 +8,7 @@ import { arrange, matchesSearch, type Order } from "../domain/arrange.ts";
 import type { Card } from "../domain/card.ts";
 import { type CardGroup, cardGroup } from "../domain/card-type.ts";
 import { printRuns } from "../domain/copies.ts";
+import { csvToDeckList, readDeckFile } from "../domain/deck-file.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
 import { NO_FILTERS } from "../domain/printing.ts";
 import { isPrintGroup, type PrintChoices } from "../domain/project.ts";
@@ -63,10 +64,40 @@ function DeckForm() {
   const { text, setText, prepare, status, listOpen, reset } = useDeckStore();
   const isChanged = useDeckStore(isListChanged);
   const [isAsking, setAsking] = useState(false);
+  const [previousText, setPreviousText] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [fileLoaded, setFileLoaded] = useState(false);
+  const [isDragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
 
+  const forgetFile = () => {
+    setPreviousText(null);
+    setFileError(null);
+    setFileLoaded(false);
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    forgetFile();
     void prepare(text);
+  };
+
+  const loadFile = async (file: File) => {
+    try {
+      const result = readDeckFile(new Uint8Array(await file.arrayBuffer()));
+      if (!result.ok) {
+        setFileError(texts.fileErrors[result.reason]);
+        setFileLoaded(false);
+        return;
+      }
+      const loaded = csvToDeckList(result.text) ?? result.text;
+      setPreviousText(text.trim() === "" ? null : text);
+      setText(loaded);
+      setFileError(null);
+      setFileLoaded(true);
+    } catch {
+      setFileError(texts.fileErrors.unreadable);
+      setFileLoaded(false);
+    }
   };
 
   return (
@@ -78,14 +109,34 @@ function DeckForm() {
         {texts.listHint}
       </p>
       <textarea
-        className={styles.list}
+        className={`${styles.list} ${isDragging ? styles.dragging : ""}`}
         id="deck-list"
         aria-describedby="deck-list-hint"
         rows={12}
         spellCheck={false}
         value={text}
         onChange={(event) => setText(event.target.value)}
+        // Déposer un bout de texte garde son effet habituel : seuls les fichiers sont pris ici.
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          setDragging(false);
+          const file = event.dataTransfer.files[0];
+          if (!file) return;
+          event.preventDefault();
+          void loadFile(file);
+        }}
       />
+      {fileError && (
+        <p className={styles.error} role="alert">
+          {fileError}
+        </p>
+      )}
+      {fileLoaded && !fileError && <p role="status">{texts.fileLoaded}</p>}
       {/* Un seul bouton rouge à la fois : ici tant que les cartes ne suivent pas la liste. */}
       <div className={styles.commandsRow}>
         <div className={styles.commands}>
@@ -102,11 +153,40 @@ function DeckForm() {
           </button>
         </div>
       </div>
+      <div className={styles.fileRow}>
+        <button onClick={() => fileInput.current?.click()} title={texts.openFileHint} type="button">
+          {texts.openFile}
+        </button>
+        <input
+          ref={fileInput}
+          accept=".txt,.dec,.csv,.mtga"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void loadFile(file);
+          }}
+          type="file"
+        />
+        {previousText !== null && (
+          <button
+            onClick={() => {
+              setText(previousText);
+              setPreviousText(null);
+              setFileLoaded(false);
+            }}
+            type="button"
+          >
+            {texts.restorePrevious}
+          </button>
+        )}
+      </div>
       {isAsking && (
         <Confirm
           onCancel={() => setAsking(false)}
           onConfirm={() => {
             setAsking(false);
+            forgetFile();
             reset();
           }}
           text={texts.resetPrompt}
