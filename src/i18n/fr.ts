@@ -104,6 +104,7 @@ export type Texts = {
     printAlso: (section: string) => string;
     typeFilters: {
       clear: string;
+      reading: string;
       visible: (count: number) => string;
       groups: Record<
         | "creatures"
@@ -380,6 +381,7 @@ export const fr = {
     printAlso: (section: string) => `Imprimer aussi : ${section}`,
     typeFilters: {
       clear: "Retirer les filtres de type",
+      reading: "Lecture des types de cartes, pour les filtres",
       visible: (count: number) => `${count} ${count > 1 ? "cartes visibles" : "carte visible"}`,
       groups: {
         creatures: "Créatures",

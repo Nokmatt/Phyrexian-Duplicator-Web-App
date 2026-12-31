@@ -234,6 +234,7 @@ function Results() {
     status,
     searchProgress,
     searchStep,
+    typesProgress,
     entries,
     problems,
     pendingFocusLine,
@@ -330,6 +331,13 @@ function Results() {
             </li>
           ))}
         </ul>
+      )}
+      {status === "ready" && typesProgress !== null && (
+        <LoadingBar
+          detail={texts.typeFilters.reading}
+          label={texts.typeFilters.reading}
+          value={typesProgress}
+        />
       )}
       {status === "ready" && found.length > 0 && (
         <TypeFilters

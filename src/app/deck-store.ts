@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { findTypes } from "../adapters/card-types.ts";
 import { forgetImageSizes } from "../adapters/image-size.ts";
 import { projectStore } from "../adapters/project-store.ts";
 import { type CardRequest, findCards, type SearchStep } from "../adapters/scryfall.ts";
@@ -38,6 +39,8 @@ type DeckState = {
   searchProgress: number;
   /** Étape en cours de cette recherche. */
   searchStep: SearchStep | null;
+  /** Lecture des types d'un ancien deck, de 0 à 1 ; `null` quand il n'y en a pas. */
+  typesProgress: number | null;
   /** Texte des cartes à l'écran ; `null` s'il n'est pas connu. */
   preparedText: string | null;
   /** Liste dépliée à côté des cartes. */
@@ -116,6 +119,50 @@ function takeBetterPrinting({ card: searched, printings }: CardSearch) {
   if (!changed) return;
   useDeckStore.setState({ entries: updated });
   scheduleSave();
+}
+
+/** Arrête la préparation ou la lecture en cours. */
+function stopReading() {
+  current?.abort();
+  useDeckStore.setState({ typesProgress: null });
+}
+
+/**
+ * Un deck enregistré avant les filtres ne connaît pas le type de ses cartes.
+ * Il est lu à l'ouverture, sans toucher aux visuels ni aux quantités.
+ */
+async function completeTypes() {
+  const cards = useDeckStore
+    .getState()
+    .entries.flatMap(({ line, card }) =>
+      card && card.typeLine === undefined && line.section !== "tokens" ? [card] : [],
+    );
+  if (cards.length === 0) return;
+  stopReading();
+  current = new AbortController();
+  const { signal } = current;
+  useDeckStore.setState({ typesProgress: 0 });
+  try {
+    const typeOf = await findTypes(cards, {
+      signal,
+      onProgress: (typesProgress) => {
+        if (!signal.aborted) useDeckStore.setState({ typesProgress });
+      },
+    });
+    if (signal.aborted) return;
+    const { entries } = useDeckStore.getState();
+    const typed = entries.map((entry) => {
+      const card = entry.card && withType(entry.card, typeOf(entry.card));
+      return card === entry.card ? entry : { ...entry, card };
+    });
+    if (typed.every((entry, index) => entry === entries[index])) return;
+    useDeckStore.setState({ entries: typed });
+    scheduleSave();
+  } catch {
+    // Hors ligne : le deck reste utilisable, et les types se liront à la prochaine ouverture.
+  } finally {
+    if (!signal.aborted) useDeckStore.setState({ typesProgress: null });
+  }
 }
 
 /** Dernière révision connue, pour rejeter une écriture en retard. */
@@ -229,6 +276,7 @@ async function applyLoaded(snapshot: ProjectSnapshot): Promise<boolean> {
     saveCorrupt: false,
     externalChange: false,
   });
+  void completeTypes();
   return true;
 }
 
@@ -252,6 +300,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   status: "idle",
   searchProgress: 0,
   searchStep: null,
+  typesProgress: null,
   preparedText: null,
   listOpen: true,
   entries: [],
@@ -268,7 +317,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     scheduleSave();
   },
   prepare: async (text) => {
-    current?.abort();
+    stopReading();
     current = new AbortController();
     const { signal } = current;
     printingsQueue.stop();
@@ -391,7 +440,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   },
   openDeck: (snapshot) => {
     // Une recherche en cours concerne l'ancien deck.
-    current?.abort();
+    stopReading();
     printingsQueue.stop();
     set({
       text: snapshot.text,
@@ -406,9 +455,10 @@ export const useDeckStore = create<DeckState>((set) => ({
       saveState: "unsaved",
     });
     scheduleSave();
+    void completeTypes();
   },
   reset: () => {
-    current?.abort();
+    stopReading();
     printingsQueue.clear();
     settledLines.clear();
     forgetImageSizes();

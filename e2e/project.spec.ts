@@ -7,6 +7,7 @@ function rawCard(name: string, set = "cmm", number = "1") {
     set,
     collector_number: number,
     lang: "en",
+    type_line: "Artifact",
     image_uris: {
       normal: `https://cards.scryfall.io/normal/${encodeURIComponent(`${name}-${set}-${number}`)}.jpg`,
       png: `https://cards.scryfall.io/png/${encodeURIComponent(`${name}-${set}-${number}`)}.png`,
@@ -256,4 +257,63 @@ test("reset : arrête une préparation en cours", async ({ page }) => {
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(page.getByRole("img", { name: "Sol Ring" })).toHaveCount(0);
   await expect(list(page)).toHaveValue("");
+});
+
+test("un deck enregistré avant les filtres les retrouve à l'ouverture, sans changer", async ({
+  page,
+}) => {
+  const counter = { requests: 0 };
+  await mockScryfall(page, counter);
+  await page.goto("/");
+  await list(page).fill("4 Sol Ring");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  const filter = page.getByRole("button", { name: "Artefacts 4" });
+  await expect(filter).toBeVisible();
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  // Le même deck, gardé aussi dans « Mes decks ».
+  await page.getByRole("link", { name: "Mes decks" }).first().click();
+  await page.getByRole("button", { name: "Enregistrer le deck" }).click();
+  await page.getByLabel("Nom du deck").fill("Ancien");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByText("Deck enregistré.")).toBeVisible();
+  await page.getByRole("link", { name: "Duplicator" }).first().click();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open("phyrexian-foundry");
+        request.onsuccess = () => {
+          const transaction = request.result.transaction(["revisions", "library"], "readwrite");
+          for (const name of ["revisions", "library"]) {
+            const store = transaction.objectStore(name);
+            const all = store.getAll();
+            all.onsuccess = () => {
+              for (const record of all.result) {
+                for (const entry of record.snapshot.entries) entry.card.typeLine = undefined;
+                store.put(record);
+              }
+            };
+          }
+          transaction.oncomplete = () => {
+            request.result.close();
+            resolve();
+          };
+        };
+      }),
+  );
+  counter.requests = 0;
+  await page.reload();
+  await expect(filter).toBeVisible();
+  await expect(quantityInput(page, "Sol Ring")).toHaveValue("4");
+  expect(counter.requests).toBe(1);
+  // Les types sont gardés : la fois d'après, plus rien à lire.
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await page.reload();
+  await expect(filter).toBeVisible();
+  expect(counter.requests).toBe(1);
+
+  await page.getByRole("link", { name: "Mes decks" }).first().click();
+  await page.getByRole("button", { name: "Ouvrir" }).click();
+  await expect(filter).toBeVisible();
+  await expect(quantityInput(page, "Sol Ring")).toHaveValue("4");
+  expect(counter.requests).toBe(2);
 });

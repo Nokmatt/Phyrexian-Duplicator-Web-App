@@ -201,6 +201,7 @@ async function mockScryfall(page: Page) {
           set: "cmm",
           collector_number: "1",
           lang: "en",
+          type_line: "Artifact",
           image_uris: {
             normal: `https://cards.scryfall.io/normal/${encodeURIComponent(name)}.jpg`,
             png: `https://cards.scryfall.io/png/${encodeURIComponent(name)}.png`,

@@ -109,6 +109,7 @@ export const en: Texts = {
     printAlso: (section: string) => `Also print: ${section}`,
     typeFilters: {
       clear: "Remove type filters",
+      reading: "Reading the card types, for the filters",
       visible: (count: number) => `${count} ${count > 1 ? "cards visible" : "card visible"}`,
       groups: {
         creatures: "Creatures",

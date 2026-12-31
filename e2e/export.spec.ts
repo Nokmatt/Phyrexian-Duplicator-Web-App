@@ -300,7 +300,10 @@ test("le PDF fini s'ouvre aussi dans un nouvel onglet", async ({ page }) => {
   await mockScryfall(page);
   await prepare(page, "1 Sol Ring");
   const tab = page.waitForEvent("popup");
-  const file = page.waitForEvent("download");
+  // Sans lecteur de PDF, l'onglet des essais télécharge aussi le fichier, sous un autre nom.
+  const file = page.waitForEvent("download", (download) =>
+    download.suggestedFilename().startsWith("phyrexian-foundry"),
+  );
   await create(page).click();
   expect((await tab).isClosed()).toBe(false);
   expect((await file).suggestedFilename()).toBe("phyrexian-foundry.pdf");
