@@ -62,3 +62,31 @@ test("recto verso avec mire : le dos commun est chargé une fois, 2 pages par fe
   expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
   expect(load).toHaveBeenCalledTimes(2);
 });
+
+test("PDF E1 : quatre images au plus à la fois, dans le même ordre", async () => {
+  let active = 0;
+  let most = 0;
+  const urls = Array.from({ length: 12 }, (_, index) => `carte-${index}`);
+  const load = vi.fn(async (url: string) => {
+    active += 1;
+    most = Math.max(most, active);
+    // Les premières répondent en dernier : l'ordre ne doit pas en dépendre.
+    await new Promise((resolve) => setTimeout(resolve, url.endsWith("0") ? 20 : 1));
+    active -= 1;
+    return files.jpg ?? new Uint8Array();
+  });
+  const onProgress = vi.fn();
+  await buildPdf({ pages: pagesOf(urls), loadImage: load, onProgress });
+  expect(most).toBe(4);
+  expect(load.mock.calls.map(([url]) => url)).toEqual(urls);
+  expect(onProgress.mock.calls.map(([done]) => done)).toEqual(urls.map((_, index) => index + 1));
+});
+
+test("PDF E3 : l'erreur dit quelle image manque", async () => {
+  const failing = buildPdf({
+    pages: pagesOf(["jpg", "png", "absente"]),
+    loadImage,
+    onProgress() {},
+  });
+  await expect(failing).rejects.toMatchObject({ url: "absente" });
+});

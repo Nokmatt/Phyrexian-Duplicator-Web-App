@@ -398,6 +398,8 @@ export const en: Texts = {
     stopped: "Creation stopped.",
     changed: "The list changed during creation: create the PDF again.",
     failed: "The PDF could not be created. The list is kept: try again in a moment.",
+    failedCard: (name) =>
+      `The PDF could not be created: the image of “${name}” is missing. Try again in a moment, or choose another visual for this card.`,
     failedHelper:
       "This deck contains Gatherer visuals. Open the site with its launcher to create the PDF.",
   },

@@ -16,6 +16,8 @@ export type PdfInput = {
 
 /** Trait de la mire et demi-hauteur de ses bouts, en points. */
 const RULER = { width: 0.5, tick: 3 };
+/** Images téléchargées en même temps. */
+const READ_AHEAD = 4;
 const PNG_START = [0x89, 0x50, 0x4e, 0x47];
 const JPEG_START = [0xff, 0xd8, 0xff];
 
@@ -30,6 +32,15 @@ function embed(pdf: Pdf, bytes: Uint8Array): Promise<PDFImage> {
   throw new Error("Format d'image non pris en charge");
 }
 
+/** Une image refusée ou impossible à lire, avec son adresse pour nommer la carte. */
+export class ImageError extends Error {
+  readonly url: string;
+  constructor(url: string, cause: unknown) {
+    super(cause instanceof Error ? cause.message : "Image illisible", { cause });
+    this.url = url;
+  }
+}
+
 /** Fabrique le PDF complet, ou échoue : jamais de document avec une image manquante. */
 export async function buildPdf({ pages, loadImage, onProgress }: PdfInput): Promise<Uint8Array> {
   if (pages.length === 0) throw new Error("Aucune page à imprimer");
@@ -40,9 +51,24 @@ export async function buildPdf({ pages, loadImage, onProgress }: PdfInput): Prom
     ...new Set(pages.flatMap(({ placements }) => placements.map(({ imageUrl }) => imageUrl))),
   ];
   const images = new Map<string, PDFImage>();
-  // Une image à la fois : la mémoire reste bornée, même avec un gros deck.
-  for (const url of urls) {
-    images.set(url, await embed(pdf, await loadImage(url)));
+  // Quelques images d'avance, jamais plus : la mémoire reste bornée, même avec un gros deck.
+  const ahead: Promise<Uint8Array>[] = [];
+  const start = (index: number) => {
+    const url = urls[index];
+    if (url === undefined) return;
+    const loading = loadImage(url);
+    // L'échec se lit à son tour, plus bas : d'ici là, il ne doit pas passer pour oublié.
+    loading.catch(() => {});
+    ahead.push(loading);
+  };
+  for (let index = 0; index < READ_AHEAD; index += 1) start(index);
+  for (const [index, url] of urls.entries()) {
+    try {
+      images.set(url, await embed(pdf, (await ahead.shift()) ?? new Uint8Array()));
+    } catch (error) {
+      throw new ImageError(url, error);
+    }
+    start(index + READ_AHEAD);
     onProgress(images.size, urls.length);
   }
   for (const { placements, marks, ruler } of pages) {

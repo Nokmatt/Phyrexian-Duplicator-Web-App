@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPdf } from "../adapters/pdf-client.ts";
+import { createPdf, PdfError } from "../adapters/pdf-client.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { usePrintStore } from "../app/print-store.ts";
 import { type CardFace, HELPER_MISSING } from "../domain/card.ts";
@@ -18,7 +18,8 @@ const RELEASE_DELAY_MS = 10_000;
 const LIST_CHANGED = "list-changed";
 
 type Job =
-  | { state: "idle" | "stopped" | "changed" | "failed" | "failedHelper" }
+  | { state: "idle" | "stopped" | "changed" | "failedHelper" }
+  | { state: "failed"; cardName?: string | undefined }
   | { state: "done"; url: string; tab: "opened" | "blocked" | "none" }
   | { state: "running"; done: number; total: number };
 type Props = {
@@ -120,7 +121,11 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
         setJob({ state: signal.reason === LIST_CHANGED ? "changed" : "stopped" });
       } else {
         const noHelper = error instanceof Error && error.message === HELPER_MISSING;
-        setJob({ state: noHelper ? "failedHelper" : "failed" });
+        const imageUrl = error instanceof PdfError ? error.imageUrl : undefined;
+        const cardName = entries
+          .flatMap(({ faces }) => faces)
+          .find(({ originalUrl }) => originalUrl === imageUrl)?.name;
+        setJob(noHelper ? { state: "failedHelper" } : { state: "failed", cardName });
       }
     } finally {
       controller.current = null;
@@ -210,7 +215,9 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
       {missingCount > 0 && <p className={styles.note}>{texts.missing(missingCount)}</p>}
       {(job.state === "failed" || job.state === "failedHelper") && (
         <p className={styles.note} role="alert">
-          {texts[job.state]}
+          {job.state === "failed" && job.cardName
+            ? texts.failedCard(job.cardName)
+            : texts[job.state]}
         </p>
       )}
       {/* Hors du panneau : un réglage impossible reste expliqué quand le panneau est replié. */}

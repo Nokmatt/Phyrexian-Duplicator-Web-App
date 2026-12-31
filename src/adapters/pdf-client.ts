@@ -9,8 +9,22 @@ const WorkerMessage = v.variant("type", [
     total: v.number(),
   }),
   v.object({ type: v.literal("done"), jobId: v.string(), bytes: v.instance(Uint8Array) }),
-  v.object({ type: v.literal("error"), jobId: v.string(), message: v.string() }),
+  v.object({
+    type: v.literal("error"),
+    jobId: v.string(),
+    message: v.string(),
+    imageUrl: v.optional(v.string()),
+  }),
 ]);
+
+/** Un échec du moteur, avec l'image en cause quand il y en a une. */
+export class PdfError extends Error {
+  readonly imageUrl: string | undefined;
+  constructor(message: string, imageUrl: string | undefined) {
+    super(message);
+    this.imageUrl = imageUrl;
+  }
+}
 
 /** Fabrique le PDF hors de l'écran. Le worker s'arrête toujours : fin, erreur ou annulation. */
 export function createPdf(
@@ -50,7 +64,7 @@ export function createPdf(
       if (message.type === "progress") {
         onProgress(message.done, message.total);
       } else if (message.type === "error") {
-        fail(new Error(message.message));
+        fail(new PdfError(message.message, message.imageUrl));
       } else {
         finish();
         resolve(new Blob([message.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }));

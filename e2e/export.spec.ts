@@ -212,6 +212,7 @@ test("plan 3, erreur : image en 404, liste conservée, nouvel export possible", 
   await prepare(page, "1 Sol Ring");
   await create(page).click();
   await expect(page.getByRole("alert")).toContainText("Le PDF n'a pas pu être créé");
+  await expect(page.getByRole("alert")).toContainText("l'image de « Sol Ring » manque");
   await expect(page.getByLabel("Liste de cartes")).toHaveValue("1 Sol Ring");
   expect(downloads).toHaveLength(0);
 

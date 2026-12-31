@@ -337,6 +337,7 @@ export type Texts = {
     stopped: string;
     changed: string;
     failed: string;
+    failedCard: (name: string) => string;
     failedHelper: string;
   };
 };
@@ -746,6 +747,8 @@ export const fr = {
     stopped: "Création arrêtée.",
     changed: "La liste a changé pendant la création : relance le PDF.",
     failed: "Le PDF n'a pas pu être créé. La liste est conservée : réessaie dans un instant.",
+    failedCard: (name: string) =>
+      `Le PDF n'a pas pu être créé : l'image de « ${name} » manque. Réessaie dans un instant, ou choisis un autre visuel pour cette carte.`,
     failedHelper:
       "Ce deck contient des visuels de Gatherer ou de Wizards. Ouvre le site avec son lanceur pour créer le PDF.",
   },
