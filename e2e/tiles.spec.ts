@@ -200,8 +200,9 @@ test("chaque carte donne son DPI et sa taille, en jaune avec « ! » sous 200 DP
   const ranges: (string | undefined)[] = [];
   await prepare(page, ["Opt", "Opt2"]);
   await page.route("https://cards.scryfall.io/png/**", (route) => {
-    ranges.push(route.request().headers().range);
     const url = route.request().url();
+    // Les images de la première liste peuvent encore arriver ici : elles ne comptent pas.
+    if (!url.includes("/Opt")) ranges.push(route.request().headers().range);
     if (url.includes("Island")) return route.fulfill({ status: 404 });
     // Une seule des deux faces de Delver est petite : c'est elle qui décide.
     const small = url.includes("Fire") || url.includes("back");
