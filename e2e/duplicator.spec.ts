@@ -401,6 +401,15 @@ test("E1 : un bouton par type présent, avec le compteur de quantités", async (
   await expect(page.getByRole("button", { name: "Éphémères 0" })).toHaveCount(0);
 });
 
+test("tous les jetons sont sous le filtre Tokens, quel que soit leur type", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, `4 Sol Ring\n\nTokens\n2 ${DELVER}\n3 Treasure`);
+  await expect(page.getByRole("button", { name: "Créatures" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Tokens 5" }).click();
+  await expect(page.getByRole("img", { name: "Treasure" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Sol Ring" })).toHaveCount(0);
+});
+
 test("E2 : les filtres se cumulent et aucun actif montre tout", async ({ page }) => {
   await mockScryfall(page);
   await prepare(page, `4 Sol Ring\n1 ${DELVER}\n2 Island`);
@@ -427,7 +436,7 @@ test("E3 : le retrait des filtres apparaît en premier dès qu'un filtre est act
   await page.getByRole("button", { name: "Terrains 2" }).click();
   const clear = page.getByRole("button", { name: "Retirer les filtres de type" });
   await expect(clear).toBeVisible();
-  await expect(clear).toHaveText("Retirer les filtres de type");
+  await expect(clear).toHaveAttribute("title", "Retirer les filtres de type");
   await clear.click();
   await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
 });

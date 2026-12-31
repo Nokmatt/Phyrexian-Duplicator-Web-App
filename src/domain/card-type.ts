@@ -15,6 +15,7 @@ export const CARD_GROUPS = [
   "conspiracies",
   "dungeons",
   "vanguards",
+  "tokens",
   "other",
 ] as const;
 
@@ -40,6 +41,7 @@ const BY_TYPE: Record<string, CardGroup> = {
 /**
  * Classe une carte selon son `typeLine` Scryfall, en anglais.
  * Planeswalker d'abord, puis créature, puis le premier type reconnu imprimé.
+ * Un jeton ou un emblème reste un jeton, quels que soient ses autres types.
  * « Kindred » ne compte que s'il est seul. Absent ou inconnu : « other ».
  */
 export function cardGroup(typeLine: string | undefined): CardGroup {
@@ -49,6 +51,7 @@ export function cardGroup(typeLine: string | undefined): CardGroup {
       .split(/\s*[—-]\s*/)[0]
       ?.split(/\s+/)
       .filter(Boolean) ?? [];
+  if (types.includes("Token") || types.includes("Emblem")) return "tokens";
   if (types.length === 1 && types[0] === "Kindred") return "kindred";
   if (types.includes("Planeswalker")) return "planeswalkers";
   if (types.includes("Creature")) return "creatures";

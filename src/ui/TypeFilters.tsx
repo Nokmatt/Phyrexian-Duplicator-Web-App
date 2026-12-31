@@ -2,6 +2,7 @@ import type { CardGroup } from "../domain/card-type.ts";
 import { CARD_GROUPS } from "../domain/card-type.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./TypeFilters.module.css";
+import { TypeIcon } from "./TypeIcon.tsx";
 
 export type TypeCounts = Partial<Record<CardGroup, number>>;
 
@@ -21,8 +22,14 @@ export function TypeFilters({ counts, active, visibleCount, onToggle, onClear }:
   return (
     <div className={styles.filters}>
       {active.size > 0 && (
-        <button type="button" className={styles.clear} onClick={onClear}>
-          {labels.clear}
+        <button
+          type="button"
+          className={styles.clear}
+          aria-label={labels.clear}
+          title={labels.clear}
+          onClick={onClear}
+        >
+          <TypeIcon name="clear" />
         </button>
       )}
       {present.map((group) => (
@@ -30,10 +37,13 @@ export function TypeFilters({ counts, active, visibleCount, onToggle, onClear }:
           key={group}
           type="button"
           aria-pressed={active.has(group)}
-          className={active.has(group) ? styles.active : styles.button}
+          className={styles.button}
           onClick={() => onToggle(group)}
         >
-          {labels.groups[group]} {counts[group] ?? 0}
+          <TypeIcon name={group} />
+          <span>
+            {labels.groups[group]} <b>{counts[group] ?? 0}</b>
+          </span>
         </button>
       ))}
       <p className={styles.visible} aria-live="polite">

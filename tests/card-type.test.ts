@@ -19,9 +19,10 @@ describe("cardGroup", () => {
       "conspiracies",
       "dungeons",
       "vanguards",
+      "tokens",
       "other",
     ]);
-    expect(CARD_GROUPS).toHaveLength(16);
+    expect(CARD_GROUPS).toHaveLength(17);
   });
 
   it("E5 : chaque type simple donne son groupe", () => {
@@ -47,6 +48,12 @@ describe("cardGroup", () => {
     expect(cardGroup("Artifact — Vehicle")).toBe("artifacts");
     expect(cardGroup("Creature Planeswalker — Test")).toBe("planeswalkers");
     expect(cardGroup("Enchantment Creature — Avatar")).toBe("creatures");
+  });
+
+  it("un jeton reste un jeton, quels que soient ses autres types", () => {
+    expect(cardGroup("Token Creature — Soldier")).toBe("tokens");
+    expect(cardGroup("Token Artifact — Treasure")).toBe("tokens");
+    expect(cardGroup("Emblem — Jace")).toBe("tokens");
   });
 
   it("E5 : Kindred ne compte que seul", () => {

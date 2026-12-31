@@ -118,6 +118,7 @@ export type Texts = {
         | "conspiracies"
         | "dungeons"
         | "vanguards"
+        | "tokens"
         | "other",
         string
       >;
@@ -389,6 +390,7 @@ export const fr = {
         conspiracies: "Conspirations",
         dungeons: "Donjons",
         vanguards: "Avant-garde",
+        tokens: "Tokens",
         other: "Autres cartes",
       },
     },

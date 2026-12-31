@@ -93,6 +93,10 @@ function DeckForm() {
 const isPrinted = ({ line }: DeckEntry, printChoices: PrintChoices) =>
   !isPrintGroup(line.section) || printChoices[line.section];
 
+/** Tout ce que la liste range dans les jetons reste sous le filtre des jetons. */
+const entryGroup = ({ card, line }: DeckEntry): CardGroup =>
+  line.section === "tokens" ? "tokens" : cardGroup(card?.typeLine);
+
 /** Ce qui est prêt, et la création du PDF. */
 function PrintBar() {
   const exportTexts = useTexts().export;
@@ -226,12 +230,11 @@ function Results() {
   const found = entries.filter(({ card }) => card !== null);
   const ready = found.filter(({ line }) => line.quantity > 0);
   const visibleReady =
-    activeTypes.size === 0
-      ? ready
-      : ready.filter(({ card }) => activeTypes.has(cardGroup(card?.typeLine)));
+    activeTypes.size === 0 ? ready : ready.filter((entry) => activeTypes.has(entryGroup(entry)));
   const counts: Partial<Record<CardGroup, number>> = {};
-  for (const { card, line } of found) {
-    const group = cardGroup(card?.typeLine);
+  for (const entry of found) {
+    const group = entryGroup(entry);
+    const { line } = entry;
     counts[group] = (counts[group] ?? 0) + line.quantity;
   }
   const toggleType = (group: CardGroup) =>

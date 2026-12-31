@@ -122,6 +122,7 @@ export const en: Texts = {
         conspiracies: "Conspiracies",
         dungeons: "Dungeons",
         vanguards: "Vanguards",
+        tokens: "Tokens",
         other: "Other cards",
       },
     },
