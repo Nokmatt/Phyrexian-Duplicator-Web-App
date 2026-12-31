@@ -1,6 +1,6 @@
 import { type IDBPDatabase, openDB } from "idb";
 import * as v from "valibot";
-import { isCardImage } from "../domain/card.ts";
+import { type Card, isCardImage } from "../domain/card.ts";
 import { MANA_COST_PATTERN } from "../domain/mana.ts";
 import {
   CURRENT_PROJECT_ID,
@@ -54,6 +54,8 @@ const DeckLineSchema = v.object({
   set: v.optional(v.string()),
   number: v.optional(v.string()),
 });
+/** Exemplaires d'une ligne dont le visuel peut différer. */
+const MAX_COPIES = 500;
 const ImageUrl = v.pipe(v.string(), v.check(isCardImage));
 /** « Who // What // When // Where // Why » en a cinq. */
 const MAX_CARD_PARTS = 5;
@@ -78,12 +80,24 @@ const CardSchema = v.object({
   typeLine: v.optional(v.string()),
   faces: v.array(CardFaceSchema),
 });
-const SavedEntrySchema = v.object({
-  line: DeckLineSchema,
-  card: v.nullable(CardSchema),
-  fallback: v.boolean(),
-  lastNonZero: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_QUANTITY))),
-});
+const SavedEntrySchema = v.pipe(
+  v.object({
+    line: DeckLineSchema,
+    card: v.nullable(CardSchema),
+    fallback: v.boolean(),
+    lastNonZero: v.optional(
+      v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_QUANTITY)),
+    ),
+    // Absents des decks enregistrés avant le choix d'un visuel par exemplaire.
+    alternates: v.optional(v.pipe(v.array(CardSchema), v.maxLength(MAX_COPIES))),
+    copyChoices: v.optional(
+      v.pipe(v.array(v.pipe(v.number(), v.integer(), v.minValue(0))), v.maxLength(MAX_COPIES)),
+    ),
+  }),
+  v.check(({ alternates = [], copyChoices = [] }) =>
+    copyChoices.every((choice) => choice <= alternates.length),
+  ),
+);
 const DeckProblemSchema = v.object({
   line: v.number(),
   text: v.string(),
@@ -139,6 +153,8 @@ type RawEntry = {
   card: StoredDeckSnapshot["entries"][number]["card"];
   fallback: boolean;
   lastNonZero?: number | undefined;
+  alternates?: Card[] | undefined;
+  copyChoices?: number[] | undefined;
 };
 type RawSnapshot = {
   version: 1;
@@ -163,6 +179,8 @@ function cleanEntries(entries: RawEntry[]): StoredDeckSnapshot["entries"] {
     card: entry.card,
     fallback: entry.fallback,
     ...(entry.lastNonZero !== undefined ? { lastNonZero: entry.lastNonZero } : {}),
+    ...(entry.alternates ? { alternates: entry.alternates } : {}),
+    ...(entry.copyChoices ? { copyChoices: entry.copyChoices } : {}),
   }));
 }
 

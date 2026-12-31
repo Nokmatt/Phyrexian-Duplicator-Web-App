@@ -7,8 +7,10 @@ import {
   type SaveInput,
   serializeExport,
 } from "../src/adapters/project-store.ts";
+import { chooseCopyCard } from "../src/domain/copies.ts";
 import {
   chooseCard,
+  isSameDeck,
   nextRevision,
   PROJECT_VERSION,
   prunedRevisionIds,
@@ -438,5 +440,62 @@ describe("E6: images Gatherer", () => {
       }),
     );
     expect(exported.kind).toBe("invalid");
+  });
+});
+
+describe("ticket 30 : un visuel par exemplaire, enregistré", () => {
+  const card = (id: string) => ({
+    id,
+    name: "Forest",
+    set: "abc",
+    number: id,
+    lang: "fr",
+    faces: [],
+  });
+  const line = { line: 1, quantity: 3, name: "Forest", section: "main" as const };
+  const plain = { line, card: card("a"), fallback: false };
+  const mixed = chooseCopyCard(plain, 1, card("b"));
+  const deck = (entry: typeof plain) => ({
+    version: PROJECT_VERSION,
+    savedAt: "2026-12-31T12:00:00.000Z",
+    text: "3 Forest",
+    status: "ready" as const,
+    entries: [entry],
+    problems: [],
+    printChoices: { sideboard: false, maybeboard: false, tokens: false },
+  });
+
+  it("E5 : enregistrer, puis exporter et importer, garde les choix", () => {
+    const stored = parseStoredSnapshot(structuredClone({ ...deck(mixed), revision: 1 }));
+    expect(stored).toEqual({ ok: true, value: { ...deck(mixed), revision: 1 } });
+    const text = serializeExport({
+      id: "1",
+      name: "Forêts",
+      savedAt: deck(mixed).savedAt,
+      snapshot: deck(mixed),
+    });
+    expect(parseExportText(text)).toMatchObject({ kind: "ok", snapshot: deck(mixed) });
+  });
+
+  it("E5 : un ancien deck s'ouvre comme avant, un numéro hors limite est refusé", () => {
+    const old = parseStoredSnapshot({ ...deck(plain), revision: 1 });
+    expect(old).toEqual({ ok: true, value: { ...deck(plain), revision: 1 } });
+    for (const copyChoices of [[2], [-1], [0.5], Array(501).fill(0)])
+      expect(
+        parseStoredSnapshot({ ...deck({ ...mixed, ...{ copyChoices } }), revision: 1 }),
+      ).toEqual({
+        ok: false,
+      });
+  });
+
+  it("E6 : deux decks aux choix différents sont différents", () => {
+    expect(isSameDeck(deck(plain), deck(mixed))).toBe(false);
+    expect(isSameDeck(deck(mixed), structuredClone(deck(mixed)))).toBe(true);
+    expect(isSameDeck(deck(mixed), deck(chooseCopyCard(plain, 2, card("b"))))).toBe(false);
+  });
+
+  it("E3 : un visuel pour tous efface les choix, même si c'est celui de la ligne", () => {
+    expect(chooseCard([mixed], 1, card("c"))[0]).toEqual({ ...plain, card: card("c") });
+    expect(chooseCard([mixed], 1, card("a"))[0]).toEqual(plain);
   });
 });

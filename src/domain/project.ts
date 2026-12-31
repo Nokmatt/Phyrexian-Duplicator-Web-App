@@ -1,4 +1,5 @@
 import type { Card } from "./card.ts";
+import { type CopyChoices, clearCopies } from "./copies.ts";
 import type { DeckLine, DeckProblem, DeckSection } from "./decklist.ts";
 import { parseDecklist } from "./decklist.ts";
 
@@ -37,9 +38,8 @@ export function normalizePrintChoices(
   return base;
 }
 
-export type SavedEntry = {
+export type SavedEntry = CopyChoices & {
   line: DeckLine;
-  card: Card | null;
   fallback: boolean;
   lastNonZero?: number;
 };
@@ -211,16 +211,18 @@ export function uniqueDeckName(name: string, taken: ReadonlySet<string>, word = 
 export const withType = (card: Card, typeLine: string | undefined): Card =>
   card.typeLine === undefined && typeLine !== undefined ? { ...card, typeLine } : card;
 
-/** Rend la même liste, le même objet, si rien ne change. */
-export function chooseCard<
-  E extends { line: { line: number }; card: Card | null; fallback: boolean },
->(entries: E[], line: number, card: Card): E[] {
+/** Un visuel pour tous les exemplaires. Rend la même liste, le même objet, si rien ne change. */
+export function chooseCard<E extends CopyChoices & { line: { line: number }; fallback: boolean }>(
+  entries: E[],
+  line: number,
+  card: Card,
+): E[] {
   const entry = entries.find((candidate) => candidate.line.line === line);
-  if (!entry || entry.card?.id === card.id) return entries;
+  if (!entry || (entry.card?.id === card.id && !entry.copyChoices)) return entries;
   return entries.map((candidate) =>
     candidate.line.line === line
       ? {
-          ...candidate,
+          ...clearCopies(candidate),
           card: withType(card, entry.card?.typeLine),
           fallback: false,
         }
@@ -238,7 +240,7 @@ export function isSameDeck(a: StoredDeckSnapshot, b: StoredDeckSnapshot): boolea
     JSON.stringify([
       text,
       status,
-      entries.map(({ line, card, fallback, lastNonZero }) => [
+      entries.map(({ line, card, fallback, lastNonZero, alternates, copyChoices }) => [
         line.line,
         line.quantity,
         line.name,
@@ -248,6 +250,8 @@ export function isSameDeck(a: StoredDeckSnapshot, b: StoredDeckSnapshot): boolea
         card?.id ?? null,
         fallback,
         lastNonZero ?? null,
+        alternates?.map(({ id }) => id) ?? null,
+        copyChoices ?? null,
       ]),
       normalizePrintChoices(
         printChoices,

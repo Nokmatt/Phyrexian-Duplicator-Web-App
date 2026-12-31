@@ -4,6 +4,7 @@ import { projectStore } from "../adapters/project-store.ts";
 import { type CardRequest, findCards, type SearchStep } from "../adapters/scryfall.ts";
 import { findFrenchToken } from "../adapters/wizards-tokens.ts";
 import type { Card } from "../domain/card.ts";
+import { type CopyChoices, chooseCopyCard, resizeCopies } from "../domain/copies.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
 import {
   chooseCard,
@@ -21,9 +22,8 @@ import { usePrintStore } from "./print-store.ts";
 import { type CardSearch, printingsKey } from "./printings-queue.ts";
 import { printingsQueue } from "./printings-store.ts";
 
-export type DeckEntry = {
+export type DeckEntry = CopyChoices & {
   line: DeckLine;
-  card: Card | null;
   fallback: boolean;
   /** Dernière quantité non nulle, pour réintégrer une carte à 0. */
   lastNonZero?: number;
@@ -57,7 +57,10 @@ type DeckState = {
   prepare: (text: string) => Promise<void>;
   setPrintChoice: (group: PrintGroup, print: boolean) => void;
   setQuantity: (line: number, quantity: number) => void;
+  /** Pour tous les exemplaires de la ligne. */
   chooseCard: (line: number, card: Card) => void;
+  /** Pour un seul exemplaire ; `copy` commence à 0. */
+  chooseCopyCard: (line: number, copy: number, card: Card) => void;
   restoreQuantity: (line: number) => void;
   clearPendingFocus: () => void;
   loadProject: () => Promise<void>;
@@ -132,12 +135,16 @@ export function snapshotFromState(
     savedAt: new Date().toISOString(),
     text: state.text,
     status: state.status === "ready" ? ("ready" as const) : ("idle" as const),
-    entries: state.entries.map(({ line, card, fallback, lastNonZero }) => ({
-      line,
-      card,
-      fallback,
-      ...(lastNonZero !== undefined ? { lastNonZero } : {}),
-    })),
+    entries: state.entries.map(
+      ({ line, card, fallback, lastNonZero, alternates, copyChoices }) => ({
+        line,
+        card,
+        fallback,
+        ...(lastNonZero !== undefined ? { lastNonZero } : {}),
+        ...(alternates ? { alternates } : {}),
+        ...(copyChoices ? { copyChoices } : {}),
+      }),
+    ),
     problems: state.problems,
     printChoices: state.printChoices,
   };
@@ -323,7 +330,7 @@ export const useDeckStore = create<DeckState>((set) => ({
       const entries = state.entries.map((candidate) =>
         candidate.line.line === line
           ? {
-              ...candidate,
+              ...resizeCopies(candidate, quantity),
               line: { ...candidate.line, quantity },
               // La valeur à reprendre est celle juste avant le passage à 0.
               ...(quantity === 0 && candidate.line.quantity > 0
@@ -344,6 +351,16 @@ export const useDeckStore = create<DeckState>((set) => ({
     settledLines.add(line);
     set((state) => ({ entries: chooseCard(state.entries, line, card) }));
     if (useDeckStore.getState().entries !== before.entries) scheduleSave();
+  },
+  chooseCopyCard: (line, copy, card) => {
+    const before = useDeckStore.getState().entries;
+    settledLines.add(line);
+    const entries = before.map((entry) =>
+      entry.line.line === line ? chooseCopyCard(entry, copy, card) : entry,
+    );
+    if (entries.every((entry, index) => entry === before[index])) return;
+    set({ entries });
+    scheduleSave();
   },
   restoreQuantity: (line) => {
     const before = useDeckStore.getState();

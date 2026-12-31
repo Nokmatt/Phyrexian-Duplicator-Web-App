@@ -333,3 +333,54 @@ test("onglet bloqué par le navigateur : le PDF est téléchargé et un bouton l
   await page.getByRole("button", { name: "Ouvrir le PDF" }).click();
   await tab;
 });
+
+test("Exemplaires E4+E5 : deux visuels sur une ligne donnent un PDF avec les deux images", async ({
+  page,
+}) => {
+  const network = await mockScryfall(page);
+  const card = (id: string) => {
+    const url = (size: string) => `https://cards.scryfall.io/${size}/${id}.png`;
+    const face = { name: "Forest", previewUrl: url("normal"), originalUrl: url("png") };
+    return { id, name: "Forest", set: "abc", number: id, lang: "fr", faces: [face] };
+  };
+  const savedAt = "2026-12-31T12:00:00.000Z";
+  const snapshot = {
+    version: 1,
+    savedAt,
+    text: "4 Forest",
+    status: "ready",
+    entries: [
+      {
+        line: { line: 1, quantity: 4, name: "Forest", section: "main" },
+        card: card("a"),
+        fallback: false,
+        alternates: [card("b")],
+        copyChoices: [0, 1],
+      },
+    ],
+    problems: [],
+  };
+  await page.goto("/library");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "forets.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ version: 1, name: "Forêts", savedAt, snapshot })),
+  });
+  await page.getByRole("button", { name: "Ouvrir" }).click();
+  await expect(page.getByText("4 cartes prêtes · 4 faces · 1 feuille A4")).toBeVisible();
+  await page.reload();
+  const waiting = page.waitForEvent("download");
+  await create(page).click();
+  await waiting;
+  expect(network.originals).toBe(2);
+
+  // Une seule carte restante : le second visuel n'est plus demandé.
+  const quantity = page.getByRole("textbox", { name: "Quantité de Forest" });
+  await quantity.fill("1");
+  await quantity.press("Enter");
+  await expect(page.getByText("1 carte prête · 1 face · 1 feuille A4")).toBeVisible();
+  const again = page.waitForEvent("download");
+  await create(page).click();
+  await again;
+  expect(network.originals).toBe(3);
+});

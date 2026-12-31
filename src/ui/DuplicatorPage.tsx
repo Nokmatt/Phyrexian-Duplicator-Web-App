@@ -6,6 +6,7 @@ import { deckProgress } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import type { Card } from "../domain/card.ts";
 import { type CardGroup, cardGroup } from "../domain/card-type.ts";
+import { printRuns } from "../domain/copies.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
 import { NO_FILTERS } from "../domain/printing.ts";
 import { isPrintGroup, type PrintChoices } from "../domain/project.ts";
@@ -156,10 +157,12 @@ function PrintBar() {
       </p>
       {canPrint && (
         <ExportPanel
-          entries={printable.map(({ line, card }) => ({
-            quantity: line.quantity,
-            faces: (card as NonNullable<typeof card>).faces,
-          }))}
+          entries={printable.flatMap((entry) =>
+            printRuns(entry, entry.line.quantity).map(({ quantity, card }) => ({
+              quantity,
+              faces: card.faces,
+            })),
+          )}
           isStale={isChanged}
           missingCount={missingCount}
         />
