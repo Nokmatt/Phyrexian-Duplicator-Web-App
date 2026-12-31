@@ -1,0 +1,1 @@
+function e(e,t){let n=e=>e===`P`?t.life:t.symbols[e]??t.generic(e);return e.map(e=>e.split(`/`).map(n).join(` ${t.or} `)).join(`, `)}export{e as t};
