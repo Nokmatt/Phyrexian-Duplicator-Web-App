@@ -71,6 +71,8 @@ type DeckState = {
   resets: number;
   /** Lignes dont la personne a choisi le visuel dans la galerie. Un deck rouvert n'en a pas. */
   manualLines: number[];
+  /** Monte à chaque visuel changé par la lecture des éditions, donc sans geste de la personne. */
+  betterCount: number;
   /** Les visuels d'avant « Une extension pour tout le deck ». */
   deckSetUndo: SavedVisuals[] | null;
   toggleList: () => void;
@@ -160,7 +162,7 @@ function takeBetterPrinting({ card: searched, printings }: CardSearch) {
     return { ...entry, card: typed };
   });
   if (!changed) return;
-  useDeckStore.setState({ entries: updated });
+  useDeckStore.setState((state) => ({ entries: updated, betterCount: state.betterCount + 1 }));
   scheduleSave();
 }
 
@@ -373,6 +375,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   externalChange: false,
   resets: 0,
   manualLines: [],
+  betterCount: 0,
   deckSetUndo: null,
   toggleList: () => set((state) => ({ listOpen: !state.listOpen })),
   setText: (text) => {

@@ -17,6 +17,8 @@ const MODES = ["massicot", "custom"] as const;
 const RELEASE_DELAY_MS = 10_000;
 /** Raison d'arrêt : la liste n'est plus celle du PDF en cours. */
 const LIST_CHANGED = "list-changed";
+/** Raison d'arrêt : un meilleur visuel est arrivé, un autre PDF part aussitôt avec lui. */
+const RESTARTED = "restarted";
 
 type Job =
   | { state: "idle" | "stopped" | "changed" | "failedHelper" }
@@ -66,16 +68,13 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
     },
     [releaseFile],
   );
-  // Un changement de liste ou de réglage rend périmés un PDF « prêt » et un PDF en cours de création.
   const fingerprint = JSON.stringify([
     settings,
     backUrl,
     entries.map(({ quantity, faces }) => [quantity, faces.map((face) => face.originalUrl)]),
   ]);
-  useEffect(() => {
-    controller.current?.abort(LIST_CHANGED);
-    setJob((current) => (current.state === "done" ? { state: "idle" } : current));
-  }, [fingerprint]);
+  const betterCount = useDeckStore((state) => state.betterCount);
+  const seen = useRef({ fingerprint, betterCount });
 
   const pages =
     problems.length > 0
@@ -130,6 +129,7 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
       download(url, pdfFileName(useDeckStore.getState().text));
       setJob({ state: "done", url, tab });
     } catch (error) {
+      if (signal.reason === RESTARTED) return;
       if (signal.aborted) {
         setJob({ state: signal.reason === LIST_CHANGED ? "changed" : "stopped" });
       } else {
@@ -141,9 +141,26 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
         setJob(noHelper ? { state: "failedHelper" } : { state: "failed", cardName });
       }
     } finally {
-      controller.current = null;
+      // Un PDF relancé a déjà pris la place de celui-ci.
+      if (controller.current === current) controller.current = null;
     }
   };
+
+  // Un changement de liste ou de réglage rend périmés un PDF « prêt » et un PDF en cours de création.
+  // Venu de la lecture des éditions, il ne demande rien à la personne : la création repart seule.
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { fingerprint, betterCount };
+    if (before.fingerprint === fingerprint) return;
+    if (controller.current && before.betterCount !== betterCount && !isBlocked) {
+      controller.current.abort(RESTARTED);
+      controller.current = null;
+      void create();
+      return;
+    }
+    controller.current?.abort(LIST_CHANGED);
+    setJob((current) => (current.state === "done" ? { state: "idle" } : current));
+  });
 
   const messages = {
     idle: "",

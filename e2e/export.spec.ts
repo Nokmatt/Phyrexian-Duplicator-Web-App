@@ -81,6 +81,54 @@ test("plan 1, parcours complet : 10 Sol Ring donnent un PDF de 2 pages", async (
   expect(network.originals).toBe(1);
 });
 
+test("un visuel français trouvé pendant la création relance le PDF tout seul", async ({ page }) => {
+  const network = await mockScryfall(page);
+  network.imageDelay = 1500;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("https://api.scryfall.com/cards/search**", async (route) => {
+    if (!decodeURIComponent(route.request().url()).includes("digital"))
+      return route.fulfill({ status: 404, json: {} });
+    await held;
+    return route.fulfill({
+      json: {
+        data: [
+          {
+            id: "Sol Ring fr",
+            name: "Sol Ring",
+            set: "cmm",
+            collector_number: "1",
+            lang: "fr",
+            image_uris: {
+              normal: "https://cards.scryfall.io/normal/fr.jpg",
+              png: "https://cards.scryfall.io/png/fr.png",
+            },
+          },
+        ],
+      },
+    });
+  });
+  const originals: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/png/") && !request.headers().range) originals.push(request.url());
+  });
+  const downloads = recordDownloads(page);
+  await prepare(page, "4 Sol Ring");
+  await create(page).click();
+  await expect.poll(() => originals.length).toBe(1);
+  release();
+  await expect(page.getByText(READY)).toBeVisible();
+  expect(downloads).toHaveLength(1);
+  expect(originals).toEqual([
+    "https://cards.scryfall.io/png/Sol%20Ring.png",
+    "https://cards.scryfall.io/png/fr.png",
+  ]);
+  // Le PDF en cours reste celui de la personne : elle peut encore l'arrêter.
+  await create(page).click();
+  await stop(page).click();
+  await expect(page.getByText("Création arrêtée.")).toBeVisible();
+});
+
 test("une quantité changée pendant la création arrête l'ancien PDF", async ({ page }) => {
   const network = await mockScryfall(page);
   network.imageDelay = 1500;
