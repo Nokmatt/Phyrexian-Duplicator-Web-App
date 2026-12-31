@@ -184,6 +184,7 @@ export type Texts = {
         both: string;
         print: (face: number) => string;
         printShort: string;
+        atLeastOne: string;
         only: (face: number) => string;
         hint: string;
       };
@@ -551,6 +552,7 @@ export const fr = {
         both: "Les deux",
         print: (face: number) => `Imprimer la face ${face}`,
         printShort: "Imprimer",
+        atLeastOne: "Une face au moins s'imprime.",
         only: (face: number) => `Face ${face} seule`,
         hint: "Un visuel choisi ici ne change que cette face.",
       },

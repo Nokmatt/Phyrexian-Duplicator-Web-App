@@ -206,6 +206,7 @@ export const en: Texts = {
         both: "Both",
         print: (face) => `Print face ${face}`,
         printShort: "Print",
+        atLeastOne: "At least one face is printed.",
         only: (face) => `Face ${face} only`,
         hint: "A visual chosen here only changes this face.",
       },

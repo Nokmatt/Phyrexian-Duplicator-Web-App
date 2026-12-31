@@ -12,6 +12,7 @@ import {
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
 import styles from "./PrintOptions.module.css";
 import { SheetPreview } from "./SheetPreview.tsx";
+import { Toggle } from "./Toggle.tsx";
 
 const MARK_STYLES: MarkStyle[] = ["long", "short", "none"];
 const PROBLEM_ID = "print-problems";
@@ -139,28 +140,26 @@ export function PrintOptions({ disabled, pages, problems }: Props) {
           </fieldset>
           <fieldset>
             <legend>{texts.options}</legend>
-            <label className={styles.check}>
-              <input
-                checked={custom.duplex}
-                onChange={(event) => change({ duplex: event.target.checked })}
-                type="checkbox"
-              />
+            <Toggle
+              checked={custom.duplex}
+              icon="duplex"
+              onChange={(checked) => change({ duplex: checked })}
+            >
               {texts.duplex}
-            </label>
+            </Toggle>
             {custom.duplex && (
               <>
                 <p className={styles.hint}>{texts.duplexHint}</p>
                 {fields("backOffsetXMm", "backOffsetYMm")}
               </>
             )}
-            <label className={styles.check}>
-              <input
-                checked={custom.ruler}
-                onChange={(event) => change({ ruler: event.target.checked })}
-                type="checkbox"
-              />
+            <Toggle
+              checked={custom.ruler}
+              icon="ruler"
+              onChange={(checked) => change({ ruler: checked })}
+            >
               {texts.ruler}
-            </label>
+            </Toggle>
           </fieldset>
         </div>
         <p className={styles.hint}>{texts.fixed}</p>

@@ -37,8 +37,7 @@
   margin: 0;
 }
 
-.settings input[type="radio"],
-.settings input[type="checkbox"] {
+.settings input[type="radio"] {
   width: 1rem;
   height: 1rem;
   margin: 0;
@@ -88,13 +87,6 @@
 }
 
 .choices label,
-.check {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  min-height: var(--target);
-}
-
 .hint {
   color: var(--text-muted);
   font-size: var(--text-small);

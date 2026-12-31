@@ -5,6 +5,7 @@ import { type ImageSource, SOURCE_NAMES } from "../domain/source.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./PrintingFilters.module.css";
 import { SetPicker } from "./SetPicker.tsx";
+import { Toggle } from "./Toggle.tsx";
 
 /** Sur un petit écran, les filtres laissent d'abord la place aux visuels. */
 const ROOMY = "(min-width: 41.3125rem) and (min-height: 37.5rem)";
@@ -70,14 +71,14 @@ export function PrintingFiltersPanel({
           value={filters.set}
         />
         {(["fullArt", "foil", "highRes"] as const).map((trait) => (
-          <label key={trait}>
-            <input
-              checked={filters[trait]}
-              onChange={(event) => onFilters({ ...filters, [trait]: event.target.checked })}
-              type="checkbox"
-            />
+          <Toggle
+            checked={filters[trait]}
+            icon={trait}
+            key={trait}
+            onChange={(checked) => onFilters({ ...filters, [trait]: checked })}
+          >
             {texts[trait]}
-          </label>
+          </Toggle>
         ))}
         <a
           href={`https://scryfall.com/search?q=${encodeURIComponent(`"${name}"`)}`}

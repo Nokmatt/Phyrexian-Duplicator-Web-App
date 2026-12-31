@@ -130,6 +130,16 @@ const ACTIONS = {
   /** Une flèche qui revient au départ. */
   reset: "M4.5 4.5v5h5M5 9.5a7.75 7.75 0 1 1-.6 5",
   delete: "M4.5 7h15M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10.5 10.5v5.5m3-5.5v5.5",
+  /** Une imprimante, puis la même barrée. */
+  print: "M7.5 9V4h9v5M7.5 16h-3V9h15v7h-3M7.5 13.5h9V20h-9z",
+  printOff: "M7.5 9V4h9v5M7.5 16h-3V9h15v7h-3M7.5 13.5h9V20h-9zM3.5 3.5l17 17",
+  /** Un paysage dans son cadre, un éclat, une mire. */
+  fullArt: "M4.5 4.5h15v15h-15zM4.5 16l4.5-5 3.5 4 2.5-2.5 4.5 4.5M15 8.5h.01",
+  foil: "M12 3.5l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z",
+  highRes: "M4.5 8.5v-4h4M15.5 4.5h4v4M19.5 15.5v4h-4M8.5 19.5h-4v-4M12 9v6M9 12h6",
+  /** Deux feuilles dos à dos, puis une règle. */
+  duplex: "M4.5 5.5h6v13h-6zM13.5 5.5h6v13h-6zM12 3.5v17",
+  ruler: "M3.5 8.5h17v7h-17zM7.5 8.5v3M12 8.5v4M16.5 8.5v3",
 } as const;
 
 export function ActionIcon({ action }: { action: keyof typeof ACTIONS }) {

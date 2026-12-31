@@ -28,6 +28,7 @@ import { PrintingGallery } from "./PrintingGallery.tsx";
 import { SaveAlerts } from "./SaveStatus.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 import { describeSearch } from "./search-text.ts";
+import { Toggle } from "./Toggle.tsx";
 import { TypeFilters } from "./TypeFilters.tsx";
 
 export function DuplicatorPage() {
@@ -539,14 +540,13 @@ function Results() {
           <div className={styles.group} key={section}>
             <SectionHeading title={texts.sections[section]}>
               {isPrintGroup(section) && (
-                <label className={styles.also}>
-                  <input
-                    checked={printChoices[section]}
-                    onChange={(event) => setPrintChoice(section, event.target.checked)}
-                    type="checkbox"
-                  />
+                <Toggle
+                  checked={printChoices[section]}
+                  icon={printChoices[section] ? "print" : "printOff"}
+                  onChange={(checked) => setPrintChoice(section, checked)}
+                >
                   {texts.printAlso(texts.sections[section])}
-                </label>
+                </Toggle>
               )}
               {section === "main" && commanders && (
                 <p className={styles.commander}>{texts.commander(commanders)}</p>

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -357,6 +358,30 @@ test("Faces E6 : pour un seul exemplaire, et au hasard sans toucher l'autre face
   ).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(delverTile(page)).toContainText("CMM 396 · FR · 2 visuels");
+});
+
+test("Faces : à l'ouverture, le texte est juste sous les deux cartes, même en grand", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  const portrait = await readFile("tests/fixtures/portrait.png");
+  await page.route("https://cards.scryfall.io/**", (route) =>
+    route.fulfill({ body: portrait, contentType: "image/png" }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepare(page, `1 ${DELVER}`);
+  const d = await openGallery(page, "Delver of Secrets");
+  await expect(d.getByRole("status")).toHaveText("3 visuels");
+  const gap = async () => {
+    const card = await d.getByRole("img", { name: "Delver of Secrets" }).boundingBox();
+    const text = await d.getByText("Commander Masters, CMM 396, français · Scryfall").boundingBox();
+    if (!card || !text) throw new Error("carte ou texte absent");
+    return text.y - card.y - card.height;
+  };
+  expect(await gap()).toBeGreaterThanOrEqual(0);
+  expect(await gap()).toBeLessThan(24);
+  await d.getByRole("button", { name: "Agrandir la fenêtre" }).click();
+  await expect.poll(gap).toBeLessThan(24);
 });
 
 test("Faces E9 : une carte à une face ne montre aucun choix de face", async ({ page }) => {

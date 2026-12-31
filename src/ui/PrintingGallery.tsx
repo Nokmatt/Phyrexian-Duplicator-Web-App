@@ -2,7 +2,7 @@ import { type CSSProperties, useDeferredValue, useEffect, useRef, useState } fro
 import { useDeckStore } from "../app/deck-store.ts";
 import { isRead, printingsKey } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
-import type { Card } from "../domain/card.ts";
+import type { Card, CardFace } from "../domain/card.ts";
 import { cardOfCopy } from "../domain/copies.ts";
 import type { FaceOrigin, OnlyFace } from "../domain/faces.ts";
 import { faceOrigin, isDoubleFaced, mixFaces, printedFaces } from "../domain/faces.ts";
@@ -25,6 +25,7 @@ import { useLowDpi } from "./low-dpi.ts";
 import { PrintingFiltersPanel } from "./PrintingFilters.tsx";
 import styles from "./PrintingGallery.module.css";
 import { describeSearch, searchValue } from "./search-text.ts";
+import { Toggle } from "./Toggle.tsx";
 
 type Props = {
   line: number;
@@ -212,6 +213,25 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
     </>
   );
 
+  const faceControls = (face: CardFace, index: number) => (
+    <>
+      <ImageQuality faces={[face]} />
+      {isDouble && (
+        <Toggle
+          checked={onlyFace === undefined || onlyFace === index}
+          // Une carte s'imprime toujours par une face au moins.
+          disabled={onlyFace === index}
+          icon={onlyFace === undefined || onlyFace === index ? "print" : "printOff"}
+          label={gallery.faces.print(index + 1)}
+          onChange={(checked) => setOnlyFace(line, checked ? undefined : index === 0 ? 1 : 0)}
+          title={onlyFace === index ? gallery.faces.atLeastOne : undefined}
+        >
+          {gallery.faces.printShort}
+        </Toggle>
+      )}
+    </>
+  );
+
   const status =
     searching && printings.length === 0
       ? gallery.loading
@@ -312,26 +332,22 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
                     />
                   </div>
                   {!isOneOrigin && <div>{originText(origin, index, printing)}</div>}
-                  <ImageQuality faces={[face]} />
-                  {isDouble && (
-                    <label className={styles.print}>
-                      <input
-                        aria-label={gallery.faces.print(index + 1)}
-                        checked={onlyFace === undefined || onlyFace === index}
-                        // Une carte s'imprime toujours par une face au moins.
-                        disabled={onlyFace === index}
-                        onChange={(event) =>
-                          setOnlyFace(line, event.target.checked ? undefined : index === 0 ? 1 : 0)
-                        }
-                        type="checkbox"
-                      />
-                      {gallery.faces.printShort}
-                    </label>
-                  )}
+                  {!isOneOrigin && faceControls(face, index)}
                 </div>
               ))}
             </div>
-            {isOneOrigin && originText(faceOrigin(current, 0), 0, shownFaces[0]?.printing)}
+            {isOneOrigin && (
+              <>
+                <div>{originText(faceOrigin(current, 0), 0, shownFaces[0]?.printing)}</div>
+                <div className={styles.faces}>
+                  {shownFaces.map(({ face, index }) => (
+                    <div className={styles.face} key={index}>
+                      {faceControls(face, index)}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
             {view !== null && isDouble && <p className={styles.hint}>{gallery.faces.hint}</p>}
           </div>
         </div>
