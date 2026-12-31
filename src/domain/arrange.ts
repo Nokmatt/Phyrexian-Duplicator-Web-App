@@ -7,7 +7,7 @@ export type Order = (typeof ORDERS)[number];
 
 type Entry = { line: { name: string }; card: Card | null };
 
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")

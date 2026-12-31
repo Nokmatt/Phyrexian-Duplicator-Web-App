@@ -274,6 +274,13 @@ export type Texts = {
     unknownDate: string;
     shelf: string;
     deckCount: (count: number) => string;
+    foundCount: (found: number, total: number) => string;
+    search: string;
+    searchPlaceholder: string;
+    order: string;
+    orders: { date: string; name: string };
+    noneFound: string;
+    clearSearch: string;
     count: (cards: number, faces: number) => string;
     moreActions: (name: string) => string;
     emptyHint: string;
@@ -655,6 +662,13 @@ export const fr = {
     unknownDate: "Date inconnue",
     shelf: "Bibliothèque",
     deckCount: (count: number) => plural(count, "deck", "decks"),
+    foundCount: (found: number, total: number) => `${found} sur ${plural(total, "deck", "decks")}`,
+    search: "Chercher un deck par son nom",
+    searchPlaceholder: "Chercher",
+    order: "Trier les decks",
+    orders: { date: "Plus récents", name: "Nom" },
+    noneFound: "Aucun deck ne porte ce nom.",
+    clearSearch: "Effacer la recherche",
     count: (cards: number, faces: number) =>
       `${plural(cards, "carte", "cartes")} · ${plural(faces, "face", "faces")}`,
     moreActions: (name: string) => `Autres actions pour ${name}`,

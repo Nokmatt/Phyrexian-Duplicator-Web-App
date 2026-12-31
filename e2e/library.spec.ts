@@ -440,3 +440,34 @@ test("bibliothèque : menu et formulaire au clavier, Échap rend le focus", asyn
   await expect(field).toHaveCount(0);
   await expect(more).toBeFocused();
 });
+
+test("Vault E1+E2+E3 : chercher et trier à partir de six decks", async ({ page }) => {
+  await page.goto("/");
+  await list(page).fill("1 Sol Ring");
+  await saveCurrent(page, "Éléments");
+  const search = page.getByRole("searchbox", { name: "Chercher un deck par son nom" });
+  await expect(search).toHaveCount(0);
+  for (const name of ["Zombies", "Dragons", "Elfes", "Anges", "Gobelins"]) {
+    await askToSave(page);
+    await nameInput(page).fill(name);
+    await submitName(page);
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
+  const names = page.getByRole("listitem").getByRole("heading", { level: 3 });
+  await expect(names.first()).toHaveText("Gobelins");
+  await page.getByLabel("Trier les decks").selectOption("Nom");
+  await expect(names).toHaveText(["Anges", "Dragons", "Éléments", "Elfes", "Gobelins", "Zombies"]);
+
+  await search.fill("ELE");
+  await expect(names).toHaveText(["Éléments"]);
+  await expect(page.getByText("1 sur 6 decks")).toBeVisible();
+  await search.fill("sorciers");
+  await expect(page.getByText("Aucun deck ne porte ce nom.")).toBeVisible();
+  await page.getByRole("button", { name: "Effacer la recherche" }).click();
+  await expect(names).toHaveCount(6);
+
+  await search.fill("dragons");
+  await act(page, "Dragons", "Dupliquer");
+  await expect(search).toHaveValue("");
+  await expect(names).toHaveCount(7);
+});

@@ -317,6 +317,13 @@ export const en: Texts = {
     unknownDate: "Unknown date",
     shelf: "Library",
     deckCount: (count) => plural(count, "deck", "decks"),
+    foundCount: (found, total) => `${found} of ${plural(total, "deck", "decks")}`,
+    search: "Search a deck by name",
+    searchPlaceholder: "Search",
+    order: "Sort the decks",
+    orders: { date: "Most recent", name: "Name" },
+    noneFound: "No deck has this name.",
+    clearSearch: "Clear the search",
     count: (cards, faces) =>
       `${plural(cards, "card", "cards")} · ${plural(faces, "face", "faces")}`,
     moreActions: (name) => `More actions for ${name}`,

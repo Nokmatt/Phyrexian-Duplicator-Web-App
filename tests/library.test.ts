@@ -8,6 +8,7 @@ import { parseDecklist } from "../src/domain/decklist.ts";
 import {
   isSameDeck,
   MAX_LIBRARY_DECKS,
+  pdfFileName,
   type StoredDeckSnapshot,
   suggestedDeckName,
   summarizeDeck,
@@ -408,5 +409,18 @@ describe("bibliothèque : contenu gardé et fichiers reçus", () => {
     release();
     await Promise.resolve();
     await expect(store.listDecks()).resolves.toEqual({ kind: "ok", decks: [] });
+  });
+});
+
+describe("nom du fichier PDF", () => {
+  it("E4 : le commandant, sans les caractères interdits, sinon le nom du site", () => {
+    expect(pdfFileName("Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n1 Sol Ring")).toBe(
+      "Atraxa, Praetors' Voice.pdf",
+    );
+    expect(pdfFileName("Commander\n1 Esika, God of the Tree // The Prismatic Bridge")).toBe(
+      "Esika, God of the Tree The Prismatic Bridge.pdf",
+    );
+    expect(pdfFileName("1 Sol Ring")).toBe("phyrexian-foundry.pdf");
+    expect(pdfFileName("")).toBe("phyrexian-foundry.pdf");
   });
 });

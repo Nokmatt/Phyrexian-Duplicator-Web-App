@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { projectStore } from "../adapters/project-store.ts";
 import { snapshotFromState, useDeckStore } from "../app/deck-store.ts";
+import { plain } from "../domain/arrange.ts";
 import {
   isEmptyDeck,
   type LibraryDeck,
@@ -12,6 +13,7 @@ import {
 } from "../domain/project.ts";
 import type { LibraryError } from "../i18n/fr.ts";
 import { useTexts } from "../i18n/language.ts";
+import arrange from "./ArrangeBar.module.css";
 import { Confirm, closeOnEscape, useBorrowedFocus } from "./Confirm.tsx";
 import { type DeckAction, DeckRow } from "./DeckRow.tsx";
 import { ActionIcon } from "./icons.tsx";
@@ -20,6 +22,8 @@ import { LoadingBar } from "./LoadingBar.tsx";
 import { PageTitle } from "./PageTitle.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 
+/** En dessous, tout se voit d'un coup d'œil : le champ de recherche ne ferait que gêner. */
+const SEARCH_FROM = 6;
 /** Délai laissé au navigateur pour lire le fichier avant de libérer sa mémoire. */
 const RELEASE_DELAY_MS = 10_000;
 
@@ -48,6 +52,8 @@ export function LibraryPage() {
   const loadProject = useDeckStore((state) => state.loadProject);
   const [decks, setDecks] = useState<LoadState>("loading");
   const [name, setName] = useState("");
+  const [query, setQuery] = useState("");
+  const [order, setOrder] = useState<"date" | "name">("date");
   const [message, setMessage] = useState<Message>(null);
   const [pending, setPending] = useState<Pending>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -70,6 +76,8 @@ export function LibraryPage() {
   const fail = (reason: LibraryError) => setMessage({ kind: "error", text: texts.errors[reason] });
   const succeed = async (text: string) => {
     setPending(null);
+    // Le deck concerné doit se voir, même si la recherche le cachait.
+    setQuery("");
     setMessage({ kind: "done", text });
     await refresh();
   };
@@ -142,6 +150,19 @@ export function LibraryPage() {
   }
 
   const cancel = () => setPending(null);
+
+  const all = Array.isArray(decks) ? decks : [];
+  const canSearch = all.length >= SEARCH_FROM;
+  const isSearching = canSearch && plain(query) !== "";
+  const nameOf = (deck: LibrarySummary) => deck.name ?? texts.corrupt;
+  const found = isSearching
+    ? all.filter((deck) => plain(nameOf(deck)).includes(plain(query)))
+    : all;
+  // La bibliothèque arrive déjà triée du plus récent au plus ancien.
+  const shown =
+    canSearch && order === "name"
+      ? found.toSorted((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true }))
+      : found;
 
   function act(deck: LibrarySummary, action: DeckAction) {
     const { id } = deck;
@@ -252,10 +273,31 @@ export function LibraryPage() {
       </p>
 
       <SectionHeading title={texts.shelf}>
-        {Array.isArray(decks) && decks.length > 0 && (
-          <span className={styles.count}>{texts.deckCount(decks.length)}</span>
+        {all.length > 0 && (
+          <span className={styles.count}>
+            {isSearching ? texts.foundCount(shown.length, all.length) : texts.deckCount(all.length)}
+          </span>
         )}
       </SectionHeading>
+      {canSearch && (
+        <div className={arrange.bar}>
+          <input
+            aria-label={texts.search}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={texts.searchPlaceholder}
+            type="search"
+            value={query}
+          />
+          <select
+            aria-label={texts.order}
+            onChange={(event) => setOrder(event.target.value === "name" ? "name" : "date")}
+            value={order}
+          >
+            <option value="date">{texts.orders.date}</option>
+            <option value="name">{texts.orders.name}</option>
+          </select>
+        </div>
+      )}
       {decks === "loading" ? (
         <>
           <p className={styles.count}>{texts.loading}</p>
@@ -271,9 +313,16 @@ export function LibraryPage() {
           <p>{texts.empty}</p>
           <p>{texts.emptyHint}</p>
         </div>
+      ) : shown.length === 0 ? (
+        <div className={styles.empty}>
+          <p>{texts.noneFound}</p>
+          <button onClick={() => setQuery("")} type="button">
+            {texts.clearSearch}
+          </button>
+        </div>
       ) : (
         <ul className={styles.decks}>
-          {decks.map((deck) => (
+          {shown.map((deck) => (
             <DeckRow
               deck={deck}
               key={deck.id}

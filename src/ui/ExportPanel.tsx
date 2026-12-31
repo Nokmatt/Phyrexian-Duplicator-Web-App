@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPdf } from "../adapters/pdf-client.ts";
+import { useDeckStore } from "../app/deck-store.ts";
 import { usePrintStore } from "../app/print-store.ts";
 import { type CardFace, HELPER_MISSING } from "../domain/card.ts";
+import { pdfFileName } from "../domain/project.ts";
 import { listSurfaces, MASSICOT, planPages, printProblems } from "../domain/sheet.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./ExportPanel.module.css";
@@ -10,7 +12,6 @@ import { LoadingBar } from "./LoadingBar.tsx";
 import { PrintOptions, PrintProblems } from "./PrintOptions.tsx";
 
 const MODES = ["massicot", "custom"] as const;
-const FILE_NAME = "phyrexian-foundry.pdf";
 /** Délai laissé au navigateur pour lire le fichier avant de libérer sa mémoire. */
 const RELEASE_DELAY_MS = 10_000;
 /** Raison d'arrêt : la liste n'est plus celle du PDF en cours. */
@@ -27,10 +28,10 @@ type Props = {
   isStale: boolean;
 };
 
-function download(url: string) {
+function download(url: string, name: string) {
   const link = document.createElement("a");
   link.href = url;
-  link.download = FILE_NAME;
+  link.download = name;
   link.click();
 }
 
@@ -112,7 +113,7 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
       fileUrl.current = url;
       // Un navigateur réglé pour ne pas afficher les PDF les téléchargerait une seconde fois.
       const tab = !navigator.pdfViewerEnabled ? "none" : openInTab(url) ? "opened" : "blocked";
-      download(url);
+      download(url, pdfFileName(useDeckStore.getState().text));
       setJob({ state: "done", url, tab });
     } catch (error) {
       if (signal.aborted) {

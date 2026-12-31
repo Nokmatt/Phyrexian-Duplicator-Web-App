@@ -193,6 +193,15 @@ export function suggestedDeckNameFromText(text: string): string {
   return suggestedDeckName(entries.map((entry) => ({ line: entry })));
 }
 
+/** Nom du fichier PDF : le commandant s'il y en a un. Windows refuse certains caractères. */
+export function pdfFileName(text: string): string {
+  const name = suggestedDeckNameFromText(text)
+    .replace(/[\\/:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[. ]+|[. ]+$/g, "");
+  return `${name || "phyrexian-foundry"}.pdf`;
+}
+
 /** Nom de copie libre, 80 caractères au plus : « nom (copie) », puis « nom (copie 2) », etc. */
 export function uniqueDeckName(name: string, taken: ReadonlySet<string>, word = "copie"): string {
   const normalized = normalizeDeckName(name);
