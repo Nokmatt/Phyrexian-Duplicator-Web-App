@@ -13,7 +13,8 @@ Quand l'aide locale est là, la galerie ajoute les éditions de Gatherer, et ell
 - E5: Une édition de Gatherer se choisit, s'enregistre, s'exporte et s'imprime. Le PDF garde l'image d'origine sans perte.
 - E6: Sans l'aide, un deck qui contient une image de Gatherer s'ouvre et s'affiche. Le PDF échoue avec une phrase claire, jamais avec une image manquante.
 - E7: Les origines d'images admises sont une liste fermée, partout : réseau, enregistrement et fichier importé.
-- E8: `pnpm check` réussit. Aucun test présent n'est retiré ni affaibli.
+- E8: Pendant la lecture de Gatherer, la galerie montre une `LoadingBar`, en plus des visuels déjà là.
+- E9: `pnpm check` réussit. Aucun test présent n'est retiré ni affaibli.
 
 ## Fichiers
 
