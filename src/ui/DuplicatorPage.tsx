@@ -35,9 +35,15 @@ import { TypeFilters } from "./TypeFilters.tsx";
 
 export function DuplicatorPage() {
   const texts = useTexts().duplicator;
+  const [isReading, setReading] = useState(true);
   const { loadProject, listOpen, toggleList, resets } = useDeckStore();
   useEffect(() => {
-    void loadProject();
+    const timer = setTimeout(() => setReading(false), READING_LIMIT_MS);
+    loadProject().finally(() => {
+      clearTimeout(timer);
+      setReading(false);
+    });
+    return () => clearTimeout(timer);
   }, [loadProject]);
   return (
     <div className={styles.page} data-list={listOpen ? "open" : "closed"}>
@@ -57,7 +63,7 @@ export function DuplicatorPage() {
         </button>
         <PrintBar />
       </div>
-      <DeckForm />
+      <DeckForm isReading={isReading} />
       <Results key={resets} />
     </div>
   );
@@ -65,7 +71,11 @@ export function DuplicatorPage() {
 
 const SITE_NAMES = { archidekt: "Archidekt", moxfield: "Moxfield", edhrec: "EDHREC" };
 
-function DeckForm() {
+/** Le deck gardé revient en général en moins d'un dixième de seconde. Au-delà de ce délai, on n'attend plus. */
+const READING_LIMIT_MS = 3_000;
+
+/** `isReading` : le deck gardé revient. Écrire à ce moment mélangerait les deux textes. */
+function DeckForm({ isReading }: { isReading: boolean }) {
   const texts = useTexts().duplicator;
   const { text, setText, prepare, status, listOpen, reset, linkSite, linkError } = useDeckStore();
   const { tokenSearch, addTokens } = useDeckStore();
@@ -120,6 +130,7 @@ function DeckForm() {
         className={`${styles.list} ${isDragging ? styles.dragging : ""}`}
         id="deck-list"
         aria-describedby="deck-list-hint"
+        readOnly={isReading}
         rows={12}
         spellCheck={false}
         value={text}
