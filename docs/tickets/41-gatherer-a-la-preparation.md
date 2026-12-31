@@ -18,14 +18,15 @@
 - E10: Débit : au plus une requête toutes les 550 ms vers Scryfall pour tout le site, galerie comprise, et une seule à la fois vers Gatherer. Les deux sources avancent en parallèle.
 - E11: Sans l'aide locale, Scryfall est lu en entier et une phrase dit que Gatherer n'est pas disponible.
 - E12: Une carte écrite deux fois n'est cherchée qu'une fois.
-- E13: `pnpm check` réussit. Aucun test présent n'est retiré ni affaibli.
+- E13: Un nom à accents (« Lim-Dûl's Vault », « Juzám Djinn ») n'a pas de page d'éditions chez Gatherer, mais sa recherche rend une édition. Quand `/prints/` répond 404, l'aide lit `/search?searchTerm=<première face du nom>&cardPrints=true`, avec le même lecteur, et ne garde que les cartes dont `oracleName` est ce nom. Rien trouvé : la carte est absente de Gatherer.
+- E14: `pnpm check` réussit. Aucun test présent n'est retiré ni affaibli.
 
 ## Deux moitiés
 
-- 41a, sans écran : `src/app/printings-queue.ts` (à créer), `src/adapters/scryfall.ts` (délai commun, `flavor` dans les résultats de `findCards`), `tests/printings-queue.test.ts`, `tests/scryfall.test.ts`. Couvre E2, E4, E8, E10 et E12.
+- 41a, sans écran : `src/app/printings-queue.ts` (à créer), `src/adapters/scryfall.ts` (délai commun, `flavor` dans les résultats de `findCards`), `tests/printings-queue.test.ts`, `tests/scryfall.test.ts`. Et, pour E13, `aide/server.ts`, `src/adapters/gatherer.ts`, `tests/aide.test.ts`. Couvre E2, E4, E8, E10, E12 et E13.
 - 41b, à l'écran : `src/app/deck-store.ts`, `src/ui/DuplicatorPage.tsx`, `src/ui/PrintingGallery.tsx`, `src/i18n/fr.ts`, `src/i18n/en.ts`, `e2e/duplicator.spec.ts`, `e2e/gallery.spec.ts`. Couvre le reste.
 
-Ne pas toucher : le PDF. Dans `aide/server.ts`, un seul changement permis : garder 3 000 pages en mémoire au lieu de 200, car un deck de 100 cartes en demande plus de 200.
+Ne pas toucher : le PDF. Dans `aide/server.ts`, deux changements permis : la recherche par nom de E13, avec un paramètre `nom` de 200 caractères au plus, et garder 3 000 pages en mémoire au lieu de 200, car un deck de 100 cartes en demande plus de 200.
 
 ## Décisions déjà prises
 
