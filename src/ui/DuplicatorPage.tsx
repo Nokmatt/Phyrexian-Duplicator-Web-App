@@ -1,22 +1,40 @@
 import type { FormEvent } from "react";
 import { useEffect } from "react";
-import { type DeckEntry, useDeckStore } from "../app/deck-store.ts";
+import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
-import { isPrintGroup } from "../domain/project.ts";
+import { isPrintGroup, type PrintChoices } from "../domain/project.ts";
 import { totalQuantity } from "../domain/quantity.ts";
 import { useTexts } from "../i18n/language.ts";
 import { CardTile } from "./CardTile.tsx";
 import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
-import { SaveStatus } from "./SaveStatus.tsx";
+import { ListIcon } from "./icons.tsx";
+import { SaveAlerts } from "./SaveStatus.tsx";
 
 export function DuplicatorPage() {
-  const loadProject = useDeckStore((state) => state.loadProject);
+  const texts = useTexts().duplicator;
+  const { loadProject, listOpen, toggleList } = useDeckStore();
   useEffect(() => {
     void loadProject();
   }, [loadProject]);
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-list={listOpen ? "open" : "closed"}>
+      <div className={styles.alerts}>
+        <SaveAlerts />
+      </div>
+      <div className={styles.bar}>
+        <button
+          aria-controls="deck-form"
+          aria-expanded={listOpen}
+          className={styles.toggle}
+          onClick={toggleList}
+          type="button"
+        >
+          <ListIcon />
+          <span>{listOpen ? texts.hideList : texts.listLabel}</span>
+        </button>
+        <PrintBar />
+      </div>
       <DeckForm />
       <Results />
     </div>
@@ -25,7 +43,8 @@ export function DuplicatorPage() {
 
 function DeckForm() {
   const texts = useTexts().duplicator;
-  const { text, setText, prepare } = useDeckStore();
+  const { text, setText, prepare, status, listOpen } = useDeckStore();
+  const isChanged = useDeckStore(isListChanged);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -33,7 +52,7 @@ function DeckForm() {
   };
 
   return (
-    <form className={styles.form} onSubmit={submit}>
+    <form className={styles.form} hidden={!listOpen} id="deck-form" onSubmit={submit}>
       <label className={styles.label} htmlFor="deck-list">
         {texts.listLabel}
       </label>
@@ -49,46 +68,31 @@ function DeckForm() {
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
-      <button type="submit" data-variant="primary">
+      {/* Un seul bouton rouge à la fois : ici tant que les cartes ne suivent pas la liste. */}
+      <button type="submit" data-variant={status === "ready" && !isChanged ? undefined : "primary"}>
         {texts.prepare}
       </button>
-      <SaveStatus />
     </form>
   );
 }
 
-function Results() {
-  const texts = useTexts().duplicator;
-  const exportTexts = useTexts().export;
-  const {
-    status,
-    entries,
-    problems,
-    pendingFocusLine,
-    clearPendingFocus,
-    printChoices,
-    setPrintChoice,
-  } = useDeckStore();
-  const found = entries.filter(({ card }) => card !== null);
-  const ready = found.filter(({ line }) => line.quantity > 0);
-  const removed = found.filter(({ line }) => line.quantity === 0);
-  const isPrinted = ({ line }: DeckEntry) =>
-    !isPrintGroup(line.section) || printChoices[line.section];
-  const printable = ready.filter(isPrinted);
-  const missing = status === "ready" ? entries.filter(({ card }) => !card) : [];
-  const fallbacks =
-    status === "ready" ? entries.filter(({ card, fallback }) => card && fallback) : [];
-  const count = totalQuantity(printable.map(({ line }) => line.quantity));
-  const nothingToPrint = status === "ready" && found.length > 0 && count === 0;
+const isPrinted = ({ line }: DeckEntry, printChoices: PrintChoices) =>
+  !isPrintGroup(line.section) || printChoices[line.section];
 
-  // Une carte passée à 0 change de section : le focus suit son bouton de réintégration,
-  // et une réintégration rend le focus au bouton + de la tuile.
-  useEffect(() => {
-    if (pendingFocusLine === null) return;
-    const target = document.querySelector<HTMLElement>(`[data-focus-line="${pendingFocusLine}"]`);
-    target?.focus();
-    clearPendingFocus();
-  }, [pendingFocusLine, clearPendingFocus, found]);
+/** Ce qui est prêt, et la création du PDF. */
+function PrintBar() {
+  const exportTexts = useTexts().export;
+  const texts = useTexts().duplicator;
+  const { status, entries, printChoices } = useDeckStore();
+  const isChanged = useDeckStore(isListChanged);
+  const ready = entries.filter(({ card, line }) => card && line.quantity > 0);
+  const printable = ready.filter((entry) => isPrinted(entry, printChoices));
+  const count = totalQuantity(printable.map(({ line }) => line.quantity));
+  const missingCount = entries
+    .filter((entry) => !entry.card && isPrinted(entry, printChoices))
+    .reduce((total, { line }) => total + line.quantity, 0);
+  const canPrint = status === "ready" && printable.length > 0;
+  const nothingToPrint = count === 0 && entries.some(({ card }) => card);
 
   const messages = {
     idle: texts.empty,
@@ -104,10 +108,60 @@ function Results() {
   };
 
   return (
-    <section className={styles.results} aria-label={texts.results}>
-      <p className={styles.status} role="status">
+    <>
+      {/* Avec des cartes prêtes, le détail affiché à côté répète ce message : il reste annoncé. */}
+      <p className={canPrint ? styles.srOnly : styles.status} role="status">
         {messages[status]}
       </p>
+      {canPrint && (
+        <ExportPanel
+          entries={printable.map(({ line, card }) => ({
+            quantity: line.quantity,
+            faces: (card as NonNullable<typeof card>).faces,
+          }))}
+          isStale={isChanged}
+          missingCount={missingCount}
+        />
+      )}
+      {status === "ready" && nothingToPrint && (
+        <button data-variant="primary" disabled type="button">
+          {exportTexts.create}
+        </button>
+      )}
+      {isChanged && <p className={styles.changed}>{texts.listChanged}</p>}
+    </>
+  );
+}
+
+function Results() {
+  const texts = useTexts().duplicator;
+  const {
+    status,
+    entries,
+    problems,
+    pendingFocusLine,
+    clearPendingFocus,
+    printChoices,
+    setPrintChoice,
+  } = useDeckStore();
+  const found = entries.filter(({ card }) => card !== null);
+  const ready = found.filter(({ line }) => line.quantity > 0);
+  const removed = found.filter(({ line }) => line.quantity === 0);
+  const missing = status === "ready" ? entries.filter(({ card }) => !card) : [];
+  const fallbacks =
+    status === "ready" ? entries.filter(({ card, fallback }) => card && fallback) : [];
+
+  // Une carte passée à 0 change de section : le focus suit son bouton de réintégration,
+  // et une réintégration rend le focus au bouton + de la tuile.
+  useEffect(() => {
+    if (pendingFocusLine === null) return;
+    const target = document.querySelector<HTMLElement>(`[data-focus-line="${pendingFocusLine}"]`);
+    target?.focus();
+    clearPendingFocus();
+  }, [pendingFocusLine, clearPendingFocus, found]);
+
+  return (
+    <section className={styles.results} aria-label={texts.results}>
       {status === "error" && (
         <p className={styles.error} role="alert">
           {texts.unavailable}
@@ -121,25 +175,6 @@ function Results() {
           text: `${line.name} (${texts.fallbackNote})`,
         }))}
       />
-      {status === "ready" && printable.length > 0 && (
-        <ExportPanel
-          entries={printable.map(({ line, card }) => ({
-            quantity: line.quantity,
-            faces: (card as NonNullable<typeof card>).faces,
-          }))}
-          missingCount={missing
-            .filter(isPrinted)
-            .reduce((total, { line }) => total + line.quantity, 0)}
-        />
-      )}
-      {nothingToPrint && (
-        <div className={styles.panel}>
-          <h2>{exportTexts.title}</h2>
-          <button data-variant="primary" disabled type="button">
-            {exportTexts.create}
-          </button>
-        </div>
-      )}
       {status === "loading" && (
         <ul className={styles.grid} aria-hidden="true">
           {entries.map(({ line }) => (

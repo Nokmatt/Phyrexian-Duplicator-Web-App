@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { expect, test, vi } from "vitest";
-import { cutMarks, layoutPages } from "../src/domain/sheet.ts";
+import { HISTORIQUE, MASSICOT, planPages } from "../src/domain/sheet.ts";
 import { buildPdf } from "../src/workers/build-pdf.ts";
 
 const files: Record<string, Uint8Array> = {
@@ -13,18 +13,15 @@ const loadImage = async (url: string) => {
   if (!bytes) throw new Error("introuvable");
   return bytes;
 };
-const pagesOf = (urls: string[]) =>
-  layoutPages(
-    urls.map((imageUrl) => ({ imageUrl })),
-    "historique",
-  );
-const marks = [cutMarks("historique", 9), cutMarks("historique", 1)];
+const entriesOf = (urls: string[]) =>
+  urls.map((url) => ({ quantity: 1, faces: [{ originalUrl: url, previewUrl: url }] }));
+const pagesOf = (urls: string[]) => planPages(entriesOf(urls), HISTORIQUE);
 
 test("10 surfaces et 2 images : 2 pages A4, chaque image chargée une seule fois", async () => {
   const load = vi.fn(loadImage);
   const onProgress = vi.fn();
   const urls = Array.from({ length: 10 }, (_, index) => (index % 2 ? "png" : "jpg"));
-  const bytes = await buildPdf({ pages: pagesOf(urls), marks, loadImage: load, onProgress });
+  const bytes = await buildPdf({ pages: pagesOf(urls), loadImage: load, onProgress });
   const pdf = await PDFDocument.load(bytes);
   expect(pdf.getPageCount()).toBe(2);
   expect(pdf.getPage(0).getWidth()).toBeCloseTo(595.276, 3);
@@ -34,28 +31,34 @@ test("10 surfaces et 2 images : 2 pages A4, chaque image chargée une seule fois
 });
 
 test("le JPEG est conservé à l'octet près", async () => {
-  const bytes = await buildPdf({ pages: pagesOf(["jpg"]), marks, loadImage, onProgress() {} });
+  const bytes = await buildPdf({ pages: pagesOf(["jpg"]), loadImage, onProgress() {} });
   expect(Buffer.from(bytes).includes(Buffer.from(files.jpg ?? []))).toBe(true);
 });
 
 test("une image introuvable ou un autre format arrête tout", async () => {
   await expect(
-    buildPdf({ pages: pagesOf(["jpg", "absente"]), marks, loadImage, onProgress() {} }),
+    buildPdf({ pages: pagesOf(["jpg", "absente"]), loadImage, onProgress() {} }),
   ).rejects.toThrow("introuvable");
   const text = async () => new TextEncoder().encode("<html>");
   await expect(
-    buildPdf({ pages: pagesOf(["x"]), marks, loadImage: text, onProgress() {} }),
+    buildPdf({ pages: pagesOf(["x"]), loadImage: text, onProgress() {} }),
   ).rejects.toThrow("Format d'image");
 });
 
 test("aucune page : erreur claire", async () => {
-  await expect(buildPdf({ pages: [], marks, loadImage, onProgress() {} })).rejects.toThrow(
-    "Aucune page",
-  );
+  await expect(buildPdf({ pages: [], loadImage, onProgress() {} })).rejects.toThrow("Aucune page");
 });
 
 test("le PDF demande une impression à 100 %", async () => {
-  const bytes = await buildPdf({ pages: pagesOf(["jpg"]), marks, loadImage, onProgress() {} });
+  const bytes = await buildPdf({ pages: pagesOf(["jpg"]), loadImage, onProgress() {} });
   const pdf = await PDFDocument.load(bytes);
   expect(pdf.catalog.getViewerPreferences()?.getPrintScaling()).toBe("None");
+});
+
+test("recto verso avec mire : le dos commun est chargé une fois, 2 pages par feuille", async () => {
+  const load = vi.fn(async () => files.jpg ?? new Uint8Array());
+  const pages = planPages(entriesOf(["jpg", "jpg"]), { ...MASSICOT, duplex: true, ruler: true });
+  const bytes = await buildPdf({ pages, loadImage: load, onProgress() {} });
+  expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+  expect(load).toHaveBeenCalledTimes(2);
 });

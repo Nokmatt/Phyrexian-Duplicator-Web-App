@@ -4,17 +4,18 @@ import {
   type PDFImage,
   type PDFDocument as Pdf,
   PrintScaling,
+  StandardFonts,
 } from "@cantoo/pdf-lib";
-import { CARD, type CutMarks, PAGE, type Placement } from "../domain/sheet.ts";
+import { CARD, PAGE, type PrintPage, type Segment } from "../domain/sheet.ts";
 
 export type PdfInput = {
-  pages: Placement[][];
-  /** Traits de coupe, un ensemble par page. */
-  marks: CutMarks[];
+  pages: PrintPage[];
   loadImage: (url: string) => Promise<Uint8Array>;
   onProgress: (done: number, total: number) => void;
 };
 
+/** Trait de la mire et demi-hauteur de ses bouts, en points. */
+const RULER = { width: 0.5, tick: 3 };
 const PNG_START = [0x89, 0x50, 0x4e, 0x47];
 const JPEG_START = [0xff, 0xd8, 0xff];
 
@@ -30,38 +31,45 @@ function embed(pdf: Pdf, bytes: Uint8Array): Promise<PDFImage> {
 }
 
 /** Fabrique le PDF complet, ou échoue : jamais de document avec une image manquante. */
-export async function buildPdf({
-  pages,
-  marks,
-  loadImage,
-  onProgress,
-}: PdfInput): Promise<Uint8Array> {
+export async function buildPdf({ pages, loadImage, onProgress }: PdfInput): Promise<Uint8Array> {
   if (pages.length === 0) throw new Error("Aucune page à imprimer");
   const pdf = await PDFDocument.create();
   // Demande au lecteur de PDF d'imprimer à 100 % par défaut.
   pdf.catalog.getOrCreateViewerPreferences().setPrintScaling(PrintScaling.None);
-  const urls = [...new Set(pages.flat().map((placement) => placement.imageUrl))];
+  const urls = [
+    ...new Set(pages.flatMap(({ placements }) => placements.map(({ imageUrl }) => imageUrl))),
+  ];
   const images = new Map<string, PDFImage>();
   // Une image à la fois : la mémoire reste bornée, même avec un gros deck.
   for (const url of urls) {
     images.set(url, await embed(pdf, await loadImage(url)));
     onProgress(images.size, urls.length);
   }
-  for (const [index, placements] of pages.entries()) {
+  for (const { placements, marks, ruler } of pages) {
     const page = pdf.addPage([PAGE.width, PAGE.height]);
     for (const { imageUrl, x, y } of placements) {
       const image = images.get(imageUrl);
       if (!image) throw new Error("Image absente du document");
       page.drawImage(image, { x, y, width: CARD.width, height: CARD.height });
     }
-    const sheet = marks[index];
-    if (!sheet) throw new Error("Traits de coupe absents");
-    for (const { x1, y1, x2, y2 } of sheet.segments) {
+    const draw = ({ x1, y1, x2, y2 }: Segment, thickness: number, gray: number) =>
       page.drawLine({
         start: { x: x1, y: y1 },
         end: { x: x2, y: y2 },
-        thickness: sheet.width,
-        color: grayscale(sheet.gray),
+        thickness,
+        color: grayscale(gray),
+      });
+    for (const segment of marks?.segments ?? []) draw(segment, marks?.width ?? 0, marks?.gray ?? 0);
+    if (ruler) {
+      const { x1, x2, y1: y } = ruler;
+      draw(ruler, RULER.width, 0);
+      for (const x of [x1, x2])
+        draw({ x1: x, y1: y - RULER.tick, x2: x, y2: y + RULER.tick }, RULER.width, 0);
+      page.drawText("50 mm", {
+        x: (x1 + x2) / 2 - 9,
+        y: y + 3,
+        size: 7,
+        font: await pdf.embedFont(StandardFonts.Helvetica),
       });
     }
   }

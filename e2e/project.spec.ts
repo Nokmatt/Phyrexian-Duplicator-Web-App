@@ -153,13 +153,19 @@ test("projet : le message d'enregistrement ne déplace pas la liste ni les résu
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
+  await expect(page.getByText("Non enregistré")).toBeVisible();
+  const before = {
+    field: await list(page).boundingBox(),
+    results: await status(page).boundingBox(),
+  };
   await list(page).fill("4 Sol Ring");
   const saved = await page.getByText("Enregistré sur cet appareil").boundingBox();
   const field = await list(page).boundingBox();
   const results = await status(page).boundingBox();
   if (!saved || !field || !results) throw new Error("élément absent");
-  // La liste à gauche, le message dessous, les résultats à droite sur la même hauteur.
-  expect(saved.y).toBeGreaterThan(field.y + field.height);
-  expect(results.x).toBeGreaterThan(field.x + field.width);
-  expect(results.y).toBeLessThan(field.y);
+  // Le message à droite du titre, puis la barre, puis la liste : rien n'a bougé.
+  expect(field).toEqual(before.field);
+  expect(results).toEqual(before.results);
+  expect(saved.y + saved.height).toBeLessThan(results.y);
+  expect(results.y + results.height).toBeLessThan(field.y);
 });

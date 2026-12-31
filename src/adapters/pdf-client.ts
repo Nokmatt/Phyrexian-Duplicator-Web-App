@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import type { CutMarks, Placement } from "../domain/sheet.ts";
+import type { PrintPage } from "../domain/sheet.ts";
 
 const WorkerMessage = v.variant("type", [
   v.object({
@@ -14,8 +14,7 @@ const WorkerMessage = v.variant("type", [
 
 /** Fabrique le PDF hors de l'écran. Le worker s'arrête toujours : fin, erreur ou annulation. */
 export function createPdf(
-  pages: Placement[][],
-  marks: CutMarks[],
+  pages: PrintPage[],
   onProgress: (done: number, total: number) => void,
   signal: AbortSignal,
 ): Promise<Blob> {
@@ -57,6 +56,6 @@ export function createPdf(
         resolve(new Blob([message.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }));
       }
     });
-    worker.postMessage({ type: "start", jobId, pages, marks });
+    worker.postMessage({ type: "start", jobId, pages });
   });
 }

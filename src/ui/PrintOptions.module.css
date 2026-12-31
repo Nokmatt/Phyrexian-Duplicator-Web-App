@@ -1,0 +1,160 @@
+/* Sous la barre, sur toute la largeur : réglages, puis la feuille à droite si la place suffit. */
+.options {
+  display: grid;
+  flex: 1 0 100%;
+  gap: var(--space-4) 2.5rem;
+  order: 1;
+  padding-block: var(--space-3) var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+.settings,
+.settings fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Colonnes équilibrées : les groupes courts ne laissent pas de trou. */
+.groups {
+  columns: 2 20rem;
+  column-gap: 2.5rem;
+}
+
+.groups > fieldset {
+  break-inside: avoid;
+  padding-bottom: var(--space-3);
+}
+
+.settings legend {
+  padding: 0 0 var(--space-1);
+  color: var(--title);
+  font-weight: 600;
+}
+
+.settings p {
+  margin: 0;
+}
+
+.settings input[type="radio"],
+.settings input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(4rem, 1fr) auto;
+  gap: 0 var(--space-3);
+  align-items: center;
+  min-height: var(--target);
+}
+
+.field input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.value {
+  color: var(--text-muted);
+}
+
+.value input {
+  width: 4rem;
+  height: var(--control);
+  margin-inline-end: var(--space-1);
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: end;
+}
+
+.value input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.choices,
+.resets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+
+.choices label,
+.check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--target);
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.pager button {
+  min-width: var(--target);
+}
+
+/* De simples liens : ils ne concurrencent pas « Créer le PDF ». */
+.resets button {
+  min-height: var(--target);
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.resets button:hover {
+  color: var(--accent);
+}
+
+.problems {
+  flex: 1 0 100%;
+  order: 1;
+}
+
+.problems:empty {
+  display: none;
+}
+
+.problems p {
+  margin: 0;
+  color: var(--danger);
+}
+
+.preview {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  justify-items: center;
+}
+
+.preview svg {
+  width: 100%;
+  max-width: 18rem;
+  height: auto;
+  border: 1px solid var(--line);
+}
+
+.pager {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+@media (min-width: 900px) {
+  .options {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+}

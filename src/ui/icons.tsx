@@ -42,3 +42,24 @@ export function MoonIcon() {
     </svg>
   );
 }
+
+export function CheckIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" height="15" viewBox="0 0 24 24" width="15">
+      <path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
+/** Un panneau de liste à gauche des cartes. */
+export function ListIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" height="16" viewBox="0 0 24 24" width="16">
+      <path
+        d="M3.5 4.5h17v15h-17zM9.5 4.5v15M5.5 8.5h2m-2 3h2"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+    </svg>
+  );
+}

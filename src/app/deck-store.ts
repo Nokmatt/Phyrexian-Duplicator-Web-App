@@ -26,6 +26,10 @@ type DeckState = {
   /** Texte du champ, gardé quand on change de page. */
   text: string;
   status: DeckStatus;
+  /** Texte des cartes à l'écran ; `null` s'il n'est pas connu. */
+  preparedText: string | null;
+  /** Liste dépliée à côté des cartes. */
+  listOpen: boolean;
   entries: DeckEntry[];
   problems: DeckProblem[];
   printChoices: PrintChoices;
@@ -34,6 +38,7 @@ type DeckState = {
   saveState: SaveState;
   saveCorrupt: boolean;
   externalChange: boolean;
+  toggleList: () => void;
   setText: (text: string) => void;
   prepare: (text: string) => Promise<void>;
   setPrintChoice: (group: PrintGroup, print: boolean) => void;
@@ -126,11 +131,27 @@ function scheduleSave() {
   void flushPending();
 }
 
+/** Vrai quand la liste a changé depuis la préparation des cartes affichées. */
+export const isListChanged = ({ status, text, preparedText }: DeckState): boolean =>
+  status === "ready" && text !== preparedText;
+
+/**
+ * Un deck enregistré ne dit pas si sa liste a changé après la préparation : on compare les cartes.
+ * Les quantités ne comptent pas, elles se changent aussi à l'écran.
+ */
+function preparedTextOf({ text, entries }: Pick<ProjectSnapshot, "text" | "entries">) {
+  const key = ({ line, name, set, number, section }: DeckLine) =>
+    [line, name, set, number, section].join("|");
+  const written = parseDecklist(text).entries.map(key).join("\n");
+  return written === entries.map(({ line }) => key(line)).join("\n") ? text : null;
+}
+
 async function applyLoaded(snapshot: ProjectSnapshot): Promise<boolean> {
   lastSavedRevision = snapshot.revision;
   useDeckStore.setState({
     text: snapshot.text,
     status: snapshot.status,
+    preparedText: preparedTextOf(snapshot),
     entries: snapshot.entries,
     problems: snapshot.problems,
     printChoices:
@@ -161,6 +182,8 @@ async function loadStored() {
 export const useDeckStore = create<DeckState>((set) => ({
   text: "",
   status: "idle",
+  preparedText: null,
+  listOpen: true,
   entries: [],
   problems: [],
   printChoices: defaultPrintChoices(),
@@ -168,6 +191,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   saveState: "unsaved",
   saveCorrupt: false,
   externalChange: false,
+  toggleList: () => set((state) => ({ listOpen: !state.listOpen })),
   setText: (text) => {
     set({ text });
     scheduleSave();
@@ -186,6 +210,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     });
     set({
       status: "loading",
+      preparedText: text,
       problems,
       printChoices: defaultPrintChoices(lines),
       pendingFocusLine: null,
@@ -271,6 +296,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     set({
       text: snapshot.text,
       status: snapshot.status,
+      preparedText: preparedTextOf(snapshot),
       entries: snapshot.entries,
       problems: snapshot.problems,
       printChoices:

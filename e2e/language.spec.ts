@@ -35,12 +35,12 @@ test("passer en anglais garde la liste, les cartes et le réglage, et met lang=e
   await page.getByLabel("Liste de cartes").fill("1 Sol Ring");
   await page.getByRole("button", { name: "Préparer les visuels" }).click();
   await expect(page.getByRole("status")).toHaveText("1 carte prête");
-  await page.getByRole("radio", { name: /Historique/ }).check();
+  await page.getByRole("radio", { name: /Personnalisé/ }).check();
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByLabel("Card list")).toHaveValue("1 Sol Ring");
   await expect(page.getByRole("status")).toHaveText("1 card ready");
   await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
-  await expect(page.getByRole("radio", { name: /Classic/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Custom/ })).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("button", { name: "Français" })).toBeVisible();
   await page.reload();

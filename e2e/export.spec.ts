@@ -116,14 +116,59 @@ test("le réglage massicot change le PDF", async ({ page }) => {
   await mockScryfall(page);
   await prepare(page, "9 Sol Ring");
   const sizes: number[] = [];
-  for (const profile of ["Historique", "Massicot"]) {
+  for (const profile of ["Personnalisé", "Massicot (cartes collées)"]) {
     await page.getByLabel(profile).check();
+    if (profile === "Personnalisé") await page.getByLabel("Espace", { exact: true }).fill("0,508");
     const waiting = page.waitForEvent("download");
     await create(page).click();
     sizes.push((await readFile(await (await waiting).path())).length);
     await expect(page.getByText(READY)).toBeVisible();
   }
   expect(sizes[0]).not.toBe(sizes[1]);
+});
+
+test("Personnalisé : caché par défaut, bloque un réglage impossible, garde ses valeurs", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  const downloads = recordDownloads(page);
+  await prepare(page, "10 Sol Ring");
+  const gap = page.getByLabel("Espace", { exact: true });
+  await expect(gap).toHaveCount(0);
+  await page.getByLabel("Personnalisé").check();
+  await expect(page.getByRole("img", { name: "Aperçu de la feuille" })).toBeVisible();
+
+  await gap.fill("9");
+  await expect(page.getByText("Espace : écris une valeur entre 0 et 5 mm.")).toBeVisible();
+  await create(page).click({ force: true });
+  await expect(page.getByText("Création du PDF…")).toHaveCount(0);
+  expect(downloads).toHaveLength(0);
+  await gap.fill("2");
+
+  await page.getByLabel("Recto verso").check();
+  await expect(page.getByText("Page 1 sur 4")).toBeVisible();
+  await expect(page.getByText("10 cartes · 10 faces · 2 feuilles A4")).toBeVisible();
+  await page.route("https://backs.scryfall.io/**", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      path: "tests/fixtures/card.png",
+    }),
+  );
+  const waiting = page.waitForEvent("download");
+  await create(page).click();
+  const bytes = await readFile(await (await waiting).path());
+  expect((await PDFDocument.load(bytes)).getPageCount()).toBe(4);
+
+  await page.reload();
+  await expect(page.getByLabel("Massicot (cartes collées)")).toBeChecked();
+  await page.getByLabel("Personnalisé").check();
+  await expect(gap).toHaveValue("2");
+  await expect(page.getByLabel("Recto verso")).toBeChecked();
+  await page.getByRole("button", { name: "Reprendre les valeurs de Massicot" }).click();
+  await expect(gap).toHaveValue("0");
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.screenshot({ path: "test-results/personnalise-320.png", fullPage: true });
 });
 
 test("un double clic ne lance qu'un seul export", async ({ page }) => {
@@ -177,14 +222,34 @@ test("plan 4, clavier : parcours complet sans souris", async ({ page }) => {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Replier la liste" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.getByLabel("Liste de cartes")).toBeFocused();
   await page.keyboard.type("1 Sol Ring");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(create(page)).toBeVisible();
-  await page.keyboard.press("Tab");
+  // La barre est au-dessus de la liste : on y remonte.
+  const massicot = page.getByLabel("Massicot (cartes collées)");
+  const gap = page.getByLabel("Espace", { exact: true });
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(create(page)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(massicot).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByLabel("Historique (0,508 mm entre les cartes)")).toBeChecked();
+  await expect(page.getByLabel("Personnalisé")).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Replier les réglages" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(create(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(gap).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(gap).toHaveValue("0,25");
+  for (let back = 0; back < 3; back += 1) await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("ArrowUp");
+  await expect(massicot).toBeChecked();
   await page.keyboard.press("Tab");
   await expect(create(page)).toBeFocused();
   const waiting = page.waitForEvent("download");

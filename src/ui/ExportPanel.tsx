@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { createPdf } from "../adapters/pdf-client.ts";
+import { usePrintStore } from "../app/print-store.ts";
 import type { CardFace } from "../domain/card.ts";
-import { cutMarks, layoutPages, listSurfaces, type PrintProfile } from "../domain/sheet.ts";
+import { listSurfaces, MASSICOT, planPages, printProblems } from "../domain/sheet.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./ExportPanel.module.css";
+import { PrintOptions, PrintProblems } from "./PrintOptions.tsx";
 
-const PROFILES: PrintProfile[] = ["massicot", "historique"];
+const MODES = ["massicot", "custom"] as const;
 const FILE_NAME = "phyrexian-foundry.pdf";
 /** Délai laissé au navigateur pour lire le fichier avant de libérer sa mémoire. */
 const RELEASE_DELAY_MS = 10_000;
@@ -15,7 +17,12 @@ const LIST_CHANGED = "list-changed";
 type Job =
   | { state: "idle" | "done" | "stopped" | "changed" | "failed" }
   | { state: "running"; done: number; total: number };
-type Props = { entries: { quantity: number; faces: CardFace[] }[]; missingCount: number };
+type Props = {
+  entries: { quantity: number; faces: CardFace[] }[];
+  missingCount: number;
+  /** La liste a changé depuis la préparation : ce PDF n'aurait pas les bonnes cartes. */
+  isStale: boolean;
+};
 
 function download(pdf: Blob) {
   const link = document.createElement("a");
@@ -25,39 +32,45 @@ function download(pdf: Blob) {
   setTimeout(() => URL.revokeObjectURL(link.href), RELEASE_DELAY_MS);
 }
 
-export function ExportPanel({ entries, missingCount }: Props) {
+export function ExportPanel({ entries, missingCount, isStale }: Props) {
   const texts = useTexts().export;
-  const [profile, setProfile] = useState<PrintProfile>("massicot");
+  const { mode, custom, setMode } = usePrintStore();
+  const settings = mode === "custom" ? custom : MASSICOT;
+  const problems = printProblems(settings);
+  const isBlocked = isStale || problems.length > 0;
+  const [optionsOpen, setOptionsOpen] = useState(true);
   const [job, setJob] = useState<Job>({ state: "idle" });
   const controller = useRef<AbortController | null>(null);
   // Une nouvelle liste retire ce panneau : l'export en cours s'arrête avec lui.
   useEffect(() => () => controller.current?.abort(), []);
-  // Un changement de liste rend périmés un PDF « prêt » et un PDF en cours de création.
-  const fingerprint = entries
-    .map(({ quantity, faces }) => `${quantity}:${faces.map((face) => face.originalUrl).join(",")}`)
-    .join("|");
+  // Un changement de liste ou de réglage rend périmés un PDF « prêt » et un PDF en cours de création.
+  const fingerprint = JSON.stringify([
+    settings,
+    entries.map(({ quantity, faces }) => [quantity, faces.map((face) => face.originalUrl)]),
+  ]);
   useEffect(() => {
     controller.current?.abort(LIST_CHANGED);
     setJob((current) => (current.state === "done" ? { state: "idle" } : current));
   }, [fingerprint]);
 
-  const surfaces = listSurfaces(entries);
-  const pages = layoutPages(surfaces, profile);
+  const pages = problems.length > 0 ? [] : planPages(entries, settings);
+  const sheets = settings.duplex ? pages.length / 2 : pages.length;
   const cardCount = entries.reduce((total, { quantity }) => total + quantity, 0);
   const isRunning = job.state === "running";
 
   const create = async () => {
     // Vérifié ici et non sur l'affichage : un double clic arrive avant le nouveau rendu.
-    if (controller.current) return;
+    if (controller.current || isBlocked) return;
     const current = new AbortController();
     controller.current = current;
     const { signal } = current;
-    const total = new Set(surfaces.map(({ imageUrl }) => imageUrl)).size;
+    const total = new Set(
+      pages.flatMap(({ placements }) => placements.map(({ imageUrl }) => imageUrl)),
+    ).size;
     setJob({ state: "running", done: 0, total });
     try {
       const pdf = await createPdf(
         pages,
-        pages.map((page) => cutMarks(profile, page.length)),
         (done, total) => {
           if (!signal.aborted) setJob({ state: "running", done, total });
         },
@@ -85,55 +98,73 @@ export function ExportPanel({ entries, missingCount }: Props) {
   };
 
   return (
-    <section className={styles.panel} aria-labelledby="export-title">
-      <h2 id="export-title">{texts.title}</h2>
-      <p className={styles.summary}>{texts.summary(cardCount, surfaces.length, pages.length)}</p>
-      {missingCount > 0 && <p className={styles.warning}>{texts.missing(missingCount)}</p>}
+    <section aria-label={texts.title} className={styles.panel}>
+      <div className={styles.detail}>
+        {isRunning ? (
+          <>
+            <progress aria-label={texts.running} max={job.total} value={job.done} />
+            <span>{texts.progress(job.done, job.total)}</span>
+          </>
+        ) : (
+          <span>{texts.summary(cardCount, listSurfaces(entries).length, sheets)}</span>
+        )}
+        <span aria-live="polite">{messages[job.state]}</span>
+      </div>
 
-      <fieldset className={styles.profiles} disabled={isRunning}>
+      <fieldset className={styles.modes} disabled={isRunning}>
         <legend>{texts.profile}</legend>
-        {PROFILES.map((value) => (
-          <label key={value}>
+        {MODES.map((value) => (
+          <label key={value} title={texts.profiles[value]}>
             <input
-              checked={profile === value}
+              aria-label={texts.profiles[value]}
+              checked={mode === value}
               name="print-profile"
               onChange={() => {
-                setProfile(value);
-                setJob({ state: "idle" });
+                setMode(value);
+                setOptionsOpen(true);
               }}
               type="radio"
               value={value}
             />
-            {texts.profiles[value]}
+            {texts.profileNames[value]}
           </label>
         ))}
       </fieldset>
-
-      <div className={styles.actions}>
-        {/* aria-disabled et non disabled : le focus du clavier reste sur le bouton. */}
-        <button aria-disabled={isRunning} data-variant="primary" onClick={create} type="button">
-          {texts.create}
+      {mode === "custom" && (
+        <button
+          aria-controls="print-options"
+          aria-expanded={optionsOpen}
+          onClick={() => setOptionsOpen(!optionsOpen)}
+          type="button"
+        >
+          {optionsOpen ? texts.hideOptions : texts.showOptions}
         </button>
-        {isRunning && (
-          <button onClick={() => controller.current?.abort()} type="button">
-            {texts.stop}
-          </button>
-        )}
-      </div>
-
-      {isRunning && (
-        <div className={styles.progress}>
-          <progress aria-label={texts.running} max={job.total} value={job.done} />
-          <span>{texts.progress(job.done, job.total)}</span>
-        </div>
       )}
-      <p aria-live="polite" className={styles.message}>
-        {messages[job.state]}
-      </p>
+      {isRunning && (
+        <button onClick={() => controller.current?.abort()} type="button">
+          {texts.stop}
+        </button>
+      )}
+      {/* aria-disabled et non disabled : le focus du clavier reste sur le bouton. */}
+      <button
+        aria-disabled={isRunning || isBlocked}
+        data-variant={isStale ? undefined : "primary"}
+        onClick={create}
+        type="button"
+      >
+        {texts.create}
+      </button>
+
+      {missingCount > 0 && <p className={styles.note}>{texts.missing(missingCount)}</p>}
       {job.state === "failed" && (
-        <p className={styles.warning} role="alert">
+        <p className={styles.note} role="alert">
           {texts.failed}
         </p>
+      )}
+      {/* Hors du panneau : un réglage impossible reste expliqué quand le panneau est replié. */}
+      <PrintProblems problems={problems} />
+      {mode === "custom" && optionsOpen && (
+        <PrintOptions disabled={isRunning} pages={pages} problems={problems} />
       )}
     </section>
   );

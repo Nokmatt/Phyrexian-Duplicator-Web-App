@@ -1,9 +1,12 @@
+import type { ReactNode } from "react";
 import styles from "./PageTitle.module.css";
 
 type Tool = "duplicator" | "decks" | "incubator" | "augur";
 
-/** Titre d'un onglet, précédé du même emblème que dans la navigation, et son slogan. */
-export function PageTitle({ tool, title, slogan }: { tool: Tool; title: string; slogan: string }) {
+type Props = { tool: Tool; title: string; slogan: string; children?: ReactNode };
+
+/** Titre d'un onglet, précédé du même emblème que dans la navigation, son slogan, et à droite ce que la page y ajoute. */
+export function PageTitle({ tool, title, slogan, children }: Props) {
   return (
     <div className={styles.title}>
       <h1>
@@ -11,6 +14,7 @@ export function PageTitle({ tool, title, slogan }: { tool: Tool; title: string; 
         {title}
       </h1>
       <p>{slogan}</p>
+      {children}
     </div>
   );
 }

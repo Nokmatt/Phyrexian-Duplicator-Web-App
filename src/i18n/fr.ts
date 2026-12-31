@@ -52,6 +52,8 @@ export type Texts = {
   };
   duplicator: {
     listLabel: string;
+    hideList: string;
+    listChanged: string;
     listHint: string;
     prepare: string;
     results: string;
@@ -124,10 +126,44 @@ export type Texts = {
     unknownDate: string;
   };
   mana: { cost: (codes: string[]) => string; unknown: string };
+  /** Panneau « Personnalisé » : réglages, aperçu et erreurs. */
+  print: {
+    spacing: string;
+    marks: string;
+    markStyles: Record<"long" | "short" | "none", string>;
+    position: string;
+    options: string;
+    fields: Record<
+      | "gapMm"
+      | "thicknessMm"
+      | "fromCardMm"
+      | "fromPageMm"
+      | "offsetXMm"
+      | "offsetYMm"
+      | "backOffsetXMm"
+      | "backOffsetYMm",
+      string
+    >;
+    duplex: string;
+    duplexHint: string;
+    ruler: string;
+    resetMassicot: string;
+    resetDesktop: string;
+    fixed: string;
+    preview: string;
+    page: (index: number, total: number) => string;
+    previous: string;
+    next: string;
+    range: (label: string, min: string, max: string) => string;
+    problems: Record<"page" | "marks" | "overlap", string>;
+  };
   export: {
     title: string;
     profile: string;
-    profiles: { historique: string; massicot: string };
+    profiles: { massicot: string; custom: string };
+    profileNames: { massicot: string; custom: string };
+    showOptions: string;
+    hideOptions: string;
     summary: (cards: number, faces: number, sheets: number) => string;
     missing: (count: number) => string;
     create: string;
@@ -182,6 +218,8 @@ export const fr = {
   },
   duplicator: {
     listLabel: "Liste de cartes",
+    hideList: "Replier la liste",
+    listChanged: "Liste modifiée : prépare de nouveau les visuels.",
     listHint: "Une carte par ligne, en français ou en anglais. Exemple : 4 Sol Ring",
     prepare: "Préparer les visuels",
     results: "Cartes",
@@ -283,13 +321,52 @@ export const fr = {
     cost: (codes: string[]) => `Coût : ${readMana(codes, manaFr)}`,
     unknown: "Coût inconnu : prépare de nouveau la liste",
   },
+  print: {
+    spacing: "Espace entre les cartes",
+    marks: "Traits de coupe",
+    markStyles: { long: "Longs, pour le massicot", short: "Courts et gris", none: "Aucun" },
+    position: "Position sur la feuille",
+    options: "Impression",
+    fields: {
+      gapMm: "Espace",
+      thicknessMm: "Épaisseur",
+      fromCardMm: "Distance à la carte",
+      fromPageMm: "Distance au bord de la feuille",
+      offsetXMm: "Décalage vers la droite",
+      offsetYMm: "Décalage vers le haut",
+      backOffsetXMm: "Décalage du verso vers la droite",
+      backOffsetYMm: "Décalage du verso vers le haut",
+    },
+    duplex: "Recto verso",
+    duplexHint:
+      "Retourne la feuille sur le bord long. Une carte à une seule face reçoit le dos classique.",
+    ruler: "Mire de 50 mm sur la première feuille, pour vérifier l'échelle",
+    resetMassicot: "Reprendre les valeurs de Massicot",
+    resetDesktop: "Reprendre celles de l'application de bureau (0,508 mm)",
+    fixed: "Feuille A4, 9 cartes de 63,5 × 88,9 mm : la taille réelle des cartes ne change pas.",
+    preview: "Aperçu de la feuille",
+    page: (index: number, total: number) => `Page ${index} sur ${total}`,
+    previous: "Page précédente",
+    next: "Page suivante",
+    range: (label: string, min: string, max: string) =>
+      `${label} : écris une valeur entre ${min} et ${max} mm.`,
+    problems: {
+      page: "Les cartes sortent de la feuille : réduis l'espace ou le décalage.",
+      marks:
+        "Il n'y a plus de place pour les traits : réduis l'espace, le décalage ou les distances.",
+      overlap: "Les traits se recouvrent : choisis un espace plus grand que leur épaisseur.",
+    },
+  },
   export: {
     title: "Créer le PDF",
     profile: "Réglage de coupe",
     profiles: {
-      historique: "Historique (0,508 mm entre les cartes)",
       massicot: "Massicot (cartes collées)",
+      custom: "Personnalisé",
     },
+    profileNames: { massicot: "Massicot", custom: "Personnalisé" },
+    showOptions: "Voir les réglages",
+    hideOptions: "Replier les réglages",
     summary: (cards: number, faces: number, sheets: number) =>
       [
         plural(cards, "carte", "cartes"),

@@ -154,6 +154,7 @@ test("tout se fait au clavier, avec un focus visible", async ({ page }) => {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
   await expect(list(page)).toBeFocused();
   await page.keyboard.type("2 Sol Ring");
   await page.keyboard.press("Tab");
@@ -289,4 +290,49 @@ test("E5: les cases à 320 px, sans débordement ni défaut axe", async ({ page 
   );
   expect(overflow).toBe(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("la liste se replie sans rien perdre, et reste repliée d'une page à l'autre", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "4 Sol Ring");
+  await expect(status(page)).toHaveText("4 cartes prêtes");
+  const image = page.getByRole("img", { name: "Sol Ring" });
+  const open = (await image.boundingBox())?.x ?? 0;
+  await page.getByRole("button", { name: "Replier la liste" }).click();
+  const toggle = page.getByRole("button", { name: "Liste de cartes" });
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#deck-list")).toBeHidden();
+  expect((await image.boundingBox())?.x ?? 0).toBeLessThan(open);
+  await page.getByRole("link", { name: "Incubator" }).click();
+  await page.getByRole("link", { name: "Duplicator" }).click();
+  await expect(page.locator("#deck-list")).toBeHidden();
+  await toggle.click();
+  await expect(page.locator("#deck-list")).toHaveValue("4 Sol Ring");
+});
+
+test("un seul bouton rouge : préparer si la liste a changé, sinon créer le PDF", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  const red = page.locator('button[data-variant="primary"]');
+  const create = page.getByRole("button", { name: "Créer le PDF" });
+  await prepare(page, "4 Sol Ring");
+  await expect(status(page)).toHaveText("4 cartes prêtes");
+  await expect(red).toHaveText(["Créer le PDF"]);
+  await list(page).fill("4 Sol Ring\n1 Island");
+  await expect(red).toHaveText(["Préparer les visuels"]);
+  await expect(create).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByText("Liste modifiée : prépare de nouveau les visuels.")).toBeVisible();
+  // Un deck rouvert le dit aussi : les cartes enregistrées ne suivent pas la liste.
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await page.reload();
+  await expect(red).toHaveText(["Préparer les visuels"]);
+  await list(page).fill("4 Sol Ring");
+  await button(page).click();
+  await expect(red).toHaveText(["Créer le PDF"]);
+  await page.reload();
+  await expect(red).toHaveText(["Créer le PDF"]);
 });

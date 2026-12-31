@@ -11,6 +11,7 @@ import type { LegalPageId } from "../i18n/legal.fr.ts";
 import { DuplicatorPage } from "../ui/DuplicatorPage.tsx";
 import { LibraryPage } from "../ui/LibraryPage.tsx";
 import { PageTitle } from "../ui/PageTitle.tsx";
+import { SaveStatus } from "../ui/SaveStatus.tsx";
 import { Layout, PageError } from "./Layout.tsx";
 
 const LegalPageLazy = lazy(async () => {
@@ -38,7 +39,9 @@ const duplicatorRoute = createRoute({
     const texts = useTexts().layout;
     return (
       <>
-        <PageTitle tool="duplicator" slogan={texts.slogans.duplicator} title={texts.duplicator} />
+        <PageTitle tool="duplicator" slogan={texts.slogans.duplicator} title={texts.duplicator}>
+          <SaveStatus />
+        </PageTitle>
         <DuplicatorPage />
       </>
     );

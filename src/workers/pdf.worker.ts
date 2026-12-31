@@ -1,7 +1,7 @@
-import type { CutMarks, Placement } from "../domain/sheet.ts";
+import type { PrintPage } from "../domain/sheet.ts";
 import { buildPdf } from "./build-pdf.ts";
 
-type StartMessage = { type: "start"; jobId: string; pages: Placement[][]; marks: CutMarks[] };
+type StartMessage = { type: "start"; jobId: string; pages: PrintPage[] };
 
 async function loadImage(url: string): Promise<Uint8Array> {
   const response = await fetch(url);
@@ -10,11 +10,10 @@ async function loadImage(url: string): Promise<Uint8Array> {
 }
 
 self.addEventListener("message", async ({ data }: MessageEvent<StartMessage>) => {
-  const { jobId, pages, marks } = data;
+  const { jobId, pages } = data;
   try {
     const bytes = await buildPdf({
       pages,
-      marks,
       loadImage,
       onProgress: (done, total) => self.postMessage({ type: "progress", jobId, done, total }),
     });
