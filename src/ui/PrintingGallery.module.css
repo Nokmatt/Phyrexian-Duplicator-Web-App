@@ -260,11 +260,6 @@
   .foot {
     padding-top: var(--space-2);
   }
-
-  /* La croix ferme déjà la fenêtre : le pied tient sur une ligne. */
-  .foot .cancel {
-    display: none;
-  }
 }
 
 /* Une information, pas une panne : elle ne prend pas la couleur d'erreur. */

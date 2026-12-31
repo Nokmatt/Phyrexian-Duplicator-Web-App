@@ -19,7 +19,7 @@ Dans la galerie, la personne choisit un visuel pour tous les exemplaires ou pour
 Il remplace E1, E3 et E6 :
 
 - À gauche de la grande carte, une colonne défilante montre une vignette par exemplaire, avec son numéro et sa pastille DPI. « Tous » est en haut.
-- Le visuel choisi se voit tout de suite sur la vignette. Rien n'est enregistré avant « Appliquer », qui applique tous les choix faits et ferme la fenêtre.
+- Le visuel choisi se voit tout de suite sur la vignette. Un clic l'enregistre aussitôt : il n'y a plus de bouton « Appliquer », et fermer la fenêtre ne perd rien. « Revenir au visuel d'avant » défait les choix faits dans la fenêtre.
 - « Appliquer à tous » donne à toute la carte le visuel de l'exemplaire visé.
 - « Au hasard » tire un visuel pour l'exemplaire visé, « Tous au hasard » un visuel par exemplaire, parmi ceux que les filtres laissent, sans doublon tant qu'il en reste assez.
 - Avec un seul exemplaire : ni colonne, ni bouton pour tous.

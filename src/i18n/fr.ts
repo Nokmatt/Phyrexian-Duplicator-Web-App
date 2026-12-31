@@ -170,8 +170,7 @@ export type Texts = {
       enlarge: string;
       shrink: string;
       split: string;
-      apply: string;
-      cancel: string;
+      undo: string;
       otherFace: string;
       lowRes: string;
       lowResHint: string;
@@ -509,8 +508,7 @@ export const fr = {
       enlarge: "Agrandir la fenêtre",
       shrink: "Réduire la fenêtre",
       split: "Largeur de la grande carte",
-      apply: "Appliquer",
-      cancel: "Annuler",
+      undo: "Revenir au visuel d'avant",
       otherFace: "Voir l'autre face",
       lowRes: "Image floue",
       lowResHint: "le scan fourni par Scryfall manque de netteté, même si sa taille est bonne.",

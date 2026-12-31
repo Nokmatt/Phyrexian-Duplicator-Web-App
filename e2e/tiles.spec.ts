@@ -287,7 +287,7 @@ test("Image floue E2+E3+E5+E6 : la marque, « Les voir », puis un visuel net", 
   await page.getByRole("button", { name: "Agrandir Blur One" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: /NEO/ }).check();
-  await dialog.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await dialog.getByRole("button", { name: "Fermer" }).click();
   await expect(note(page)).toHaveCount(0);
   await expect(tiles(page)).toHaveCount(3);
 });

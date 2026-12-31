@@ -167,19 +167,20 @@ test("E1: la galerie montre la grande carte et ses éditions", async ({ page }) 
   await expect(d.getByText("Image floue").first()).toBeVisible();
 });
 
-test("E4+E2+E3: édition actuelle choisie, Appliquer inactif puis application persistante", async ({
+test("E4+E2+E3: un clic sur un visuel l'enregistre aussitôt, sans bouton « Appliquer »", async ({
   page,
 }) => {
   await mockScryfall(page);
   await prepare(page, "1 Sol Ring");
   const d = await openGallery(page);
-  await expect(d.getByRole("button", { name: "Appliquer", exact: true })).toBeDisabled();
+  await expect(d.getByRole("button", { name: "Appliquer", exact: true })).toHaveCount(0);
   const chosen = d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" });
   await chosen.click();
   await expect(chosen).toBeChecked();
   await expect(d.getByText("Modern Horizons, MH1 1, anglais")).toBeVisible();
-  await expect(d.getByRole("button", { name: "Appliquer", exact: true })).toBeEnabled();
-  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  // Déjà visible dans le deck, derrière la fenêtre.
+  await expect(page.locator("main")).toContainText("MH1 1 · EN");
+  await d.getByRole("button", { name: "Fermer" }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(editionLine(page)).toContainText("MH1 1 · EN");
   await page.waitForTimeout(600);
@@ -188,22 +189,43 @@ test("E4+E2+E3: édition actuelle choisie, Appliquer inactif puis application pe
   await expect(editionLine(page)).toContainText("MH1 1 · EN");
 });
 
-test("E3: Annuler, croix, Échap et fond ferment sans changer", async ({ page }) => {
+test("E3: la croix, Échap et un clic à côté ferment sans rien perdre", async ({ page }) => {
   await mockScryfall(page);
   await prepare(page, "1 Sol Ring");
-  const closers: Array<() => Promise<void>> = [
-    async () => dialog(page).getByRole("button", { name: "Annuler" }).click(),
-    async () => dialog(page).getByRole("button", { name: "Fermer" }).click(),
-    async () => page.keyboard.press("Escape"),
-    async () => page.mouse.click(5, 5),
+  const closers: [string, string, () => Promise<void>][] = [
+    [
+      "Modern Horizons, MH1 1, anglais",
+      "MH1 1 · EN",
+      async () => dialog(page).getByRole("button", { name: "Fermer" }).click(),
+    ],
+    ["Unlimited Edition, 2ED 1, anglais", "2ED 1 · EN", async () => page.keyboard.press("Escape")],
+    ["Commander Masters, CMM 1, anglais", "CMM 1 · EN", async () => page.mouse.click(5, 5)],
   ];
-  for (const close of closers) {
+  for (const [name, edition, close] of closers) {
     const d = await openGallery(page);
-    await d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" }).click();
+    await d.getByRole("radio", { name }).click();
     await close();
     await expect(dialog(page)).toHaveCount(0);
-    await expect(editionLine(page)).toContainText("CMM 1 · FR");
+    await expect(editionLine(page)).toContainText(edition);
   }
+});
+
+test("« Revenir au visuel d'avant » défait les choix faits dans la fenêtre", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, "3 Sol Ring");
+  const d = await openGallery(page);
+  const undo = d.getByRole("button", { name: "Revenir au visuel d'avant" });
+  await expect(d.getByRole("status")).toHaveText("4 visuels");
+  await expect(undo).toHaveCount(0);
+  await copies(page).getByRole("radio", { name: "Exemplaire 2" }).check();
+  await d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" }).check();
+  await d.getByRole("button", { name: "Tous au hasard" }).click();
+  await undo.click();
+  await expect(undo).toHaveCount(0);
+  await expect(d.getByRole("radio", { name: "Commander Masters, CMM 1, français" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(editionLine(page)).toContainText("CMM 1 · FR");
+  await expect(editionLine(page)).not.toContainText("visuels");
 });
 
 test("E5: partiel puis complet, erreur à la deuxième page, visuels gardés, Réessayer", async ({
@@ -221,7 +243,6 @@ test("E5: partiel puis complet, erreur à la deuxième page, visuels gardés, R�
   await expect(d.getByRole("progressbar")).toHaveCount(0);
   await expect(d.getByRole("radio")).toHaveCount(2);
   await d.getByRole("radio", { name: "Commander Masters, CMM 1, anglais" }).click();
-  await expect(d.getByRole("button", { name: "Appliquer", exact: true })).toBeEnabled();
   state.failSecondPage = false;
   await d.getByRole("button", { name: "Réessayer" }).click();
   await expect(d.getByRole("status")).toHaveText("4 visuels");
@@ -253,14 +274,16 @@ test("E6: double face, retournement et application pour les deux faces", async (
   await d.getByRole("button", { name: "Voir l'autre face" }).click();
   await expect(d).toHaveAccessibleName("Delver of Secrets");
   await d.getByRole("radio", { name: "Modern Horizons, MH1 123, anglais" }).click();
-  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await d.getByRole("button", { name: "Fermer" }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByRole("listitem").filter({ hasText: "Delver" })).toContainText(
     "MH1 123 · EN",
   );
 });
 
-test("E7: flèches du clavier et Entrée sur Appliquer", async ({ page }) => {
+test("E7: les flèches du clavier choisissent, et Entrée sur « Appliquer et suivante » finit", async ({
+  page,
+}) => {
   await mockScryfall(page);
   await prepare(page, "1 Sol Ring");
   const d = await openGallery(page);
@@ -415,7 +438,7 @@ async function chooseGatherer(page: Page) {
   const d = await openGallery(page);
   await expect(d.getByRole("status")).toHaveText("7 visuels");
   await d.getByRole("radio", { name: GATHERER_FRENCH }).check();
-  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await d.getByRole("button", { name: "Fermer" }).click();
   await expect(dialog(page)).toHaveCount(0);
 }
 
@@ -623,7 +646,7 @@ test("Filtres E1+E2+E3+E4 : combiner, aucun résultat, effacer, sans changer le 
   await d.getByRole("button", { name: "Effacer les filtres" }).click();
   await expect(d.getByRole("status")).toHaveText("7 visuels");
   await expect(d.getByRole("radio", { name: GATHERER_FRENCH })).toBeChecked();
-  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await d.getByRole("button", { name: "Fermer" }).click();
   await expect(editionLine(page)).toContainText("9ED a · FR");
 });
 
@@ -777,7 +800,7 @@ test("Deck E5+E6 : le français remplace l'anglais, sauf une extension écrite o
   await prepareExactly(page, "1 Sol Ring");
   const d = await openGallery(page);
   await d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" }).check();
-  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await d.getByRole("button", { name: "Fermer" }).click();
   release();
   await expect(editions(page)).toHaveCount(0, { timeout: 15_000 });
   await expect(editionLine(page)).toContainText("2ED 1 · EN");
@@ -935,7 +958,7 @@ test("Exemplaires : une colonne de vignettes, un visuel par exemplaire, gardé a
   await expect(d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" })).toBeChecked();
   await expect(d.getByText("Unlimited Edition, 2ED 1, anglais")).toBeVisible();
 
-  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await d.getByRole("button", { name: "Fermer" }).click();
   await expect(d).toHaveCount(0);
   await expect(editionLine(page)).toContainText("CMM 1 · FR · 3 visuels");
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
@@ -945,13 +968,13 @@ test("Exemplaires : une colonne de vignettes, un visuel par exemplaire, gardé a
   // « Tous » : un visuel choisi remplace les choix particuliers.
   await openGallery(page);
   await d.getByRole("radio", { name: "Commander Masters, CMM 1, français" }).check();
-  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await d.getByRole("button", { name: "Fermer" }).click();
   await expect(d).toHaveCount(0);
   await expect(editionLine(page)).toContainText("CMM 1 · FR");
   await expect(editionLine(page)).not.toContainText("visuels");
 });
 
-test("Exemplaires : « Appliquer à tous » donne à toute la carte le visuel montré, « Annuler » ne garde rien", async ({
+test("Exemplaires : « Appliquer à tous » donne à toute la carte le visuel montré", async ({
   page,
 }) => {
   await mockScryfall(page);
@@ -962,15 +985,9 @@ test("Exemplaires : « Appliquer à tous » donne à toute la carte le visuel mo
   await copies(page).getByRole("radio", { name: "Exemplaire 2" }).check();
   await expect(applyAll).toBeDisabled();
   await d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" }).check();
-  await d.getByRole("button", { name: "Annuler" }).click();
-  await expect(editionLine(page)).toContainText("CMM 1 · FR");
-  await expect(editionLine(page)).not.toContainText("visuels");
-
-  await openGallery(page);
-  await copies(page).getByRole("radio", { name: "Exemplaire 2" }).check();
-  await d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" }).check();
   await applyAll.click();
-  await expect(d).toHaveCount(0);
+  await expect(applyAll).toBeDisabled();
+  await page.keyboard.press("Escape");
   await expect(editionLine(page)).toContainText("2ED 1 · EN");
   await expect(editionLine(page)).not.toContainText("visuels");
 });
@@ -1002,7 +1019,7 @@ test("Au hasard : un visuel différent par exemplaire, parmi ceux que les filtre
   await expect(d.getByRole("status")).toHaveText("1 visuel sur 4");
   await all.click();
   expect(new Set(await copyImages(page)).size).toBe(1);
-  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await d.getByRole("button", { name: "Fermer" }).click();
   await expect(editionLine(page)).toContainText("2ED 1 · EN");
 });
 
@@ -1020,12 +1037,12 @@ test("Un seul exemplaire : ni colonne, ni bouton pour tous, mais un tirage au ha
   await expect(
     d.getByRole("radio", { name: "Commander Masters, CMM 1, français" }),
   ).not.toBeChecked();
-  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await d.getByRole("button", { name: "Fermer" }).click();
   await expect(d).toHaveCount(0);
   await expect(editionLine(page)).not.toContainText("CMM 1 · FR");
 });
 
-test("Exemplaires : Ctrl + Entrée applique tout, puis passe à la carte suivante", async ({
+test("Exemplaires : Ctrl + Entrée passe à la carte suivante, les choix sont gardés", async ({
   page,
 }) => {
   await mockScryfall(page);
@@ -1121,11 +1138,11 @@ test("Ticket 29 : ajouter une carte garde les visuels choisis, même après rech
   await prepareExactly(page, "2 Sol Ring");
   const d = await openGallery(page);
   await d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" }).check();
-  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await d.getByRole("button", { name: "Fermer" }).click();
   await openGallery(page);
   await copies(page).getByRole("radio", { name: "Exemplaire 2" }).check();
   await d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" }).check();
-  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await d.getByRole("button", { name: "Fermer" }).click();
   await expect(editionLine(page)).toContainText("2ED 1 · EN · 2 visuels");
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
 

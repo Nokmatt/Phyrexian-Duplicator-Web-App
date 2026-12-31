@@ -59,11 +59,10 @@ export function PrintingGallery({
   const leftRef = useRef<HTMLDivElement>(null);
   const { size, toggleMaximized, startResize, startSplit, setSplit } = useGallerySize();
   const isLarge = size.maximized || size.width !== undefined;
-  /**
-   * Les visuels choisis dans cette fenêtre, par exemplaire, tant que rien n'est appliqué.
-   * Le tirage entier, pas son identifiant : « Réessayer » repart d'une liste plus courte.
-   */
-  const [picks, setPicks] = useState<Record<number, Printing>>({});
+  /** Le tirage entier du dernier choix : « Réessayer » repart d'une liste plus courte. */
+  const [picked, setPicked] = useState<Printing | null>(null);
+  /** Les visuels d'avant le premier choix fait dans cette fenêtre, pour y revenir. */
+  const [before, setBefore] = useState<Card[] | null>(null);
   const [onlyBlurry, setOnlyBlurry] = useState(false);
   const [shownFace, setShownFace] = useState(faceIndex);
   const [attempt, setAttempt] = useState(0);
@@ -71,21 +70,21 @@ export function PrintingGallery({
   const printings = search?.printings ?? NONE;
 
   const copies = Array.from({ length: quantity }, (_, index) => index);
-  const savedCards = copies.map((index) => (entry && cardOfCopy(entry, index)) ?? card);
-  /** Le visuel de chaque exemplaire, avec les choix en cours. */
-  const copyCards = savedCards.map((saved, index) => picks[index]?.card ?? saved);
+  /** Le visuel de chaque exemplaire. */
+  const copyCards = copies.map((index) => (entry && cardOfCopy(entry, index)) ?? card);
   const isSame = copyCards.every(({ id }) => id === copyCards[0]?.id);
-  /** L'exemplaire montré en grand : le premier quand tous sont visés. */
-  const target = copy ?? 0;
-  const current = copyCards[target] ?? card;
+  /** Le visuel montré en grand : celui du premier exemplaire quand tous sont visés. */
+  const current = copyCards[copy ?? 0] ?? card;
   // Tous visés avec des visuels différents : aucun n'est coché, chacun reste donc cliquable.
   const selectedId = copy !== null || isSame ? current.id : undefined;
   // La carte du deck n'a ni nom d'extension ni définition tant que sa propre édition n'est pas reçue.
-  const displayed = picks[target] ?? printings.find((printing) => printing.card.id === current.id);
+  const displayed =
+    printings.find((printing) => printing.card.id === current.id) ??
+    (picked?.card.id === current.id ? picked : undefined);
   const shownCard = displayed?.card ?? current;
   const shown = shownCard.faces[shownFace] ?? shownCard.faces[0];
   const searching = !search || !isRead(search);
-  const isUnchanged = copyCards.every(({ id }, index) => id === savedCards[index]?.id);
+  const isChanged = before?.some(({ id }, index) => id !== copyCards[index]?.id) ?? false;
   const lowDpi = useLowDpi(
     quantity > 1 ? copyCards.flatMap(({ faces }) => faces.map((face) => face.originalUrl)) : [],
   );
@@ -139,12 +138,22 @@ export function PrintingGallery({
 
   const close = () => dialogRef.current?.close();
 
-  const pick = (printing: Printing) =>
-    setPicks(
-      copy === null
-        ? Object.fromEntries(copies.map((index) => [index, printing]))
-        : { ...picks, [copy]: printing },
+  /** Enregistre aussitôt : fermer la fenêtre ne perd rien. */
+  const save = (cards: Card[]) => {
+    const [first] = cards;
+    if (first && cards.every(({ id }) => id === first.id)) return chooseCard(line, first);
+    for (const [index, each] of cards.entries()) chooseCopyCard(line, index, each);
+  };
+  const choose = (cards: Card[]) => {
+    if (!before) setBefore(copyCards);
+    save(cards);
+  };
+  const pick = (printing: Printing) => {
+    setPicked(printing);
+    choose(
+      copyCards.map((each, index) => (copy === null || copy === index ? printing.card : each)),
     );
+  };
   /** Un autre visuel pour l'exemplaire visé, de préférence un que la carte n'utilise pas encore. */
   const pickRandom = () => {
     const used = new Set(copyCards.map(({ id }) => id));
@@ -153,27 +162,9 @@ export function PrintingGallery({
   };
   const pickAllRandom = () => {
     const drawn = drawRandom(visible, quantity);
-    if (drawn.length > 0) setPicks(Object.fromEntries(drawn.entries()));
+    if (drawn.length > 0) choose(drawn.map((printing) => printing.card));
   };
-
-  const save = (cards: Card[]) => {
-    const [first] = cards;
-    if (first && cards.every(({ id }) => id === first.id)) return chooseCard(line, first);
-    for (const [index, each] of cards.entries()) chooseCopyCard(line, index, each);
-  };
-  const apply = () => {
-    if (!isUnchanged) save(copyCards);
-    close();
-  };
-  const applyToAll = () => {
-    save(copies.map(() => current));
-    close();
-  };
-  const applyAndNext = () => {
-    if (!isUnchanged) save(copyCards);
-    if (onNext) onNext();
-    else close();
-  };
+  const goNext = onNext ?? close;
 
   const status =
     searching && printings.length === 0
@@ -199,7 +190,7 @@ export function PrintingGallery({
         if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
         // Sans cela, le bouton qui a le focus agirait aussi.
         event.preventDefault();
-        if (!event.repeat) applyAndNext();
+        if (!event.repeat) goNext();
       }}
       ref={dialogRef}
       style={
@@ -408,22 +399,21 @@ export function PrintingGallery({
         </div>
       </div>
       <div className={styles.foot}>
-        <button className={styles.cancel} onClick={close} type="button">
-          {gallery.cancel}
-        </button>
+        {isChanged && (
+          <button onClick={() => before && save(before)} type="button">
+            {gallery.undo}
+          </button>
+        )}
         {copy !== null && (
           <button
-            disabled={savedCards.every(({ id }) => id === current.id)}
-            onClick={applyToAll}
+            disabled={isSame}
+            onClick={() => choose(copyCards.map(() => current))}
             type="button"
           >
             {gallery.copies.applyAll}
           </button>
         )}
-        <button data-variant="primary" disabled={isUnchanged} onClick={apply} type="button">
-          {gallery.apply}
-        </button>
-        <button onClick={applyAndNext} title="Ctrl + Enter" type="button">
+        <button data-variant="primary" onClick={goNext} title="Ctrl + Enter" type="button">
           {gallery.applyNext}
         </button>
       </div>
