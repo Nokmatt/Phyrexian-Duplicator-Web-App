@@ -88,21 +88,20 @@ test("quantité : la saisie accepte 500 et refuse 501, vide et 1,5", async ({ pa
   await expect(input).toHaveValue("500");
 });
 
-test("quantité : à 0 la carte est retirée puis réintégrée avec sa dernière quantité", async ({
-  page,
-}) => {
+test("E7 : à 0 la carte reste dans la grille, estompée, puis + la remet à 1", async ({ page }) => {
   await mockScryfall(page);
   await prepare(page, "3 Sol Ring");
   const input = quantityInput(page, "Sol Ring");
   await input.fill("0");
   await input.press("Enter");
-  await expect(
-    page.getByRole("heading", { name: "Cartes retirées de l'impression" }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Réintégrer Sol Ring" })).toBeFocused();
-  await page.getByRole("button", { name: "Réintégrer Sol Ring" }).click();
-  await expect(status(page)).toHaveText("3 cartes prêtes");
-  await expect(quantityInput(page, "Sol Ring")).toHaveValue("3");
+  await expect(page.getByText("Non imprimée")).toBeVisible();
+  await expect(input).toHaveValue("0");
+  await expect(decrease(page, "Sol Ring")).toBeDisabled();
+  await expect(increase(page, "Sol Ring")).toBeFocused();
+  await expect(page.getByText(/Aucune carte à imprimer/)).toBeVisible();
+  await increase(page, "Sol Ring").click();
+  await expect(status(page)).toHaveText("1 carte prête");
+  await expect(input).toHaveValue("1");
 });
 
 test("quantité : toutes à 0 dès la liste, le PDF est désactivé sans message d'échec", async ({

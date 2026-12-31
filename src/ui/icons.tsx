@@ -142,6 +142,16 @@ const ACTIONS = {
   ruler: "M3.5 8.5h17v7h-17zM7.5 8.5v3M12 8.5v4M16.5 8.5v3",
 } as const;
 
+/** Une carte avec une croix rouge : la suppression d'une carte entière. */
+export function RemoveCardIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" height="24" viewBox="0 0 24 24" width="24">
+      <rect height="15" rx="2" stroke="currentColor" strokeWidth="1.6" width="11" x="6.5" y="4.5" />
+      <path d="m9 9.5 6 6m0-6-6 6" stroke="var(--danger)" strokeLinecap="round" strokeWidth="2" />
+    </svg>
+  );
+}
+
 export function ActionIcon({ action }: { action: keyof typeof ACTIONS }) {
   return (
     <svg aria-hidden="true" fill="none" height="16" viewBox="0 0 24 24" width="16">

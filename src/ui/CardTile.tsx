@@ -7,6 +7,7 @@ import { imageSource, SOURCE_NAMES } from "../domain/source.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./DuplicatorPage.module.css";
 import { ImageQuality } from "./ImageQuality.tsx";
+import { RemoveCardIcon } from "./icons.tsx";
 import { ManaCost } from "./ManaCost.tsx";
 
 type Props = {
@@ -20,9 +21,19 @@ type Props = {
   /** Seule face à imprimer. */
   onlyFace: OnlyFace | undefined;
   onZoom: () => void;
+  onRemove: () => void;
 };
 
-export function CardTile({ card, line, quantity, visuals, isBlurry, onlyFace, onZoom }: Props) {
+export function CardTile({
+  card,
+  line,
+  quantity,
+  visuals,
+  isBlurry,
+  onlyFace,
+  onZoom,
+  onRemove,
+}: Props) {
   const texts = useTexts().duplicator;
   const setQuantity = useDeckStore((state) => state.setQuantity);
   const [draft, setDraft] = useState<string | null>(null);
@@ -49,8 +60,12 @@ export function CardTile({ card, line, quantity, visuals, isBlurry, onlyFace, on
   };
 
   return (
-    <li className={styles.tile} data-faces={printed.length}>
-      {printed.map(({ face }) => (
+    <li
+      className={styles.tile}
+      data-faces={printed.length}
+      data-skipped={quantity === 0 || undefined}
+    >
+      {printed.map(({ face }, position) => (
         <Fragment key={face.previewUrl}>
           <div className={styles.band}>
             {(face.parts ?? [{ name: face.name }]).map((part) => (
@@ -68,6 +83,21 @@ export function CardTile({ card, line, quantity, visuals, isBlurry, onlyFace, on
               onClick={onZoom}
               type="button"
             />
+            {quantity === 0 && position === 0 && (
+              <span className={styles.skipped}>{texts.notPrinted}</span>
+            )}
+            {position === 0 && (
+              <button
+                aria-haspopup="dialog"
+                aria-label={texts.remove(card.name)}
+                className={styles.remove}
+                onClick={onRemove}
+                title={texts.remove(card.name)}
+                type="button"
+              >
+                <RemoveCardIcon />
+              </button>
+            )}
           </div>
         </Fragment>
       ))}
@@ -102,7 +132,7 @@ export function CardTile({ card, line, quantity, visuals, isBlurry, onlyFace, on
         <div className={styles.controls}>
           <button
             aria-label={texts.decrease(card.name)}
-            data-focus-line={line}
+            disabled={quantity === 0}
             onClick={() => {
               setInvalid(false);
               setDraft(null);
@@ -140,6 +170,7 @@ export function CardTile({ card, line, quantity, visuals, isBlurry, onlyFace, on
           />
           <button
             aria-label={texts.increase(card.name)}
+            data-focus-line={line}
             onClick={() => {
               setInvalid(false);
               setDraft(null);

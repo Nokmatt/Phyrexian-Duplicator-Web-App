@@ -122,8 +122,10 @@ export const en: Texts = {
     decrease: (name: string) => `Decrease the quantity for ${name}`,
     increase: (name: string) => `Increase the quantity for ${name}`,
     quantityInvalid: "Quantity rejected: between 0 and 500.",
-    removedTitle: "Cards removed from printing",
-    restore: (name: string) => `Restore ${name}`,
+    remove: (name: string) => `Remove ${name}`,
+    removeLabel: "Delete",
+    removeConfirm: (name: string) => `Remove ${name} from the preparation?`,
+    notPrinted: "Not printed",
     sections: {
       commander: "Commander",
       main: "Main deck",

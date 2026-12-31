@@ -19,11 +19,12 @@ import { useTexts } from "../i18n/language.ts";
 import { CopyPicker } from "./CopyPicker.tsx";
 import { useGallerySize } from "./gallery-size.ts";
 import { ImageQuality } from "./ImageQuality.tsx";
-import { CloseIcon, DiceIcon, ResizeIcon } from "./icons.tsx";
+import { CloseIcon, DiceIcon, RemoveCardIcon, ResizeIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
 import { useLowDpi } from "./low-dpi.ts";
 import { PrintingFiltersPanel } from "./PrintingFilters.tsx";
 import styles from "./PrintingGallery.module.css";
+import { RemoveCard } from "./RemoveCard.tsx";
 import { describeSearch, searchValue } from "./search-text.ts";
 import { Toggle } from "./Toggle.tsx";
 
@@ -43,9 +44,10 @@ const NONE: Printing[] = [];
 export function PrintingGallery({ line, card, filters, onFilters, onClose, onNext }: Props) {
   const texts = useTexts().duplicator;
   const gallery = texts.gallery;
-  const { chooseCard, chooseCopyCard, setOnlyFace } = useDeckStore();
+  const { chooseCard, chooseCopyCard, setOnlyFace, removeCard } = useDeckStore();
   const entry = useDeckStore((state) => state.entries.find((item) => item.line.line === line));
-  const quantity = entry?.line.quantity ?? 1;
+  // À 0 exemplaire, le visuel se choisit encore : la carte peut revenir.
+  const quantity = Math.max(entry?.line.quantity ?? 1, 1);
   /** Exemplaire visé ; `null` pour tous. */
   const [copy, setCopy] = useState<number | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -63,6 +65,7 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
   /** Face regardée, et seule à changer ; `null` pour toute la carte. */
   const [view, setView] = useState<OnlyFace | null>(onlyFace ?? null);
   const [attempt, setAttempt] = useState(0);
+  const [confirming, setConfirming] = useState(false);
   const search = usePrintingsStore((state) => state.cards[printingsKey(card)]);
   const printings = search?.printings ?? NONE;
 
@@ -276,6 +279,15 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
           type="button"
         >
           <ResizeIcon shrink={size.maximized} />
+        </button>
+        <button
+          aria-label={texts.remove(card.name)}
+          aria-haspopup="dialog"
+          onClick={() => setConfirming(true)}
+          title={texts.remove(card.name)}
+          type="button"
+        >
+          <RemoveCardIcon />
         </button>
         <button aria-label={texts.close} onClick={close} ref={closeRef} type="button">
           <CloseIcon />
@@ -513,6 +525,18 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
           if (dialogRef.current) startResize(event, dialogRef.current);
         }}
       />
+      {confirming && (
+        <RemoveCard
+          name={card.name}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            // La fenêtre d'abord : tant qu'elle est ouverte, la page ne peut pas recevoir le focus.
+            close();
+            removeCard(line);
+          }}
+        />
+      )}
     </dialog>
   );
 }

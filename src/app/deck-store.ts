@@ -24,7 +24,7 @@ import {
   type StoredDeckSnapshot,
   withType,
 } from "../domain/project.ts";
-import { restoreQuantity as restoreQuantityValue } from "../domain/quantity.ts";
+import { findLine, removeLine } from "../domain/remove-line.ts";
 import { imageSource } from "../domain/source.ts";
 import { usePrintStore } from "./print-store.ts";
 import { type CardSearch, printingsKey } from "./printings-queue.ts";
@@ -80,7 +80,8 @@ type DeckState = {
   chooseCopyCard: (line: number, copy: number, card: Card) => void;
   /** Seule face à imprimer, ou les deux. */
   setOnlyFace: (line: number, onlyFace: OnlyFace | undefined) => void;
-  restoreQuantity: (line: number) => void;
+  /** Retire la carte entière, et sa ligne de la liste. Le focus ira à la carte voisine, ou au champ (0). */
+  removeCard: (line: number) => void;
   clearPendingFocus: () => void;
   loadProject: () => Promise<void>;
   reloadExternal: () => Promise<void>;
@@ -528,22 +529,36 @@ export const useDeckStore = create<DeckState>((set) => ({
     }));
     scheduleSave();
   },
-  restoreQuantity: (line) => {
-    const before = useDeckStore.getState();
-    set((state) => {
-      const entry = state.entries.find((candidate) => candidate.line.line === line);
-      if (entry?.line.quantity !== 0) return state;
-      const quantity = restoreQuantityValue(entry.lastNonZero);
-      return {
-        entries: state.entries.map((candidate) =>
-          candidate.line.line === line
-            ? { ...candidate, line: { ...candidate.line, quantity }, lastNonZero: quantity }
-            : candidate,
-        ),
-        pendingFocusLine: line,
-      };
+  removeCard: (line) => {
+    const { entries, problems, text, preparedText, status, prepare } = useDeckStore.getState();
+    const index = entries.findIndex((entry) => entry.line.line === line);
+    const removed = entries[index];
+    if (!removed) return;
+    // Une liste modifiée depuis ne perd que la ligne de cette carte, où qu'elle soit maintenant.
+    const written = text === preparedText ? line : findLine(text, removed.line);
+    const prepared = preparedText === null ? null : removeLine(preparedText, line);
+    const shift = (each: number) => (each > line ? each - 1 : each);
+    // La carte suivante prend ce numéro : elle ne doit pas hériter du réglage de la carte retirée.
+    const settled = [...settledLines].filter((each) => each !== line).map(shift);
+    settledLines.clear();
+    for (const each of settled) settledLines.add(each);
+    const neighbor = entries[index + 1] ?? entries[index - 1];
+    const isEmpty = !neighbor && problems.length === 0;
+    if (isEmpty) stopReading();
+    set({
+      text: written === undefined ? text : removeLine(text, written),
+      preparedText: prepared,
+      entries: entries
+        .filter((entry) => entry !== removed)
+        .map((entry) => ({ ...entry, line: { ...entry.line, line: shift(entry.line.line) } })),
+      problems: problems.map((problem) => ({ ...problem, line: shift(problem.line) })),
+      pendingFocusLine: neighbor ? shift(neighbor.line.line) : 0,
+      // Plus rien à montrer : on revient au départ, avec le champ sous les yeux.
+      ...(isEmpty ? { status: "idle" as const, preparedText: null, listOpen: true } : {}),
     });
-    if (useDeckStore.getState().entries !== before.entries) scheduleSave();
+    scheduleSave();
+    // La recherche en cours connaît les anciens numéros : elle repart avec les cartes restantes.
+    if (status === "loading" && prepared !== null && !isEmpty) void prepare(prepared);
   },
   clearPendingFocus: () => set({ pendingFocusLine: null }),
   loadProject: async () => {

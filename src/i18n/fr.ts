@@ -109,8 +109,10 @@ export type Texts = {
     decrease: (name: string) => string;
     increase: (name: string) => string;
     quantityInvalid: string;
-    removedTitle: string;
-    restore: (name: string) => string;
+    remove: (name: string) => string;
+    removeLabel: string;
+    removeConfirm: (name: string) => string;
+    notPrinted: string;
     sections: Record<
       "commander" | "main" | "companion" | "sideboard" | "maybeboard" | "tokens",
       string
@@ -466,8 +468,10 @@ export const fr = {
     decrease: (name: string) => `Diminuer la quantité de ${name}`,
     increase: (name: string) => `Augmenter la quantité de ${name}`,
     quantityInvalid: "Quantité refusée : entre 0 et 500.",
-    removedTitle: "Cartes retirées de l'impression",
-    restore: (name: string) => `Réintégrer ${name}`,
+    remove: (name: string) => `Supprimer ${name}`,
+    removeLabel: "Supprimer",
+    removeConfirm: (name: string) => `Supprimer ${name} de la préparation ?`,
+    notPrinted: "Non imprimée",
     sections: {
       commander: "Commandant",
       main: "Deck principal",

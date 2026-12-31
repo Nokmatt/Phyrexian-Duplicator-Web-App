@@ -19,9 +19,14 @@ export const closeOnEscape = (onCancel: () => void) => (event: KeyboardEvent) =>
   if (event.key === "Escape") onCancel();
 };
 
-type ConfirmProps = { text: string; onConfirm: () => void; onCancel: () => void };
+type ConfirmProps = {
+  text: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+};
 /** Une question avant une action sans retour. */
-export function Confirm({ text, onConfirm, onCancel }: ConfirmProps) {
+export function Confirm({ text, confirmLabel, onConfirm, onCancel }: ConfirmProps) {
   const texts = useTexts().library;
   // « Annuler » d'abord : une touche Entrée de trop ne supprime rien.
   const cancelButton = useBorrowedFocus<HTMLButtonElement>();
@@ -32,7 +37,7 @@ export function Confirm({ text, onConfirm, onCancel }: ConfirmProps) {
         {texts.cancel}
       </button>
       <button data-variant="primary" onClick={onConfirm} type="button">
-        {texts.confirm}
+        {confirmLabel ?? texts.confirm}
       </button>
     </div>
   );

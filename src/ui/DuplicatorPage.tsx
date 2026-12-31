@@ -7,7 +7,7 @@ import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import { arrange, matchesSearch, type Order } from "../domain/arrange.ts";
 import type { Card } from "../domain/card.ts";
 import { type CardGroup, cardGroup } from "../domain/card-type.ts";
-import { printRuns } from "../domain/copies.ts";
+import { cardOfCopy, printRuns } from "../domain/copies.ts";
 import { csvToDeckList, readDeckFile } from "../domain/deck-file.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
 import { hasBlurryFace, printedFaces } from "../domain/faces.ts";
@@ -25,6 +25,7 @@ import { ExportPanel } from "./ExportPanel.tsx";
 import { ActionIcon, ListIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
 import { PrintingGallery } from "./PrintingGallery.tsx";
+import { RemoveCard } from "./RemoveCard.tsx";
 import { SaveAlerts } from "./SaveStatus.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 import { describeSearch } from "./search-text.ts";
@@ -372,6 +373,7 @@ function Results() {
     clearPendingFocus,
     printChoices,
     setPrintChoice,
+    removeCard,
   } = useDeckStore();
   // Le navigateur annonce la fermeture un peu après coup. Le numéro distingue une carte rouverte
   // entre-temps de celle qui se ferme : l'annonce en retard ne referme pas la nouvelle.
@@ -400,7 +402,7 @@ function Results() {
   }, [hasBlurry]);
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<Order>("list");
-  const visibleReady = (onlyBlurry && hasBlurry ? blurry : ready).filter(
+  const visibleReady = (onlyBlurry && hasBlurry ? blurry : found).filter(
     (entry) =>
       (activeTypes.size === 0 || activeTypes.has(entryGroup(entry))) && matchesSearch(entry, query),
   );
@@ -430,7 +432,7 @@ function Results() {
     setQuery("");
     setOrder("list");
   }, [status]);
-  const removed = found.filter(({ line }) => line.quantity === 0);
+  const [confirming, setConfirming] = useState<{ line: number; name: string } | null>(null);
   const sections = SECTIONS.map((section) => ({
     section,
     blocks: arrange(
@@ -450,11 +452,13 @@ function Results() {
   const fallbacks =
     status === "ready" ? entries.filter(({ card, fallback }) => card && fallback) : [];
 
-  // Une carte passée à 0 change de section : le focus suit son bouton de réintégration,
-  // et une réintégration rend le focus au bouton + de la tuile.
+  // À 0, la tuile garde sa place : le focus va au bouton + ; après une suppression, à la carte voisine, sinon au champ.
   useEffect(() => {
     if (pendingFocusLine === null) return;
-    const target = document.querySelector<HTMLElement>(`[data-focus-line="${pendingFocusLine}"]`);
+    const target =
+      pendingFocusLine === 0
+        ? document.querySelector<HTMLElement>("#deck-list")
+        : document.querySelector<HTMLElement>(`[data-focus-line="${pendingFocusLine}"]`);
     target?.focus();
     clearPendingFocus();
   }, [pendingFocusLine, clearPendingFocus, found]);
@@ -527,7 +531,7 @@ function Results() {
           <ArrangeBar onOrder={setOrder} onQuery={setQuery} order={order} query={query} />
         </TypeFilters>
       )}
-      {status === "ready" && visibleReady.length === 0 && ready.length > 0 && (
+      {status === "ready" && visibleReady.length === 0 && found.length > 0 && (
         <p className={styles.blurryNote}>
           <span>{texts.arrange.none}</span>
           <button onClick={showAll} type="button">
@@ -561,15 +565,18 @@ function Results() {
                   {block.entries.map((entry) => {
                     const { line, card } = entry;
                     const runs = printRuns(entry, line.quantity);
-                    if (!card || !runs[0]) return null;
+                    // À 0 exemplaire, rien ne s'imprime, mais la carte garde son visuel.
+                    const shown = runs[0]?.card ?? cardOfCopy(entry, 0);
+                    if (!card || !shown) return null;
                     return (
                       <CardTile
-                        card={runs[0].card}
+                        card={shown}
                         isBlurry={blurryCopies(entry) > 0}
                         key={line.line}
                         line={line.line}
                         onlyFace={entry.onlyFace}
                         onZoom={() => zoom(line.line, card)}
+                        onRemove={() => setConfirming({ line: line.line, name: card.name })}
                         quantity={line.quantity}
                         visuals={new Set(runs.map((run) => run.card.id)).size}
                       />
@@ -581,7 +588,16 @@ function Results() {
           </div>
         );
       })}
-      {removed.length > 0 && <RemovedList removed={removed} />}
+      {confirming && (
+        <RemoveCard
+          name={confirming.name}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            setConfirming(null);
+            removeCard(confirming.line);
+          }}
+        />
+      )}
       {zoomed && (
         <PrintingGallery
           card={zoomed.card}
@@ -594,30 +610,6 @@ function Results() {
         />
       )}
     </section>
-  );
-}
-
-function RemovedList({ removed }: { removed: DeckEntry[] }) {
-  const texts = useTexts().duplicator;
-  const restoreQuantity = useDeckStore((state) => state.restoreQuantity);
-  return (
-    <div className={styles.problems}>
-      <h2>{texts.removedTitle}</h2>
-      <ul>
-        {removed.map(({ line }) => (
-          <li key={line.line}>
-            <span>{line.name}</span>{" "}
-            <button
-              data-focus-line={line.line}
-              onClick={() => restoreQuantity(line.line)}
-              type="button"
-            >
-              {texts.restore(line.name)}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
