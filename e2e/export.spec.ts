@@ -371,6 +371,7 @@ test("Exemplaires E4+E5 : deux visuels sur une ligne donnent un PDF avec les deu
   });
   await page.getByRole("button", { name: "Ouvrir" }).click();
   await expect(page.getByText("4 cartes prêtes · 4 faces · 1 feuille A4")).toBeVisible();
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
   await page.reload();
   const waiting = page.waitForEvent("download");
   await create(page).click();

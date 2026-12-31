@@ -106,6 +106,7 @@ export const en: Texts = {
       maybeboard: "Maybeboard",
       tokens: "Tokens",
     },
+    visuals: (count: number) => `${count} visuals`,
     printAlso: (section: string) => `Also print: ${section}`,
     typeFilters: {
       clear: "Remove type filters",
@@ -158,6 +159,12 @@ export const en: Texts = {
       gathererAbsent:
         "Gatherer does not have this card: only visuals from other sources are offered.",
       applyNext: "Apply and next",
+      copies: {
+        legend: "Apply to",
+        all: "All copies",
+        allShort: "All",
+        one: (number: number) => `Copy ${number}`,
+      },
       filtered: (shown: number, total: number, searching: boolean) =>
         `${shown} of ${total} visuals${searching ? ", search in progress" : ""}`,
       filters: {

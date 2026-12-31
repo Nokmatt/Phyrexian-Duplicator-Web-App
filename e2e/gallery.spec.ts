@@ -812,7 +812,8 @@ test("Jetons E2+E4+E5 : « Trésor » trouve le jeton, prend l'image française 
   await expect(line).toContainText("Wizards");
   await expect(line).toContainText("FR");
   const d = await openGallery(page, "Treasure");
-  await expect(d.getByRole("radio").first()).toHaveAccessibleName(/français$/);
+  const thumbs = d.getByRole("radiogroup", { name: "Éditions" }).getByRole("radio");
+  await expect(thumbs.first()).toHaveAccessibleName(/français$/);
   await d.getByLabel("Source").selectOption("wizards");
   await expect(d.getByRole("status")).toHaveText(/^\d+ visuels sur \d+$/);
   await page.keyboard.press("Escape");
@@ -838,3 +839,86 @@ test("Jetons E6 : sans l'aide, l'image de Wizards s'affiche et le PDF dit quoi f
     "Ce deck contient des visuels de Gatherer ou de Wizards.",
   );
 });
+
+const copies = (page: Page) => dialog(page).getByRole("group", { name: "Appliquer à" });
+
+test("Exemplaires E1+E2+E3+E5 : un visuel pour l'exemplaire 2, gardé après rechargement", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "3 Sol Ring");
+  const d = await openGallery(page);
+  await expect(d.getByRole("status")).toHaveText("4 visuels");
+  await expect(copies(page).getByRole("radio")).toHaveCount(4);
+  await expect(copies(page).getByRole("radio", { name: "Tous les exemplaires" })).toBeChecked();
+
+  await copies(page).getByRole("radio", { name: "Exemplaire 2" }).check();
+  await d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" }).check();
+  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  // La fenêtre passe à l'exemplaire suivant, qui a encore le visuel de la ligne.
+  const third = copies(page).getByRole("radio", { name: "Exemplaire 3" });
+  await expect(third).toBeChecked();
+  await expect(third).toBeFocused();
+  await expect(d.getByRole("radio", { name: "Commander Masters, CMM 1, français" })).toBeChecked();
+  await copies(page).getByRole("radio", { name: "Exemplaire 2" }).check();
+  await expect(d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" })).toBeChecked();
+  await expect(d.getByText("Unlimited Edition, 2ED 1, anglais")).toBeVisible();
+
+  // Au dernier exemplaire, « Appliquer » ferme la fenêtre.
+  await copies(page).getByRole("radio", { name: "Exemplaire 3" }).check();
+  await d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" }).check();
+  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await expect(editionLine(page)).toContainText("CMM 1 · FR · 3 visuels");
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await page.reload();
+  await expect(editionLine(page)).toContainText("CMM 1 · FR · 3 visuels");
+
+  // « Tous » efface les choix particuliers, même avec le visuel déjà en place.
+  await openGallery(page);
+  await d.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await expect(editionLine(page)).toContainText("CMM 1 · FR");
+  await expect(editionLine(page)).not.toContainText("visuels");
+});
+
+test("Exemplaires E4+E6 : rien avec un seul exemplaire, une liste déroulante au-delà de 12", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring\n13 Delver of Secrets");
+  const d = await openGallery(page);
+  await expect(copies(page)).toHaveCount(0);
+  await d.getByRole("button", { name: "Fermer" }).click();
+  await openGallery(page, "Delver of Secrets");
+  await expect(copies(page).getByRole("radio")).toHaveCount(0);
+  await expect(copies(page).getByRole("combobox").getByRole("option")).toHaveCount(14);
+});
+
+test("Exemplaires : Ctrl + Entrée passe d'un exemplaire à l'autre, puis à la carte suivante", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "2 Sol Ring\n1 Delver of Secrets");
+  const d = await openGallery(page);
+  await copies(page).getByRole("radio", { name: "Exemplaire 1" }).check();
+  await page.keyboard.press("Control+Enter");
+  await expect(copies(page).getByRole("radio", { name: "Exemplaire 2" })).toBeChecked();
+  await page.keyboard.press("Control+Enter");
+  await expect(d).toHaveAccessibleName("Delver of Secrets");
+});
+
+for (const width of [320, 1440])
+  test(`Exemplaires : 12 boutons sans débordement ni défaut axe à ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mockScryfall(page);
+    await prepare(page, "12 Sol Ring");
+    const d = await openGallery(page);
+    await expect(d.getByRole("status")).toHaveText("4 visuels");
+    const overflow = await d.evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await expect(d.getByRole("radio", { name: /CMM 1/ }).first()).toBeInViewport();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  });

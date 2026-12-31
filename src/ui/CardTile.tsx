@@ -12,10 +12,12 @@ type Props = {
   card: Card;
   line: number;
   quantity: number;
-  onZoom: (line: number, faceIndex: number, card: Card) => void;
+  /** Nombre de visuels différents parmi les exemplaires. */
+  visuals: number;
+  onZoom: (faceIndex: number) => void;
 };
 
-export function CardTile({ card, line, quantity, onZoom }: Props) {
+export function CardTile({ card, line, quantity, visuals, onZoom }: Props) {
   const texts = useTexts().duplicator;
   const setQuantity = useDeckStore((state) => state.setQuantity);
   const [draft, setDraft] = useState<string | null>(null);
@@ -51,7 +53,7 @@ export function CardTile({ card, line, quantity, onZoom }: Props) {
             <button
               aria-haspopup="dialog"
               aria-label={texts.enlarge(face.name)}
-              onClick={() => onZoom(line, faceIndex, card)}
+              onClick={() => onZoom(faceIndex)}
               type="button"
             />
           </div>
@@ -67,6 +69,7 @@ export function CardTile({ card, line, quantity, onZoom }: Props) {
             <p className={styles.origin}>
               <span className={styles.edition}>
                 {card.set.toUpperCase()} {card.number} · {card.lang.toUpperCase()}
+                {visuals > 1 && ` · ${texts.visuals(visuals)}`}
               </span>
               <span>{SOURCE_NAMES[imageSource(card)]}</span>
             </p>

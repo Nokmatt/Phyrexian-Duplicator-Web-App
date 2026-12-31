@@ -102,6 +102,7 @@ export type Texts = {
       string
     >;
     printAlso: (section: string) => string;
+    visuals: (count: number) => string;
     typeFilters: {
       clear: string;
       reading: string;
@@ -153,6 +154,7 @@ export type Texts = {
       gathererError: string;
       gathererAbsent: string;
       applyNext: string;
+      copies: { legend: string; all: string; allShort: string; one: (number: number) => string };
       filtered: (shown: number, total: number, searching: boolean) => string;
       filters: {
         title: (active: number) => string;
@@ -378,6 +380,7 @@ export const fr = {
       maybeboard: "Maybeboard",
       tokens: "Jetons",
     },
+    visuals: (count: number) => `${count} visuels`,
     printAlso: (section: string) => `Imprimer aussi : ${section}`,
     typeFilters: {
       clear: "Retirer les filtres de type",
@@ -432,6 +435,12 @@ export const fr = {
       gathererAbsent:
         "Gatherer n'a pas cette carte : seuls les visuels des autres sources sont proposés.",
       applyNext: "Appliquer et suivante",
+      copies: {
+        legend: "Appliquer à",
+        all: "Tous les exemplaires",
+        allShort: "Tous",
+        one: (number: number) => `Exemplaire ${number}`,
+      },
       filtered: (shown: number, total: number, searching: boolean) =>
         `${shown} ${shown > 1 ? "visuels" : "visuel"} sur ${total}${searching ? ", recherche en cours" : ""}`,
       filters: {

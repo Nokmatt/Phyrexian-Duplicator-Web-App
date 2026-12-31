@@ -3,6 +3,7 @@ import { useDeckStore } from "../app/deck-store.ts";
 import { isRead, printingsKey } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import type { Card } from "../domain/card.ts";
+import { cardOfCopy } from "../domain/copies.ts";
 import {
   countFilters,
   filterPrintings,
@@ -12,6 +13,7 @@ import {
 } from "../domain/printing.ts";
 import { imageSource, SOURCE_NAMES } from "../domain/source.ts";
 import { useTexts } from "../i18n/language.ts";
+import { CopyPicker } from "./CopyPicker.tsx";
 import { useGallerySize } from "./gallery-size.ts";
 import { ImageQuality } from "./ImageQuality.tsx";
 import { CloseIcon, ResizeIcon } from "./icons.tsx";
@@ -45,7 +47,12 @@ export function PrintingGallery({
 }: Props) {
   const texts = useTexts().duplicator;
   const gallery = texts.gallery;
-  const chooseCard = useDeckStore((state) => state.chooseCard);
+  const { chooseCard, chooseCopyCard } = useDeckStore();
+  const entry = useDeckStore((state) => state.entries.find((item) => item.line.line === line));
+  const quantity = entry?.line.quantity ?? 1;
+  /** Exemplaire visé ; `null` pour tous. */
+  const [copy, setCopy] = useState<number | null>(null);
+  const pickerRef = useRef<HTMLFieldSetElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
@@ -58,13 +65,16 @@ export function PrintingGallery({
   const search = usePrintingsStore((state) => state.cards[printingsKey(card)]);
   const printings = search?.printings ?? NONE;
 
-  const selectedId = chosen?.card.id ?? card.id;
+  /** Le visuel actuel de ce qui est visé. */
+  const current = (copy !== null && entry && cardOfCopy(entry, copy)) || card;
+  const selectedId = chosen?.card.id ?? current.id;
   // La carte du deck n'a ni nom d'extension ni définition tant que sa propre édition n'est pas reçue.
-  const displayed = chosen ?? printings.find((printing) => printing.card.id === card.id);
-  const shownCard = displayed?.card ?? card;
+  const displayed = chosen ?? printings.find((printing) => printing.card.id === current.id);
+  const shownCard = displayed?.card ?? current;
   const shown = shownCard.faces[shownFace] ?? shownCard.faces[0];
   const searching = !search || !isRead(search);
-  const isCurrent = selectedId === card.id;
+  // Le visuel de la ligne reste applicable à tous quand des exemplaires ont le leur.
+  const isCurrent = selectedId === current.id && !(copy === null && entry?.copyChoices);
   const activeFilters = countFilters(filters);
   // La saisie reste fluide, même avec les 2 000 visuels d'un terrain de base.
   const visible = filterPrintings(printings, useDeferredValue(filters));
@@ -95,16 +105,34 @@ export function PrintingGallery({
   const close = () => dialogRef.current?.close();
 
   const applyChoice = () => {
-    if (chosen && !isCurrent) chooseCard(line, chosen.card);
+    if (isCurrent) return;
+    const picked = chosen?.card ?? current;
+    if (copy === null) chooseCard(line, picked);
+    else chooseCopyCard(line, copy, picked);
+  };
+  const showCopy = (next: number | null) => {
+    setCopy(next);
+    setChosen(null);
+  };
+  /** Passe à l'exemplaire suivant. Faux après le dernier, ou quand tous sont visés. */
+  const toNextCopy = () => {
+    if (copy === null || copy + 1 >= quantity) return false;
+    showCopy(copy + 1);
+    // « Appliquer » se désactive et perdrait le focus.
+    requestAnimationFrame(() =>
+      pickerRef.current?.querySelector<HTMLElement>("input:checked, select")?.focus(),
+    );
+    return true;
   };
   const apply = () => {
     applyChoice();
-    close();
+    if (!toNextCopy()) close();
   };
   const applyAndNext = () => {
-    if (!onNext) return apply();
     applyChoice();
-    onNext();
+    if (toNextCopy()) return;
+    if (onNext) onNext();
+    else close();
   };
 
   const status =
@@ -215,6 +243,9 @@ export function PrintingGallery({
             role="separator"
             tabIndex={0}
           />
+          {quantity > 1 && (
+            <CopyPicker copy={copy} onCopy={showCopy} quantity={quantity} ref={pickerRef} />
+          )}
           <PrintingFiltersPanel
             filters={filters}
             sources={[...new Set(printings.map(({ source }) => source))]}

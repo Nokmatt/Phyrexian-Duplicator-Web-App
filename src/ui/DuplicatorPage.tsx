@@ -370,15 +370,21 @@ function Results() {
                 )}
               </SectionHeading>
               <ul className={styles.grid}>
-                {group.map(({ line, card }) => (
-                  <CardTile
-                    card={card as NonNullable<typeof card>}
-                    key={line.line}
-                    line={line.line}
-                    onZoom={zoom}
-                    quantity={line.quantity}
-                  />
-                ))}
+                {group.map((entry) => {
+                  const { line, card } = entry;
+                  const runs = printRuns(entry, line.quantity);
+                  if (!card || !runs[0]) return null;
+                  return (
+                    <CardTile
+                      card={runs[0].card}
+                      key={line.line}
+                      line={line.line}
+                      onZoom={(faceIndex) => zoom(line.line, faceIndex, card)}
+                      quantity={line.quantity}
+                      visuals={new Set(runs.map((run) => run.card.id)).size}
+                    />
+                  );
+                })}
               </ul>
             </div>
           );
