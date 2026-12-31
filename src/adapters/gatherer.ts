@@ -144,6 +144,7 @@ export async function listGathererPrintings(
         slug,
         lang,
         page: String(page),
+        nom: card.name.split(/\/+/)[0]?.trim() ?? card.name,
       })}`;
       let response: Response;
       try {

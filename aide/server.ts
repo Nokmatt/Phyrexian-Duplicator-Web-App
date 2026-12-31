@@ -17,7 +17,8 @@ const MAX_ATTEMPTS = 3;
 const MAX_RETRY_AFTER_MS = 60_000;
 const TIMEOUT_MS = 90_000;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-const CACHE_MAX = 200;
+/** Un deck de 100 cartes demande plus de 200 pages. */
+const CACHE_MAX = 3000;
 const PAGE_PATTERN = /^[1-9][0-9]{0,2}$/;
 const SLUG_PATTERN = /^[a-z0-9-]{1,200}$/;
 const IMAGE_PATTERN = /^\/aide\/gatherer\/image\/medium\/([0-9a-fA-F]{64})\.png$/;
@@ -36,6 +37,20 @@ const CONTENT_TYPES: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
   ".xml": "application/xml; charset=utf-8",
 };
+
+const NAME_MAX = 200;
+
+/** Le même nom, sans tenir compte de la casse, des accents ni de la forme de l'apostrophe. */
+function sameName(a: string, b: string): boolean {
+  const fold = (name: string) =>
+    name
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .replaceAll("’", "'")
+      .toLowerCase()
+      .trim();
+  return fold(a) === fold(b);
+}
 
 /** Gatherer ne connaît pas cette adresse : ce n'est pas une panne. */
 class UnknownCard extends Error {}
@@ -145,7 +160,22 @@ export function createAide(options: AideOptions): import("node:http").Server {
     cache.set(key, { ...page, expiresAt: now() + CACHE_TTL_MS });
   }
 
-  async function editionsPage(slug: string, lang: "fr" | "en", page: number): Promise<Page> {
+  /** Un nom à accents n'a pas de page d'éditions, mais la recherche en rend une, en anglais. */
+  async function searchByName(name: string): Promise<GathererPrinting[]> {
+    const query = new URLSearchParams({ searchTerm: name, cardPrints: "true" });
+    const answer = await gathererFetch(`https://gatherer.wizards.com/search?${query}`, "text/html");
+    if (answer.status !== 200) throw new Error("Gatherer indisponible");
+    return readPrintings(answer.body.toString("utf8")).filter(
+      (printing) => printing.lang === "en" && sameName(printing.oracleName, name),
+    );
+  }
+
+  async function editionsPage(
+    slug: string,
+    lang: "fr" | "en",
+    page: number,
+    name: string | null,
+  ): Promise<Page> {
     const key = `${slug}|${lang}|${page}`;
     const cached = cacheGet(key);
     if (cached !== null) return cached;
@@ -154,7 +184,14 @@ export function createAide(options: AideOptions): import("node:http").Server {
       `https://gatherer.wizards.com/prints/${slug}/${locale}?page=${page}`,
       "text/html",
     );
-    if (answer.status === 404) throw new UnknownCard();
+    if (answer.status === 404) {
+      const printings =
+        name !== null && lang === "en" && page === 1 ? await searchByName(name) : [];
+      if (printings.length === 0) throw new UnknownCard();
+      const result = { printings, pages: 1 };
+      cachePut(key, result);
+      return result;
+    }
     if (answer.status !== 200) throw new Error("Gatherer indisponible");
     const html = answer.body.toString("utf8");
     const result = { printings: readPrintings(html), pages: readTotalPages(html) };
@@ -162,11 +199,15 @@ export function createAide(options: AideOptions): import("node:http").Server {
     return result;
   }
 
-  async function editions(slug: string, lang: "fr" | "en"): Promise<GathererPrinting[]> {
-    const first = await editionsPage(slug, lang, 1);
+  async function editions(
+    slug: string,
+    lang: "fr" | "en",
+    name: string | null,
+  ): Promise<GathererPrinting[]> {
+    const first = await editionsPage(slug, lang, 1, name);
     const found = new Map(first.printings.map((printing) => [printing.id, printing]));
     for (let page = 2; page <= first.pages; page += 1) {
-      const next = await editionsPage(slug, lang, page);
+      const next = await editionsPage(slug, lang, page, name);
       for (const printing of next.printings) {
         if (!found.has(printing.id)) found.set(printing.id, printing);
       }
@@ -251,21 +292,23 @@ export function createAide(options: AideOptions): import("node:http").Server {
         const slug = url.searchParams.get("slug");
         const lang = url.searchParams.get("lang");
         const page = url.searchParams.get("page");
+        const name = url.searchParams.get("nom");
         if (
           slug === null ||
           !SLUG_PATTERN.test(slug) ||
           (lang !== "fr" && lang !== "en") ||
-          (page !== null && !PAGE_PATTERN.test(page))
+          (page !== null && !PAGE_PATTERN.test(page)) ||
+          (name !== null && (name.trim() === "" || name.length > NAME_MAX))
         ) {
           sendJson(res, 400, { erreur: "parametres" });
           return;
         }
         try {
           if (page === null) {
-            sendJson(res, 200, await editions(slug, lang));
+            sendJson(res, 200, await editions(slug, lang, name));
           } else {
             // Une page à la fois : le site peut dire en direct où en est la lecture.
-            const { printings, pages } = await editionsPage(slug, lang, Number(page));
+            const { printings, pages } = await editionsPage(slug, lang, Number(page), name);
             sendJson(res, 200, { page: Number(page), pages, editions: printings });
           }
         } catch (error) {

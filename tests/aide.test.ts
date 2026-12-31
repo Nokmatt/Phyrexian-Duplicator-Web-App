@@ -275,6 +275,67 @@ test("E3 : page=N rend une seule page et le total, puis la garde", async () => {
   }
 });
 
+test("Ticket 41, E13 : un nom à accents passe par la recherche, en anglais seulement", async () => {
+  const name = "Lim-Dûl's Vault";
+  const started = await start((url) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname !== "/search") return new Response("absent", { status: 404 });
+    expect(searchParams.get("cardPrints")).toBe("true");
+    const vault = { oracleName: name, languageCode: "en-us" };
+    return searchParams.get("searchTerm") === name
+      ? new Response(
+          pageFromCards(
+            cardJson({ ...vault, resourceId: "vault" }),
+            cardJson({ ...vault, resourceId: "autre", oracleName: "Lim-Dûl's Hex" }),
+          ),
+        )
+      : new Response(pageFromPushes());
+  });
+  const ask = (lang: string, nom?: string) =>
+    fetch(
+      `${started.base}/aide/gatherer/editions?${new URLSearchParams({
+        slug: "lim-duls-vault",
+        lang,
+        page: "1",
+        ...(nom === undefined ? {} : { nom }),
+      })}`,
+    );
+  try {
+    expect((await ask("fr", name)).status).toBe(404);
+    expect(started.calls).toHaveLength(1);
+    const found = (await (await ask("en", name)).json()) as {
+      pages: number;
+      editions: { id: string }[];
+    };
+    expect(found.pages).toBe(1);
+    expect(found.editions.map((edition) => edition.id)).toEqual(["vault"]);
+    expect(started.calls).toHaveLength(3);
+    // Gardée comme les autres pages.
+    expect((await ask("en", name)).status).toBe(200);
+    expect(started.calls).toHaveLength(3);
+    for (const bad of ["", " ", "a".repeat(201)]) expect((await ask("en", bad)).status).toBe(400);
+    expect(started.calls).toHaveLength(3);
+  } finally {
+    await started.close();
+  }
+});
+
+test("Ticket 41, E13 : rien dans la recherche, la carte est absente", async () => {
+  const started = await start((url) =>
+    url.includes("/search?")
+      ? new Response(pageFromCards(cardJson({ oracleName: "Autre", languageCode: "en-us" })))
+      : new Response("absent", { status: 404 }),
+  );
+  try {
+    const url = `${started.base}/aide/gatherer/editions?slug=inconnue&lang=en&page=1&nom=Inconnue`;
+    const response = await fetch(url);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ erreur: "carte" });
+  } finally {
+    await started.close();
+  }
+});
+
 test("E8 : une carte absente de Gatherer rend 404, sans nouvel essai", async () => {
   const started = await start(() => new Response("absente", { status: 404 }));
   try {
@@ -491,11 +552,11 @@ test("E7 : le cache expire après 24 h", async () => {
   }
 });
 
-test("E7 : le cache garde 200 listes au plus", async () => {
+test("E7 : le cache garde 3 000 pages au plus", async () => {
   const started = await start(
     editionsHandler(
       Object.fromEntries(
-        Array.from({ length: 201 }, (_, index) => [
+        Array.from({ length: 3001 }, (_, index) => [
           `/prints/carte-${index}/fr-fr?page=1`,
           pageFromCards(cardJson({ resourceId: `res-${index}` })),
         ]),
@@ -503,12 +564,12 @@ test("E7 : le cache garde 200 listes au plus", async () => {
     ),
   );
   try {
-    for (let index = 0; index < 201; index += 1) {
+    for (let index = 0; index < 3001; index += 1) {
       await fetch(`${started.base}/aide/gatherer/editions?slug=carte-${index}&lang=fr`);
     }
-    expect(started.calls).toHaveLength(201);
+    expect(started.calls).toHaveLength(3001);
     await fetch(`${started.base}/aide/gatherer/editions?slug=carte-0&lang=fr`);
-    expect(started.calls).toHaveLength(202);
+    expect(started.calls).toHaveLength(3002);
   } finally {
     await started.close();
   }

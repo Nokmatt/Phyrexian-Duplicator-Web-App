@@ -205,6 +205,13 @@ describe("listGathererPrintings", () => {
     expect(printings.map((p) => p.card.id)).toEqual(["gatherer:bonne"]);
   });
 
+  it("Ticket 41, E13: la première face du nom anglais accompagne la demande", async () => {
+    const { fetch } = fakeFetch(page(1, 1, []), page(1, 1, []));
+    await listGathererPrintings({ ...baseCard, name: "Fire // Ice" }, { fetch });
+    const asked = fetch.mock.calls.map((c) => new URL(String(c[0]), "http://site.test"));
+    expect(asked.map((url) => url.searchParams.get("nom"))).toEqual(["Fire", "Fire"]);
+  });
+
   it("E4: 404 dans une seule langue n'est pas une erreur", async () => {
     const { fetch } = fakeFetch(
       new Response("absente", { status: 404 }),
