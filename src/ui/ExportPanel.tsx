@@ -58,6 +58,18 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
   const sheets = settings.duplex ? pages.length / 2 : pages.length;
   const cardCount = entries.reduce((total, { quantity }) => total + quantity, 0);
   const isRunning = job.state === "running";
+  /** L'image en cours de téléchargement : elles se suivent dans l'ordre des pages. */
+  const describeJob = (done: number, total: number) => {
+    const urls = new Set(
+      pages.flatMap(({ placements }) => placements.map(({ imageUrl }) => imageUrl)),
+    );
+    const next = [...urls][done];
+    const name = entries
+      .flatMap(({ faces }) => faces)
+      .find(({ originalUrl }) => originalUrl === next)?.name;
+    const step = done === total ? texts.assembling : name;
+    return [texts.progress(done, total), ...(step ? [step] : [])].join(" · ");
+  };
 
   const create = async () => {
     // Vérifié ici et non sur l'affichage : un double clic arrive avant le nouveau rendu.
@@ -102,12 +114,13 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
     <section aria-label={texts.title} className={styles.panel}>
       <div className={styles.detail}>
         {isRunning ? (
-          <>
-            <div className={styles.loading}>
-              <LoadingBar label={texts.running} value={job.total > 0 ? job.done / job.total : 0} />
-            </div>
-            <span>{texts.progress(job.done, job.total)}</span>
-          </>
+          <div className={styles.loading}>
+            <LoadingBar
+              detail={describeJob(job.done, job.total)}
+              label={texts.running}
+              value={job.total > 0 ? job.done / job.total : 0}
+            />
+          </div>
         ) : (
           <span>{texts.summary(cardCount, listSurfaces(entries).length, sheets)}</span>
         )}

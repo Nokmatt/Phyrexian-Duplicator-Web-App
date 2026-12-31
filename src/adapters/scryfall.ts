@@ -15,13 +15,28 @@ export type LookupOptions = {
   wait?: (ms: number) => Promise<void>;
   signal?: AbortSignal;
 };
+/** Ce que la recherche fait en ce moment. `from` et `to` comptent les cartes, à partir de 1. */
+export type SearchStep =
+  | {
+      kind: "lookup" | "french" | "name" | "flavor" | "edition";
+      from: number;
+      to: number;
+      total: number;
+      names: string[];
+      page?: { number: number; total: number };
+    }
+  | { kind: "pause"; seconds: number };
 export type FindOptions = LookupOptions & {
+  /** Annoncé avant chaque requête. */
+  onStep?: (step: SearchStep) => void;
   /** Avancement de 0 à 1. Il ne recule jamais et finit à 1. */
   onProgress?: (progress: number) => void;
 };
 
 const API = "https://api.scryfall.com/cards";
 const BATCH_SIZE = 75;
+/** Nombre de tirages dans une page de recherche de Scryfall. */
+const SEARCH_PAGE_SIZE = 175;
 /** Groupe de `oracle_id` par recherche française : assez petit pour limiter les requêtes. */
 const FRENCH_BATCH_SIZE = 10;
 /** Scryfall accepte 2 requêtes par seconde. */
@@ -325,8 +340,26 @@ export async function findCards(
   requests: CardRequest[],
   options: FindOptions = {},
 ): Promise<LookupResult> {
-  const request = createClient(options);
   const { signal } = options;
+  const request = createClient({
+    ...options,
+    wait: (ms) => {
+      if (ms >= RATE_LIMIT_PAUSE_MS) options.onStep?.({ kind: "pause", seconds: ms / 1000 });
+      return (options.wait ?? pause)(ms);
+    },
+  });
+  /** Annonce un groupe de `size` cartes, à partir de la position `start` dans `cards`. */
+  const announce = (
+    kind: "lookup" | "french" | "name" | "flavor" | "edition",
+    cards: Request[],
+    start = 0,
+    size = cards.length,
+  ) => {
+    const names = cards.slice(start, start + size).map((entry) => entry.request.name);
+    const step = { kind, from: start + 1, to: start + names.length, total: cards.length, names };
+    options.onStep?.(step);
+    return step;
+  };
   let progress = 0;
   /** Part déjà comptée de l'étape en cours. */
   let counted = 0;
@@ -362,7 +395,11 @@ export async function findCards(
   const pending = [...unique.values()].filter((entry) => firstFace(entry.request.name) !== "");
 
   /** Tous les tirages français imprimables qui répondent à la recherche, page après page. */
-  const searchFrench = async (query: string, left: number): Promise<ValidCard[]> => {
+  const searchFrench = async (
+    query: string,
+    left: number,
+    step: ReturnType<typeof announce>,
+  ): Promise<ValidCard[]> => {
     const params = new URLSearchParams({
       unique: "prints",
       include_multilingual: "true",
@@ -370,6 +407,7 @@ export async function findCards(
     });
     const found: ValidCard[] = [];
     let read = 0;
+    let pageNumber = 1;
     let url: string | undefined = `${API}/search?${params}`;
     while (url) {
       const page: Awaited<ReturnType<typeof request>> = await request(url);
@@ -380,7 +418,12 @@ export async function findCards(
       url = page.nextPage;
       // Les terrains de base ont plusieurs pages : la barre avance à chacune.
       read += page.data.length;
-      if (url && page.total) advance(left, Math.min(read / page.total, 0.99));
+      if (url && page.total) {
+        advance(left, Math.min(read / page.total, 0.99));
+        pageNumber += 1;
+        const pages = Math.max(pageNumber, Math.ceil(page.total / SEARCH_PAGE_SIZE));
+        options.onStep?.({ ...step, page: { number: pageNumber, total: pages } });
+      }
     }
     return found;
   };
@@ -422,6 +465,8 @@ export async function findCards(
     batches(pending.length - requestedCount, FRENCH_BATCH_SIZE) +
     batches(requestedCount, FRENCH_BATCH_SIZE);
   for (let start = 0; start < identifiers.length; start += BATCH_SIZE) {
+    // Un nom à barre est demandé deux fois : la position en cartes reste une bonne approximation.
+    announce("lookup", pending, Math.min(start, pending.length - 1), BATCH_SIZE);
     const { data } = await request(`${API}/collection`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -485,7 +530,11 @@ export async function findCards(
       batches(frenchable.length - start - FRENCH_BATCH_SIZE, FRENCH_BATCH_SIZE) +
       missingCount +
       editionSteps;
-    for (const valid of await searchFrench(query, left)) {
+    for (const valid of await searchFrench(
+      query,
+      left,
+      announce("french", frenchable, start, FRENCH_BATCH_SIZE),
+    )) {
       const oracleId = valid.oracleId as string;
       const current = frenchByOracle.get(oracleId);
       if (!current || isBetterFrench(valid, current)) frenchByOracle.set(oracleId, valid);
@@ -501,9 +550,11 @@ export async function findCards(
   // retombe ici et est marquée comme repli ; une version française du même oracle
   // peut encore remplacer une carte anglaise trouvée par son nom.
   let searched = 0;
+  const unknown = pending.filter((entry) => !entry.card);
   for (const entry of pending) {
     if (entry.card) continue;
     if (searched > 0) advance(missingCount - searched + editionSteps);
+    announce("name", unknown, searched, 1);
     searched += 1;
     // Tous les tirages non numériques : un seul tirage numérique ne doit pas
     // masquer une carte imprimée (C1).
@@ -557,6 +608,7 @@ export async function findCards(
       q: "has:flavorname is:dfc -is:digital",
     });
     try {
+      announce("flavor", missing);
       const { data } = await request(`${API}/search?${params}`);
       const candidates = data.map(toCard).filter((candidate) => candidate !== null);
       for (const entry of missing) applyFlavor(entry, candidates);
@@ -581,7 +633,8 @@ export async function findCards(
       .map((entry) => `(oracle_id:"${entry.oracleId as string}" set:${entry.card?.set})`)
       .join(" or ");
     const left = batches(sameEdition.length - start - FRENCH_BATCH_SIZE, FRENCH_BATCH_SIZE);
-    const french = await searchFrench(query, left);
+    const step = announce("edition", sameEdition, start, FRENCH_BATCH_SIZE);
+    const french = await searchFrench(query, left, step);
     for (const entry of group) {
       const same = french.filter(
         (valid) =>

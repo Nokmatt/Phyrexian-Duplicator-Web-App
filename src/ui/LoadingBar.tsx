@@ -3,6 +3,8 @@ import styles from "./LoadingBar.module.css";
 
 type Props = {
   label: string;
+  /** Ce qui se passe en ce moment, écrit au-dessus de la barre. */
+  detail?: string | undefined;
   /** De 0 à 1. Absent : la durée est inconnue, la barre va et vient. */
   value?: number | undefined;
 };
@@ -28,10 +30,11 @@ function useElapsedSeconds(): number {
 }
 
 /** La barre de tous les chargements. Sa hauteur est fixe : rien ne saute quand le nombre change. */
-export function LoadingBar({ label, value }: Props) {
+export function LoadingBar({ label, detail, value }: Props) {
   const seconds = useElapsedSeconds();
   return (
     <div className={styles.loading}>
+      {detail !== undefined && <p title={detail}>{detail}</p>}
       <progress aria-label={label} max={1} value={value} />
       {/* Caché aux lecteurs d'écran : la barre donne déjà l'avancement, et chaque seconde lasserait. */}
       <span aria-hidden="true">

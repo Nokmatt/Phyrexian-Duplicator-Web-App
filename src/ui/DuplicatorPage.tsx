@@ -1,10 +1,12 @@
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
+import type { SearchStep } from "../adapters/scryfall.ts";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
 import type { Card } from "../domain/card.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
 import { isPrintGroup, type PrintChoices } from "../domain/project.ts";
 import { totalQuantity } from "../domain/quantity.ts";
+import type { Texts } from "../i18n/fr.ts";
 import { useTexts } from "../i18n/language.ts";
 import { CardTile } from "./CardTile.tsx";
 import styles from "./DuplicatorPage.module.css";
@@ -137,11 +139,23 @@ function PrintBar() {
   );
 }
 
+function describeStep(step: SearchStep, texts: Texts["duplicator"]["searchSteps"]): string {
+  if (step.kind === "pause") return texts.pause(step.seconds);
+  const { from, to, total, names, page } = step;
+  return [
+    texts[step.kind],
+    texts.position(from, to, total),
+    ...(page ? [texts.page(page.number, page.total)] : []),
+    names.join(", "),
+  ].join(" · ");
+}
+
 function Results() {
   const texts = useTexts().duplicator;
   const {
     status,
     searchProgress,
+    searchStep,
     entries,
     problems,
     pendingFocusLine,
@@ -194,7 +208,13 @@ function Results() {
           text: `${line.name} (${texts.fallbackNote})`,
         }))}
       />
-      {status === "loading" && <LoadingBar label={texts.loading} value={searchProgress} />}
+      {status === "loading" && (
+        <LoadingBar
+          detail={searchStep ? describeStep(searchStep, texts.searchSteps) : texts.loading}
+          label={texts.loading}
+          value={searchProgress}
+        />
+      )}
       {status === "loading" && (
         <ul className={styles.grid} aria-hidden="true">
           {entries.map(({ line }) => (

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { projectStore } from "../adapters/project-store.ts";
-import { findCards } from "../adapters/scryfall.ts";
+import { findCards, type SearchStep } from "../adapters/scryfall.ts";
 import type { Card } from "../domain/card.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
 import {
@@ -30,6 +30,8 @@ type DeckState = {
   status: DeckStatus;
   /** Avancement de la recherche des cartes, de 0 à 1. */
   searchProgress: number;
+  /** Étape en cours de cette recherche. */
+  searchStep: SearchStep | null;
   /** Texte des cartes à l'écran ; `null` s'il n'est pas connu. */
   preparedText: string | null;
   /** Liste dépliée à côté des cartes. */
@@ -181,6 +183,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   text: "",
   status: "idle",
   searchProgress: 0,
+  searchStep: null,
   preparedText: null,
   listOpen: true,
   entries: [],
@@ -210,6 +213,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     set({
       status: "loading",
       searchProgress: 0,
+      searchStep: null,
       preparedText: text,
       problems,
       printChoices: defaultPrintChoices(lines),
@@ -221,6 +225,9 @@ export const useDeckStore = create<DeckState>((set) => ({
         lines.map((line) => ({ name: line.name, set: line.set, number: line.number })),
         {
           signal,
+          onStep: (searchStep) => {
+            if (!signal.aborted) set({ searchStep });
+          },
           onProgress: (searchProgress) => {
             if (!signal.aborted) set({ searchProgress });
           },

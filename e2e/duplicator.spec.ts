@@ -129,6 +129,9 @@ test("la recherche des cartes montre une barre qui avance, puis la retire", asyn
   await button(page).click();
   const bar = page.getByRole("progressbar", { name: "Recherche des cartes…" });
   await expect(bar).toBeVisible();
+  await expect(
+    page.getByText(/^Recherche chez Scryfall · cartes 1 à 75 sur 100 · Card 0, /),
+  ).toBeVisible();
   await expect(bar.locator("+ span")).toHaveText(/^\d+ % · 1 s$/);
   await expect(status(page)).toHaveText("100 cartes prêtes", { timeout: 30_000 });
   const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);

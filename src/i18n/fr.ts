@@ -62,6 +62,16 @@ export type Texts = {
     results: string;
     empty: string;
     loading: string;
+    searchSteps: {
+      lookup: string;
+      french: string;
+      name: string;
+      flavor: string;
+      edition: string;
+      position: (from: number, to: number, total: number) => string;
+      page: (number: number, total: number) => string;
+      pause: (seconds: number) => string;
+    };
     ready: (count: number) => string;
     nothingToPrepare: string;
     unavailable: string;
@@ -192,6 +202,7 @@ export type Texts = {
     stop: string;
     running: string;
     progress: (done: number, total: number) => string;
+    assembling: string;
     done: string;
     stopped: string;
     changed: string;
@@ -250,6 +261,18 @@ export const fr = {
     results: "Cartes",
     empty: "Les cartes de la liste s'afficheront ici.",
     loading: "Recherche des cartes…",
+    searchSteps: {
+      lookup: "Recherche chez Scryfall",
+      french: "Versions françaises",
+      name: "Recherche par nom",
+      flavor: "Noms alternatifs",
+      edition: "Éditions demandées, en français",
+      position: (from: number, to: number, total: number) =>
+        from === to ? `carte ${from} sur ${total}` : `cartes ${from} à ${to} sur ${total}`,
+      page: (number: number, total: number) => `page ${number} sur ${total}`,
+      pause: (seconds: number) =>
+        `Scryfall demande une pause de ${seconds} s, la recherche reprend ensuite`,
+    },
     ready: (count: number) => plural(count, "carte prête", "cartes prêtes"),
     nothingToPrepare: "Aucune carte à préparer. Ajoute au moins une ligne à la liste.",
     unavailable: "Scryfall ne répond pas. La liste est conservée : réessaie dans un instant.",
@@ -426,6 +449,7 @@ export const fr = {
     create: "Créer le PDF",
     stop: "Arrêter",
     running: "Création du PDF…",
+    assembling: "Mise en page du PDF",
     progress: (done: number, total: number) => `${plural(done, "image", "images")} sur ${total}`,
     done: "PDF prêt. Imprime-le à 100 %, sans ajustement.",
     stopped: "Création arrêtée.",

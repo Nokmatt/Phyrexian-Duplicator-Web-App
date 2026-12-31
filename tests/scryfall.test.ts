@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { findCards } from "../src/adapters/scryfall.ts";
+import { findCards, type SearchStep } from "../src/adapters/scryfall.ts";
 
 const images = (id: string) => ({
   normal: `https://cards.scryfall.io/normal/${id}.jpg`,
@@ -193,6 +193,27 @@ describe("findCards", () => {
     expect(seen.length).toBeGreaterThanOrEqual(4);
     expect(new Set(seen.slice(0, 4)).size).toBe(4);
     expect(seen).toEqual([...seen].sort((a, b) => a - b));
+  });
+
+  it("chaque étape s'annonce avant sa requête, avec sa position et ses cartes", async () => {
+    const forest = rawCard("Forest", { oracle_id: "forest", image_uris: images("forest") });
+    const french = (nextPage?: string) =>
+      Response.json({ data: [forest], total_cards: 300, ...(nextPage && { next_page: nextPage }) });
+    const seen: SearchStep[] = [];
+    const next = "https://api.scryfall.com/cards/search?page=2";
+    await findCards([{ name: "Forest" }, { name: "Inconnue" }], {
+      ...fakeScryfall(list(forest), status(429), french(next), french(), list(), list()),
+      onStep: (step) => seen.push(step),
+    });
+    const one = { from: 1, to: 1, total: 1 };
+    expect(seen).toEqual([
+      { kind: "lookup", from: 1, to: 2, total: 2, names: ["Forest", "Inconnue"] },
+      { kind: "french", ...one, names: ["Forest"] },
+      { kind: "pause", seconds: 30 },
+      { kind: "french", ...one, names: ["Forest"], page: { number: 2, total: 2 } },
+      { kind: "name", ...one, names: ["Inconnue"] },
+      { kind: "flavor", ...one, names: ["Inconnue"] },
+    ]);
   });
 
   it("une panne n'annonce jamais une recherche finie", async () => {
