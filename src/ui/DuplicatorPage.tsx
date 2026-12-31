@@ -336,7 +336,7 @@ function Results() {
     status,
     searchProgress,
     searchStep,
-    typesProgress,
+    infoProgress,
     entries,
     problems,
     pendingFocusLine,
@@ -468,12 +468,8 @@ function Results() {
           )}
         </ul>
       )}
-      {status === "ready" && typesProgress !== null && (
-        <LoadingBar
-          detail={texts.typeFilters.reading}
-          label={texts.typeFilters.reading}
-          value={typesProgress}
-        />
+      {status === "ready" && infoProgress !== null && (
+        <LoadingBar detail={texts.readingInfo} label={texts.readingInfo} value={infoProgress} />
       )}
       {status === "ready" && hasBlurry && (
         <p className={styles.blurryNote}>

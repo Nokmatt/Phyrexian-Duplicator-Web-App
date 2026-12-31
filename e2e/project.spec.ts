@@ -8,6 +8,8 @@ function rawCard(name: string, set = "cmm", number = "1") {
     collector_number: number,
     lang: "en",
     type_line: "Artifact",
+    mana_cost: "{1}",
+    image_status: "lowres",
     image_uris: {
       normal: `https://cards.scryfall.io/normal/${encodeURIComponent(`${name}-${set}-${number}`)}.jpg`,
       png: `https://cards.scryfall.io/png/${encodeURIComponent(`${name}-${set}-${number}`)}.png`,
@@ -259,7 +261,7 @@ test("reset : arrête une préparation en cours", async ({ page }) => {
   await expect(list(page)).toHaveValue("");
 });
 
-test("un deck enregistré avant les filtres les retrouve à l'ouverture, sans changer", async ({
+test("un deck déjà enregistré retrouve ses filtres, ses images floues et ses coûts, sans changer", async ({
   page,
 }) => {
   const counter = { requests: 0 };
@@ -267,8 +269,10 @@ test("un deck enregistré avant les filtres les retrouve à l'ouverture, sans ch
   await page.goto("/");
   await list(page).fill("4 Sol Ring");
   await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  const blurry = page.getByText("4 cartes ont une image floue.");
   const filter = page.getByRole("button", { name: "Artefacts 4" });
   await expect(filter).toBeVisible();
+  await expect(blurry).toBeVisible();
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
   // Le même deck, gardé aussi dans « Mes decks ».
   await page.getByRole("link", { name: "Mes decks" }).first().click();
@@ -288,7 +292,11 @@ test("un deck enregistré avant les filtres les retrouve à l'ouverture, sans ch
             const all = store.getAll();
             all.onsuccess = () => {
               for (const record of all.result) {
-                for (const entry of record.snapshot.entries) entry.card.typeLine = undefined;
+                for (const { card } of record.snapshot.entries) {
+                  card.typeLine = undefined;
+                  card.lowRes = undefined;
+                  for (const face of card.faces) face.parts = undefined;
+                }
                 store.put(record);
               }
             };
@@ -303,17 +311,21 @@ test("un deck enregistré avant les filtres les retrouve à l'ouverture, sans ch
   counter.requests = 0;
   await page.reload();
   await expect(filter).toBeVisible();
+  await expect(blurry).toBeVisible();
   await expect(quantityInput(page, "Sol Ring")).toHaveValue("4");
   expect(counter.requests).toBe(1);
-  // Les types sont gardés : la fois d'après, plus rien à lire.
+  await expect(page.getByRole("img", { name: /générique/i }).first()).toBeVisible();
+  // Tout est gardé : la fois d'après, plus rien à lire.
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
   await page.reload();
   await expect(filter).toBeVisible();
+  await expect(blurry).toBeVisible();
   expect(counter.requests).toBe(1);
 
   await page.getByRole("link", { name: "Mes decks" }).first().click();
   await page.getByRole("button", { name: "Ouvrir" }).click();
   await expect(filter).toBeVisible();
+  await expect(blurry).toBeVisible();
   await expect(quantityInput(page, "Sol Ring")).toHaveValue("4");
   expect(counter.requests).toBe(2);
 });

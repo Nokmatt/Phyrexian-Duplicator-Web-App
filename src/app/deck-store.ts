@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { findTypes } from "../adapters/card-types.ts";
+import { findInfo, lacksInfo } from "../adapters/card-info.ts";
 import { DeckLinkError, type DeckLinkReason, readDeckLink } from "../adapters/deck-links.ts";
 import { forgetImageSizes } from "../adapters/image-size.ts";
 import { projectStore } from "../adapters/project-store.ts";
@@ -22,6 +22,7 @@ import {
   withType,
 } from "../domain/project.ts";
 import { restoreQuantity as restoreQuantityValue } from "../domain/quantity.ts";
+import { imageSource } from "../domain/source.ts";
 import { usePrintStore } from "./print-store.ts";
 import { type CardSearch, printingsKey } from "./printings-queue.ts";
 import { printingsQueue } from "./printings-store.ts";
@@ -42,8 +43,8 @@ type DeckState = {
   searchProgress: number;
   /** Étape en cours de cette recherche. */
   searchStep: SearchStep | null;
-  /** Lecture des types d'un ancien deck, de 0 à 1 ; `null` quand il n'y en a pas. */
-  typesProgress: number | null;
+  /** Lecture de ce qui manque à un ancien deck, de 0 à 1 ; `null` quand il n'y en a pas. */
+  infoProgress: number | null;
   /** Site du deck en cours de lecture, quand la liste est un lien. */
   linkSite: DeckLink["site"] | null;
   linkError: { site: DeckLink["site"]; reason: DeckLinkReason } | null;
@@ -136,44 +137,55 @@ function takeBetterPrinting({ card: searched, printings }: CardSearch) {
 /** Arrête la préparation ou la lecture en cours. */
 function stopReading() {
   current?.abort();
-  useDeckStore.setState({ typesProgress: null, linkSite: null, linkError: null });
+  useDeckStore.setState({ infoProgress: null, linkSite: null, linkError: null });
 }
 
+/** Un jeton d'un ancien deck ne se cherche que par son image : son nom seul est ambigu. */
+const canComplete = ({ line }: DeckEntry, card: Card) =>
+  lacksInfo(card) && (line.section !== "tokens" || imageSource(card) === "scryfall");
+
 /**
- * Un deck enregistré avant les filtres ne connaît pas le type de ses cartes.
- * Il est lu à l'ouverture, sans toucher aux visuels ni aux quantités.
+ * Un deck déjà enregistré ignore ce que l'application a appris depuis : type, netteté, coûts.
+ * Il est complété à l'ouverture, sans toucher aux visuels ni aux quantités.
  */
-async function completeTypes() {
+async function completeInfo() {
   const cards = useDeckStore
     .getState()
-    .entries.flatMap(({ line, card }) =>
-      card && card.typeLine === undefined && line.section !== "tokens" ? [card] : [],
+    .entries.flatMap((entry) =>
+      [entry.card, ...(entry.alternates ?? [])].filter(
+        (card): card is Card => card !== null && canComplete(entry, card),
+      ),
     );
   if (cards.length === 0) return;
   stopReading();
   current = new AbortController();
   const { signal } = current;
-  useDeckStore.setState({ typesProgress: 0 });
+  useDeckStore.setState({ infoProgress: 0 });
   try {
-    const typeOf = await findTypes(cards, {
+    const complete = await findInfo(cards, {
       signal,
-      onProgress: (typesProgress) => {
-        if (!signal.aborted) useDeckStore.setState({ typesProgress });
+      onProgress: (infoProgress) => {
+        if (!signal.aborted) useDeckStore.setState({ infoProgress });
       },
     });
     if (signal.aborted) return;
     const { entries } = useDeckStore.getState();
-    const typed = entries.map((entry) => {
-      const card = entry.card && withType(entry.card, typeOf(entry.card));
-      return card === entry.card ? entry : { ...entry, card };
+    const completed = entries.map((entry) => {
+      const completeCard = (card: Card) => (canComplete(entry, card) ? complete(card) : card);
+      const card = entry.card && completeCard(entry.card);
+      const alternates = entry.alternates?.map(completeCard);
+      return card === entry.card &&
+        (alternates ?? []).every((each, index) => each === entry.alternates?.[index])
+        ? entry
+        : { ...entry, card, ...(alternates ? { alternates } : {}) };
     });
-    if (typed.every((entry, index) => entry === entries[index])) return;
-    useDeckStore.setState({ entries: typed });
+    if (completed.every((entry, index) => entry === entries[index])) return;
+    useDeckStore.setState({ entries: completed });
     scheduleSave();
   } catch {
-    // Hors ligne : le deck reste utilisable, et les types se liront à la prochaine ouverture.
+    // Hors ligne : le deck reste utilisable, et la lecture reprendra à la prochaine ouverture.
   } finally {
-    if (!signal.aborted) useDeckStore.setState({ typesProgress: null });
+    if (!signal.aborted) useDeckStore.setState({ infoProgress: null });
   }
 }
 
@@ -289,7 +301,7 @@ async function applyLoaded(snapshot: ProjectSnapshot): Promise<boolean> {
     saveCorrupt: false,
     externalChange: false,
   });
-  void completeTypes();
+  void completeInfo();
   return true;
 }
 
@@ -313,7 +325,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   status: "idle",
   searchProgress: 0,
   searchStep: null,
-  typesProgress: null,
+  infoProgress: null,
   linkSite: null,
   linkError: null,
   preparedText: null,
@@ -501,7 +513,7 @@ export const useDeckStore = create<DeckState>((set) => ({
       saveState: "unsaved",
     });
     scheduleSave();
-    void completeTypes();
+    void completeInfo();
   },
   reset: () => {
     stopReading();

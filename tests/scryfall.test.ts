@@ -239,6 +239,7 @@ describe("findCards", () => {
       set: "cmm",
       number: "396",
       lang: "en",
+      lowRes: false,
       faces: [
         {
           name: "Sol Ring",
@@ -719,8 +720,8 @@ describe("findCards", () => {
   it("Image floue E1 : seul le statut « lowres » de Scryfall marque la carte", async () => {
     for (const [image_status, lowRes] of [
       ["lowres", true],
-      ["highres_scan", undefined],
-      [undefined, undefined],
+      ["highres_scan", false],
+      [undefined, false],
     ] as const) {
       const api = fakeScryfall(
         list(rawCard("Sol Ring", { image_status, image_uris: images("a") })),

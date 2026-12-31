@@ -132,9 +132,9 @@ export type Texts = {
       none: string;
       clear: string;
     };
+    readingInfo: string;
     typeFilters: {
       clear: string;
-      reading: string;
       visible: (count: number) => string;
       groups: Record<
         | "creatures"
@@ -469,9 +469,9 @@ export const fr = {
       none: "Aucune carte ne correspond.",
       clear: "Effacer",
     },
+    readingInfo: "Lecture des informations des cartes : types et images floues",
     typeFilters: {
       clear: "Retirer les filtres de type",
-      reading: "Lecture des types de cartes, pour les filtres",
       visible: (count: number) => `${count} ${count > 1 ? "cartes visibles" : "carte visible"}`,
       groups: {
         creatures: "Créatures",

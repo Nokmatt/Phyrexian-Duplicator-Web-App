@@ -150,9 +150,9 @@ export const en: Texts = {
       none: "No card matches.",
       clear: "Clear",
     },
+    readingInfo: "Reading the card details: types and blurry images",
     typeFilters: {
       clear: "Remove type filters",
-      reading: "Reading the card types, for the filters",
       visible: (count: number) => `${count} ${count > 1 ? "cards visible" : "card visible"}`,
       groups: {
         creatures: "Creatures",
