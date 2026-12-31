@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { type GathererOutcome, listAllPrintings } from "../adapters/all-printings.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { getCachedPrintings, setCachedPrintings } from "../app/printings-cache.ts";
@@ -6,8 +6,9 @@ import type { Card } from "../domain/card.ts";
 import type { Printing } from "../domain/printing.ts";
 import { imageSource, SOURCE_NAMES } from "../domain/source.ts";
 import { useTexts } from "../i18n/language.ts";
+import { useGallerySize } from "./gallery-size.ts";
 import { ImageQuality } from "./ImageQuality.tsx";
-import { CloseIcon } from "./icons.tsx";
+import { CloseIcon, ResizeIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
 import styles from "./PrintingGallery.module.css";
 
@@ -21,6 +22,10 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
   const gallery = texts.gallery;
   const chooseCard = useDeckStore((state) => state.chooseCard);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const { size, toggleMaximized, startResize, startSplit, setSplit } = useGallerySize();
+  const isLarge = size.maximized || size.width !== undefined;
   const [printings, setPrintings] = useState<Printing[]>([]);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [gathererState, setGathererState] = useState<GathererState>("idle");
@@ -46,6 +51,7 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
     const element = dialogRef.current;
     if (!element) return;
     if (!element.open) element.showModal();
+    closeRef.current?.focus();
     // Un clic sur le fond vise la fenêtre elle-même, jamais son contenu.
     const closeOutside = (event: MouseEvent) => {
       if (event.target === element) element.close();
@@ -146,18 +152,46 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
     <dialog
       aria-labelledby="gallery-title"
       className={styles.dialog}
+      data-size={size.maximized ? "max" : isLarge ? "custom" : undefined}
       onClose={onClose}
       ref={dialogRef}
+      style={
+        {
+          "--width": size.width && `${size.width}px`,
+          "--height": size.height && `${size.height}px`,
+          "--split": size.split && `${size.split}px`,
+        } as CSSProperties
+      }
     >
       <div className={styles.head}>
         <h2 id="gallery-title">{shown?.name ?? card.name}</h2>
-        <button aria-label={texts.close} onClick={close} type="button">
+        <button
+          aria-label={size.maximized ? gallery.shrink : gallery.enlarge}
+          className={styles.resizer}
+          onClick={toggleMaximized}
+          title={size.maximized ? gallery.shrink : gallery.enlarge}
+          type="button"
+        >
+          <ResizeIcon shrink={size.maximized} />
+        </button>
+        <button aria-label={texts.close} onClick={close} ref={closeRef} type="button">
           <CloseIcon />
         </button>
       </div>
       <div className={styles.body}>
-        <div className={styles.main}>
-          {shown && <img alt={shown.name} height={680} src={shown.previewUrl} width={488} />}
+        <div className={styles.main} ref={mainRef}>
+          {shown && (
+            <div className={styles.stage}>
+              {/* En grand, l'image d'origine arrive par-dessus l'aperçu déjà affiché. */}
+              <img
+                alt={shown.name}
+                height={680}
+                src={isLarge ? shown.originalUrl : shown.previewUrl}
+                style={isLarge ? { backgroundImage: `url("${shown.previewUrl}")` } : undefined}
+                width={488}
+              />
+            </div>
+          )}
           <p className={styles.meta}>
             {gallery.edition(
               displayed?.setName ?? "",
@@ -183,6 +217,25 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
           )}
         </div>
         <div className={styles.side}>
+          {/* biome-ignore lint/a11y/useSemanticElements: un <hr> ne se déplace pas. */}
+          <div
+            aria-label={gallery.split}
+            aria-orientation="vertical"
+            aria-valuenow={Math.round(size.split ?? mainRef.current?.clientWidth ?? 0)}
+            className={styles.split}
+            onKeyDown={(event) => {
+              const step = { ArrowLeft: -32, ArrowRight: 32 }[event.key];
+              if (!step || !dialogRef.current || !mainRef.current) return;
+              event.preventDefault();
+              setSplit(dialogRef.current, mainRef.current.clientWidth + step);
+            }}
+            onPointerDown={(event) => {
+              if (dialogRef.current && mainRef.current)
+                startSplit(event, dialogRef.current, mainRef.current.clientWidth);
+            }}
+            role="separator"
+            tabIndex={0}
+          />
           <p aria-live="polite" role="status">
             {status}
           </p>
@@ -267,6 +320,14 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
           {gallery.apply}
         </button>
       </div>
+      {/* À la souris seulement : au clavier, le bouton de l'en-tête agrandit. */}
+      <div
+        aria-hidden="true"
+        className={styles.corner}
+        onPointerDown={(event) => {
+          if (dialogRef.current) startResize(event, dialogRef.current);
+        }}
+      />
     </dialog>
   );
 }

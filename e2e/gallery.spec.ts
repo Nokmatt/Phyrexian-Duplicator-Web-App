@@ -528,3 +528,44 @@ for (const status of [200, 404]) {
     );
   });
 }
+
+test("la fenêtre s'agrandit par le bouton, par le coin et par la barre, et garde sa taille", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring");
+  const d = await openGallery(page);
+  const box = async () => (await d.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const start = await box();
+
+  await d.getByRole("button", { name: "Agrandir la fenêtre" }).click();
+  expect((await box()).width).toBeGreaterThan(1400);
+  await d.getByRole("button", { name: "Réduire la fenêtre" }).click();
+  expect((await box()).width).toBeCloseTo(start.width, 0);
+
+  // Le coin : la fenêtre reste centrée, elle grandit donc des deux côtés.
+  const [right, bottom] = [start.x + start.width, start.y + start.height];
+  await page.mouse.move(right - 5, bottom - 5);
+  await page.mouse.down();
+  await page.mouse.move(right + 95, bottom + 5, { steps: 3 });
+  await page.mouse.up();
+  await expect(d).toBeVisible();
+  expect((await box()).width).toBeCloseTo(start.width + 200, 0);
+
+  // La barre, au clavier : la grande carte gagne de la place.
+  const bar = d.getByRole("separator", { name: "Largeur de la grande carte" });
+  const before = (await bar.boundingBox())?.x ?? 0;
+  await bar.focus();
+  await page.keyboard.press("ArrowRight");
+  expect((await bar.boundingBox())?.x).toBeCloseTo(before + 32, 0);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Agrandir Sol Ring" }).click();
+  expect((await box()).width).toBeCloseTo(start.width + 200, 0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(d.getByRole("button", { name: "Agrandir la fenêtre" })).toBeHidden();
+  expect((await box()).width).toBeLessThanOrEqual(390);
+});

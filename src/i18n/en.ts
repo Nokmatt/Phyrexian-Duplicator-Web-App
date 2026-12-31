@@ -105,6 +105,9 @@ export const en: Texts = {
       size: (width: number, height: number) => `${width} × ${height} px`,
     },
     gallery: {
+      enlarge: "Enlarge the window",
+      shrink: "Shrink the window",
+      split: "Width of the large card",
       apply: "Apply",
       cancel: "Cancel",
       otherFace: "See the other face",

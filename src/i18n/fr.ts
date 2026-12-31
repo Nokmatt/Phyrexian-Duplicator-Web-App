@@ -102,6 +102,9 @@ export type Texts = {
       size: (width: number, height: number) => string;
     };
     gallery: {
+      enlarge: string;
+      shrink: string;
+      split: string;
       apply: string;
       cancel: string;
       otherFace: string;
@@ -326,6 +329,9 @@ export const fr = {
       size: (width: number, height: number) => `${width} × ${height} px`,
     },
     gallery: {
+      enlarge: "Agrandir la fenêtre",
+      shrink: "Réduire la fenêtre",
+      split: "Largeur de la grande carte",
       apply: "Appliquer",
       cancel: "Annuler",
       otherFace: "Voir l'autre face",

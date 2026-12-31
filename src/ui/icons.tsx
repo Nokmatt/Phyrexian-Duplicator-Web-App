@@ -81,3 +81,22 @@ export function CloseIcon() {
     </svg>
   );
 }
+
+/** Deux flèches en diagonale : vers les coins pour agrandir, vers le centre pour réduire. */
+export function ResizeIcon({ shrink }: { shrink: boolean }) {
+  return (
+    <svg aria-hidden="true" fill="none" height="16" viewBox="0 0 24 24" width="16">
+      <path
+        d={
+          shrink
+            ? "M20 4l-6 6m0-5v5h5M4 20l6-6m0 5v-5H5"
+            : "M14 10l6-6m-5 0h5v5M10 14l-6 6m5 0H4v-5"
+        }
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2"
+      />
+    </svg>
+  );
+}
