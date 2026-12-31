@@ -4,6 +4,7 @@ import type { SearchStep } from "../adapters/scryfall.ts";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
 import { deckProgress } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
+import { useViewStore } from "../app/view-store.ts";
 import { arrange, matchesSearch, type Order } from "../domain/arrange.ts";
 import type { Card } from "../domain/card.ts";
 import { type CardGroup, cardGroup } from "../domain/card-type.ts";
@@ -402,6 +403,7 @@ function Results() {
   }, [hasBlurry]);
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<Order>("list");
+  const view = useViewStore((state) => state.view);
   const visibleReady = (onlyBlurry && hasBlurry ? blurry : found).filter(
     (entry) =>
       (activeTypes.size === 0 || activeTypes.has(entryGroup(entry))) && matchesSearch(entry, query),
@@ -464,7 +466,7 @@ function Results() {
   }, [pendingFocusLine, clearPendingFocus, found]);
 
   return (
-    <section className={styles.results} aria-label={texts.results}>
+    <section aria-label={texts.results} className={styles.results} data-view={view}>
       {status === "error" && (
         <p className={styles.error} role="alert">
           {texts.unavailable}

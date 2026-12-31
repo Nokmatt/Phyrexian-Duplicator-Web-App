@@ -1,3 +1,4 @@
+import { toView, useViewStore, VIEWS } from "../app/view-store.ts";
 import { ORDERS, type Order } from "../domain/arrange.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./ArrangeBar.module.css";
@@ -9,9 +10,10 @@ type Props = {
   onOrder: (order: Order) => void;
 };
 
-/** Chercher une carte par son nom, et choisir l'ordre des vignettes. */
+/** Chercher une carte par son nom, choisir l'ordre des vignettes et leur taille. */
 export function ArrangeBar({ query, order, onQuery, onOrder }: Props) {
   const texts = useTexts().duplicator.arrange;
+  const { view, setView } = useViewStore();
   return (
     <div className={styles.bar}>
       <input
@@ -33,6 +35,18 @@ export function ArrangeBar({ query, order, onQuery, onOrder }: Props) {
         {ORDERS.map((name) => (
           <option key={name} value={name}>
             {texts.orders[name]}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label={texts.view}
+        onChange={(event) => setView(toView(event.target.value))}
+        title={texts.view}
+        value={view}
+      >
+        {VIEWS.map((name) => (
+          <option key={name} value={name}>
+            {texts.views[name]}
           </option>
         ))}
       </select>

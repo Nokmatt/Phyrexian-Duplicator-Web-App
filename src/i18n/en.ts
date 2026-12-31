@@ -149,6 +149,8 @@ export const en: Texts = {
       placeholder: "Search",
       order: "Card order",
       orders: { list: "List", name: "Name", type: "Type", mana: "Mana" },
+      view: "View",
+      views: { large: "Large images", normal: "Images", small: "Small images", rows: "Rows" },
       none: "No card matches.",
       clear: "Clear",
     },

@@ -131,6 +131,8 @@ export type Texts = {
       placeholder: string;
       order: string;
       orders: Record<"list" | "name" | "type" | "mana", string>;
+      view: string;
+      views: Record<"large" | "normal" | "small" | "rows", string>;
       none: string;
       clear: string;
     };
@@ -495,6 +497,8 @@ export const fr = {
       placeholder: "Chercher",
       order: "Ordre des cartes",
       orders: { list: "Liste", name: "Nom", type: "Type", mana: "Coût" },
+      view: "Affichage",
+      views: { large: "Grandes images", normal: "Images", small: "Petites images", rows: "Lignes" },
       none: "Aucune carte ne correspond.",
       clear: "Effacer",
     },
