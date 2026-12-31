@@ -410,7 +410,7 @@ test("Gatherer E1 : sans l'aide, une seule demande d'état et rien d'autre", asy
   expect(asked).toEqual(["/aide/etat"]);
 });
 
-test("Gatherer E1+E2+E3 : ses éditions suivent celles de Scryfall, l'étape s'affiche en direct", async ({
+test("Gatherer E1+E2+E3 : tout le français d'abord, puis tout l'anglais, l'étape s'affiche en direct", async ({
   page,
 }) => {
   const scryfall = await mockScryfall(page);
@@ -435,11 +435,13 @@ test("Gatherer E1+E2+E3 : ses éditions suivent celles de Scryfall, l'étape s'a
     /Gatherer · FR/,
   );
   const order = await d.getByRole("radio").evaluateAll((all) => all.map((r) => r.ariaLabel));
-  expect(order.slice(4)).toEqual([
-    "Ninth Edition, 9ED a, français",
-    "Ninth Edition, 9ED b, français",
-    "Ninth Edition, 9ED c, anglais",
-  ]);
+  expect(order).toHaveLength(7);
+  // La langue passe avant la source : aucun visuel anglais avant le dernier français.
+  const languages = order.map((label) => label?.split(", ").at(-1));
+  expect(languages.lastIndexOf("français")).toBeLessThan(languages.indexOf("anglais"));
+  expect(order.indexOf("Ninth Edition, 9ED b, français")).toBeLessThan(
+    order.indexOf("Ninth Edition, 9ED c, anglais"),
+  );
 });
 
 test("Gatherer E4 : une panne garde les visuels, Réessayer ne relance que Gatherer", async ({

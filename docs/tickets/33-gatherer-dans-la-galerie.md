@@ -7,7 +7,7 @@ Quand l'aide locale est là, la galerie ajoute les éditions de Gatherer, et ell
 ## Exigences
 
 - E1: La galerie demande `/aide/etat` une seule fois par visite. Sans réponse valable en 2 s, aucune autre requête vers l'aide n'est faite et aucun message d'erreur ne s'affiche.
-- E2: Avec l'aide, les éditions françaises puis anglaises de Gatherer s'ajoutent après celles de Scryfall.
+- E2: Avec l'aide, les éditions de Gatherer rejoignent celles de Scryfall : tout le français des deux sources d'abord, puis tout l'anglais, du plus récent au plus ancien.
 - E3: Chaque édition donne sa source, « Scryfall » ou « Gatherer », dans le détail et dans le nom vocal.
 - E4: Une panne de Gatherer garde les visuels de Scryfall et affiche une phrase avec « Réessayer ».
 - E5: Une édition de Gatherer se choisit, s'enregistre, s'exporte et s'imprime. Le PDF garde l'image d'origine sans perte.

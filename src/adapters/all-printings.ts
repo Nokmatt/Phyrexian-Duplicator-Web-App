@@ -1,5 +1,5 @@
 import type { Card } from "../domain/card.ts";
-import type { Printing } from "../domain/printing.ts";
+import { type Printing, sortPrintings } from "../domain/printing.ts";
 import { GathererError, hasAide, listGathererPrintings } from "./gatherer.ts";
 import { listPrintings } from "./printings.ts";
 
@@ -32,6 +32,7 @@ export type AllPrintingsResult = {
 
 /**
  * Scryfall en entier, puis Gatherer en entier, sans React.
+ * Dans la liste, la langue passe avant la source : tout le français d'abord, puis tout l'anglais.
  * Une panne d'une source n'empêche pas l'autre ; le résultat final les distingue.
  * L'abandon (fenêtre fermée) relance l'erreur d'abandon, sans résultat partiel.
  */
@@ -58,15 +59,15 @@ export async function listAllPrintings(
       const scryfall = await listPrintings(card, {
         ...(signal ? { signal } : {}),
         onPage: (printings, progress) => {
-          collected = printings;
+          collected = sortPrintings(printings);
           options.onStep?.({
             source: "scryfall",
-            printings,
+            printings: collected,
             ...(progress !== undefined ? { progress: both ? progress / 2 : progress } : {}),
           });
         },
       });
-      collected = scryfall;
+      collected = sortPrintings(scryfall);
     } catch (error) {
       if (signal?.aborted) throw error;
       scryfallFailed = true;
@@ -82,20 +83,18 @@ export async function listAllPrintings(
       const gatherer = await listGathererPrintings(card, {
         ...(signal ? { signal } : {}),
         onPage: (found, info) => {
-          const merged = [...base, ...found];
-          collected = merged;
+          collected = sortPrintings([...base, ...found]);
           const read = ((info.lang === "fr" ? 0 : 1) + info.page / info.pages) / 2;
           options.onStep?.({
             source: "gatherer",
-            printings: merged,
+            printings: collected,
             progress: options.only === "gatherer" ? read : 0.5 + read / 2,
             gatherer: info,
           });
         },
       });
-      // Les éditions Gatherer s'ajoutent à la suite, sans mélanger les deux sources.
       return {
-        printings: [...base, ...gatherer],
+        printings: sortPrintings([...base, ...gatherer]),
         scryfallFailed,
         gatherer: gatherer.length > 0 ? "ok" : "unknown",
       };

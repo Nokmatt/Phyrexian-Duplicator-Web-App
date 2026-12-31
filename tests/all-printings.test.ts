@@ -80,7 +80,7 @@ describe("listAllPrintings", () => {
     const result = await listAllPrintings(card, { onStep: (step) => steps.push(step) });
     expect(result.gatherer).toBe("ok");
     expect(result.scryfallFailed).toBe(false);
-    expect(result.printings.map((p) => p.source)).toEqual(["scryfall", "gatherer"]);
+    expect(result.printings.map((p) => p.source)).toEqual(["gatherer", "scryfall"]);
     expect(steps.map((s) => s.source)).toEqual(["scryfall", "gatherer", "gatherer"]);
     expect(steps.at(-1)?.gatherer).toEqual({ lang: "en", page: 1, pages: 1 });
     expect(fetchMock).toHaveBeenCalledTimes(4);
@@ -170,7 +170,7 @@ describe("listAllPrintings", () => {
         },
       ],
     });
-    expect(result.printings.map((p) => p.source)).toEqual(["scryfall", "gatherer"]);
+    expect(result.printings.map((p) => p.source)).toEqual(["gatherer", "scryfall"]);
     expect(
       fetchMock.mock.calls.map((c) => String(c[0])).some((url) => url.includes("api.scryfall.com")),
     ).toBe(false);
@@ -189,7 +189,7 @@ describe("listAllPrintings", () => {
     });
     const first = await listAllPrintings(card);
     expect(first.gatherer).toBe("down");
-    expect(first.printings.map((p) => p.source)).toEqual(["scryfall", "gatherer"]);
+    expect(first.printings.map((p) => p.source)).toEqual(["gatherer", "scryfall"]);
     down = false;
     const second = await listAllPrintings(card, {
       only: "gatherer",
@@ -236,5 +236,42 @@ describe("listAllPrintings", () => {
       onStep: () => controller.abort(),
     });
     await expect(search).rejects.toThrow();
+  });
+
+  it("la langue passe avant la source : tout le français, puis tout l'anglais, par date", async () => {
+    stubFetch((url) => {
+      if (url === "/aide/etat") return Response.json({ version: 1 });
+      if (url.includes("api.scryfall.com"))
+        return Response.json({
+          data: [
+            { ...scryfallCard, id: "s-en-2024", released_at: "2024-01-01" },
+            { ...scryfallCard, id: "s-fr-2020", lang: "fr", released_at: "2020-01-01" },
+          ],
+          total_cards: 2,
+        });
+      const lang = new URL(url, "http://site.test").searchParams.get("lang");
+      const edition = (id: string, releasedAt: string) => ({
+        ...gathererEdition,
+        id,
+        lang,
+        releasedAt,
+      });
+      return Response.json({
+        page: 1,
+        pages: 1,
+        editions:
+          lang === "fr"
+            ? [edition("fr-2022", "2022-01-01"), edition("fr-2010", "2010-01-01")]
+            : [edition("en-2025", "2025-01-01")],
+      });
+    });
+    const { printings } = await listAllPrintings(card);
+    expect(printings.map((printing) => printing.card.id)).toEqual([
+      "gatherer:fr-2022",
+      "s-fr-2020",
+      "gatherer:fr-2010",
+      "gatherer:en-2025",
+      "s-en-2024",
+    ]);
   });
 });
