@@ -84,6 +84,22 @@ export type Texts = {
     printAlso: (section: string) => string;
     noCardsToPrint: string;
     noGroupToPrint: string;
+    gallery: {
+      apply: string;
+      cancel: string;
+      otherFace: string;
+      highRes: string;
+      lowRes: string;
+      loading: string;
+      partial: (count: number) => string;
+      complete: (count: number) => string;
+      noOther: string;
+      error: string;
+      retry: string;
+      thumbnails: string;
+      edition: (setName: string, set: string, number: string, language: string) => string;
+      langNames: { fr: string; en: string };
+    };
   };
   save: {
     saved: string;
@@ -267,6 +283,23 @@ export const fr = {
       "Aucune carte à imprimer : coche « Imprimer aussi » pour un groupe afin de créer le PDF.",
     noCardsToPrint:
       "Aucune carte à imprimer : toutes les quantités sont à 0. Réintègre une carte pour créer le PDF.",
+    gallery: {
+      apply: "Appliquer",
+      cancel: "Annuler",
+      otherFace: "Voir l'autre face",
+      highRes: "Haute définition",
+      lowRes: "Basse définition",
+      loading: "Recherche des éditions…",
+      partial: (count: number) => `${count} visuels, recherche en cours`,
+      complete: (count: number) => `${count} visuels`,
+      noOther: "Aucune autre édition trouvée.",
+      error: "La recherche des éditions a échoué. Les visuels déjà reçus restent utilisables.",
+      retry: "Réessayer",
+      thumbnails: "Éditions",
+      edition: (setName: string, set: string, number: string, language: string) =>
+        `${setName ? `${setName}, ` : ""}${set.toUpperCase()} ${number}, ${language}`,
+      langNames: { fr: "français", en: "anglais" },
+    },
   },
   save: {
     saved: "Enregistré sur cet appareil",

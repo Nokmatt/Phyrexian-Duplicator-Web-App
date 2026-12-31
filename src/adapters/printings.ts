@@ -3,7 +3,8 @@ import { type Printing, sortPrintings } from "../domain/printing.ts";
 import { createClient, exactName, type LookupOptions, toCard } from "./scryfall.ts";
 
 export type PrintingOptions = LookupOptions & {
-  onPage?: (printings: Printing[]) => void;
+  /** `progress`, de 0 à 1 : part des tirages reçus. Absent si Scryfall ne donne pas le total. */
+  onPage?: (printings: Printing[], progress?: number) => void;
 };
 
 export async function listPrintings(
@@ -24,6 +25,7 @@ export async function listPrintings(
   let url: string | undefined = `https://api.scryfall.com/cards/search?${params}`;
   const collected: Printing[] = [];
   const seen = new Set<string>();
+  let received = 0;
   while (url) {
     const page = await request(url);
     const pagePrintings: Printing[] = [];
@@ -45,7 +47,8 @@ export async function listPrintings(
       });
     }
     collected.push(...sortPrintings(pagePrintings));
-    options.onPage?.([...collected]);
+    received += page.data.length;
+    options.onPage?.([...collected], page.total ? Math.min(1, received / page.total) : undefined);
     url = page.nextPage;
   }
   return collected;

@@ -1,17 +1,17 @@
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
-import type { CardFace } from "../domain/card.ts";
+import type { Card } from "../domain/card.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
 import { isPrintGroup, type PrintChoices } from "../domain/project.ts";
 import { totalQuantity } from "../domain/quantity.ts";
 import { useTexts } from "../i18n/language.ts";
 import { CardTile } from "./CardTile.tsx";
-import { CardZoom } from "./CardZoom.tsx";
 import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
 import { ListIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
+import { PrintingGallery } from "./PrintingGallery.tsx";
 import { SaveAlerts } from "./SaveStatus.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 
@@ -151,8 +151,14 @@ function Results() {
   } = useDeckStore();
   // Le navigateur annonce la fermeture un peu après coup. Le numéro distingue une carte rouverte
   // entre-temps de celle qui se ferme : l'annonce en retard ne referme pas la nouvelle.
-  const [zoomed, setZoomed] = useState<{ face: CardFace; id: number } | null>(null);
-  const zoom = (face: CardFace) => setZoomed((last) => ({ face, id: (last?.id ?? 0) + 1 }));
+  const [zoomed, setZoomed] = useState<{
+    card: Card;
+    faceIndex: number;
+    line: number;
+    id: number;
+  } | null>(null);
+  const zoom = (line: number, faceIndex: number, card: Card) =>
+    setZoomed((last) => ({ card, faceIndex, line, id: (last?.id ?? 0) + 1 }));
   const found = entries.filter(({ card }) => card !== null);
   const ready = found.filter(({ line }) => line.quantity > 0);
   const removed = found.filter(({ line }) => line.quantity === 0);
@@ -238,9 +244,11 @@ function Results() {
         )}
       {removed.length > 0 && <RemovedList removed={removed} />}
       {zoomed && (
-        <CardZoom
-          face={zoomed.face}
+        <PrintingGallery
+          card={zoomed.card}
+          faceIndex={zoomed.faceIndex}
           key={zoomed.id}
+          line={zoomed.line}
           onClose={() => setZoomed((now) => (now?.id === zoomed.id ? null : now))}
         />
       )}

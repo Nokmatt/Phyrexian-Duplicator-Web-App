@@ -86,6 +86,23 @@ export const en: Texts = {
     printAlso: (section: string) => `Also print: ${section}`,
     noGroupToPrint: "No card to print: tick “Also print” for a group to create the PDF.",
     noCardsToPrint: "No card to print: all quantities are 0. Restore a card to create the PDF.",
+    gallery: {
+      apply: "Apply",
+      cancel: "Cancel",
+      otherFace: "See the other face",
+      highRes: "High definition",
+      lowRes: "Low definition",
+      loading: "Searching for editions…",
+      partial: (count: number) => `${count} visuals, search in progress`,
+      complete: (count: number) => `${count} visuals`,
+      noOther: "No other edition found.",
+      error: "The edition search failed. Visuals already received remain usable.",
+      retry: "Try again",
+      thumbnails: "Editions",
+      edition: (setName: string, set: string, number: string, language: string) =>
+        `${setName ? `${setName}, ` : ""}${set.toUpperCase()} ${number}, ${language}`,
+      langNames: { fr: "French", en: "English" },
+    },
   },
   save: {
     saved: "Saved on this device",

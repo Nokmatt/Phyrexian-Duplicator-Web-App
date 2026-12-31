@@ -1,12 +1,17 @@
 import { Fragment, useState } from "react";
 import { useDeckStore } from "../app/deck-store.ts";
-import type { Card, CardFace } from "../domain/card.ts";
+import type { Card } from "../domain/card.ts";
 import { decreaseQuantity, increaseQuantity, parseQuantity } from "../domain/quantity.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./DuplicatorPage.module.css";
 import { ManaCost } from "./ManaCost.tsx";
 
-type Props = { card: Card; line: number; quantity: number; onZoom: (face: CardFace) => void };
+type Props = {
+  card: Card;
+  line: number;
+  quantity: number;
+  onZoom: (line: number, faceIndex: number, card: Card) => void;
+};
 
 export function CardTile({ card, line, quantity, onZoom }: Props) {
   const texts = useTexts().duplicator;
@@ -29,7 +34,7 @@ export function CardTile({ card, line, quantity, onZoom }: Props) {
 
   return (
     <li className={styles.tile} data-faces={card.faces.length}>
-      {card.faces.map((face) => (
+      {card.faces.map((face, faceIndex) => (
         <Fragment key={face.previewUrl}>
           <div className={styles.band}>
             {(face.parts ?? [{ name: face.name }]).map((part) => (
@@ -44,7 +49,7 @@ export function CardTile({ card, line, quantity, onZoom }: Props) {
             <button
               aria-haspopup="dialog"
               aria-label={texts.enlarge(face.name)}
-              onClick={() => onZoom(face)}
+              onClick={() => onZoom(line, faceIndex, card)}
               type="button"
             />
           </div>

@@ -150,4 +150,24 @@ describe("listPrintings", () => {
     expect(api.fetch).not.toHaveBeenCalled();
     expect(onPage).not.toHaveBeenCalled();
   });
+
+  it("l'avancement suit le total de Scryfall, et reste inconnu sans total", async () => {
+    const parts: (number | undefined)[] = [];
+    const onPage = (_printings: unknown, progress?: number) => void parts.push(progress);
+    const first = {
+      data: [raw("a", "fr", "2023-01-01")],
+      total_cards: 2,
+      next_page: "https://api.scryfall.com/cards/search?page=2",
+    };
+    const api = fakeScryfall(
+      Response.json(first),
+      Response.json({ data: [raw("b", "en", "2022-01-01")], total_cards: 2 }),
+    );
+    await listPrintings(baseCard, { ...api, onPage });
+    await listPrintings(baseCard, {
+      ...fakeScryfall(page([raw("a", "fr", "2023-01-01")])),
+      onPage,
+    });
+    expect(parts).toEqual([0.5, 1, undefined]);
+  });
 });

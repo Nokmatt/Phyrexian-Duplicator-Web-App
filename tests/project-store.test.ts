@@ -335,8 +335,8 @@ describe("domain/project, chooseCard", () => {
 
   it("plan 2 : la même carte ou une ligne inconnue rend la même liste", () => {
     const before = entries();
-    expect(chooseCard(before, 1, before[0]!.card!)).toBe(before);
-    expect(chooseCard(before, 1, { ...before[0]!.card!, name: "Autre nom" })).toBe(before);
+    expect(chooseCard(before, 1, card("ancienne"))).toBe(before);
+    expect(chooseCard(before, 1, { ...card("ancienne"), name: "Autre nom" })).toBe(before);
     expect(chooseCard(before, 99, card("autre"))).toBe(before);
   });
 });
