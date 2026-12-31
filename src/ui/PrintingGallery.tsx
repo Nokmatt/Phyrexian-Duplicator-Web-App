@@ -19,6 +19,7 @@ import { useGallerySize } from "./gallery-size.ts";
 import { ImageQuality } from "./ImageQuality.tsx";
 import { CloseIcon, DiceIcon, ResizeIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
+import { useLowDpi } from "./low-dpi.ts";
 import { PrintingFiltersPanel } from "./PrintingFilters.tsx";
 import styles from "./PrintingGallery.module.css";
 import { describeSearch, searchValue } from "./search-text.ts";
@@ -63,6 +64,7 @@ export function PrintingGallery({
    * Le tirage entier, pas son identifiant : « Réessayer » repart d'une liste plus courte.
    */
   const [picks, setPicks] = useState<Record<number, Printing>>({});
+  const [onlyBlurry, setOnlyBlurry] = useState(false);
   const [shownFace, setShownFace] = useState(faceIndex);
   const [attempt, setAttempt] = useState(0);
   const search = usePrintingsStore((state) => state.cards[printingsKey(card)]);
@@ -84,6 +86,30 @@ export function PrintingGallery({
   const shown = shownCard.faces[shownFace] ?? shownCard.faces[0];
   const searching = !search || !isRead(search);
   const isUnchanged = copyCards.every(({ id }, index) => id === savedCards[index]?.id);
+  const lowDpi = useLowDpi(
+    quantity > 1 ? copyCards.flatMap(({ faces }) => faces.map((face) => face.originalUrl)) : [],
+  );
+  const lowRes = new Set(
+    printings.flatMap((printing) => (printing.highRes === false ? [printing.card.id] : [])),
+  );
+  /** Signalés flous par Scryfall, ou en jaune sous le seuil de DPI. */
+  const blurry = copies.filter((index) => {
+    const each = copyCards[index];
+    return (
+      each &&
+      (each.lowRes ||
+        lowRes.has(each.id) ||
+        each.faces.some((face) => lowDpi.has(face.originalUrl)))
+    );
+  });
+  /** Sans plus aucun flou, la colonne montre de nouveau tout. */
+  const isOnlyBlurry = onlyBlurry && blurry.length > 0;
+  /** Avec ce filtre, « Tous » se retire : on ne change jamais un exemplaire caché. */
+  const showOnlyBlurry = (only: boolean) => {
+    setOnlyBlurry(only);
+    const [first] = blurry;
+    if (only && first !== undefined && (copy === null || !blurry.includes(copy))) setCopy(first);
+  };
   const activeFilters = countFilters(filters);
   // La saisie reste fluide, même avec les 2 000 visuels d'un terrain de base.
   const visible = filterPrintings(printings, useDeferredValue(filters));
@@ -201,7 +227,16 @@ export function PrintingGallery({
       </div>
       <div className={styles.body} data-copies={quantity > 1 || undefined}>
         <div className={styles.left} ref={leftRef}>
-          {quantity > 1 && <CopyPicker cards={copyCards} copy={copy} onCopy={setCopy} />}
+          {quantity > 1 && (
+            <CopyPicker
+              cards={copyCards}
+              copy={copy}
+              onCopy={setCopy}
+              blurry={blurry}
+              onlyBlurry={isOnlyBlurry}
+              onOnlyBlurry={showOnlyBlurry}
+            />
+          )}
           <div className={styles.main}>
             {shown && (
               <div className={styles.stage}>
@@ -287,7 +322,7 @@ export function PrintingGallery({
                   {gallery.random.one}
                 </button>
               )}
-              {quantity > 1 && (
+              {quantity > 1 && !isOnlyBlurry && (
                 <button
                   disabled={visible.length === 0}
                   onClick={pickAllRandom}

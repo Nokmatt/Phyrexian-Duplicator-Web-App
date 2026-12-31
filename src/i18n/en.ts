@@ -207,6 +207,9 @@ export const en: Texts = {
         allShort: "All",
         one: (number: number) => `Copy ${number}`,
         applyAll: "Apply to all",
+        blurry: (count: number) => `Blurry ${count}`,
+        onlyBlurry: "Show only the blurry copies",
+        showAll: "Show all copies",
       },
       random: {
         one: "Random",

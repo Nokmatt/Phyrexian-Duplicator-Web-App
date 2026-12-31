@@ -189,6 +189,9 @@ export type Texts = {
         allShort: string;
         one: (number: number) => string;
         applyAll: string;
+        blurry: (count: number) => string;
+        onlyBlurry: string;
+        showAll: string;
       };
       random: { one: string; hint: string; all: string; allHint: string };
       filtered: (shown: number, total: number, searching: boolean) => string;
@@ -526,6 +529,9 @@ export const fr = {
         allShort: "Tous",
         one: (number: number) => `Exemplaire ${number}`,
         applyAll: "Appliquer à tous",
+        blurry: (count: number) => `Flous ${count}`,
+        onlyBlurry: "Voir seulement les exemplaires flous",
+        showAll: "Voir tous les exemplaires",
       },
       random: {
         one: "Au hasard",

@@ -21,6 +21,8 @@
 
 .bar input {
   flex: 1 1 7rem;
+  /* Sinon la largeur naturelle du champ élargit la page sur un téléphone. */
+  width: 7rem;
 }
 
 @media (max-width: 40rem) {
