@@ -116,7 +116,53 @@ export type LibrarySummary = {
   name: string | null;
   savedAt: string | null;
   corrupt: boolean;
+  /** Ce qui s'imprime : exemplaires et faces, comme dans Duplicator. */
+  cards: number;
+  faces: number;
+  /** Aperçus de trois cartes au plus, commandant d'abord. */
+  covers: string[];
 };
+
+const MAX_COVERS = 3;
+
+/**
+ * Vrai si ces cartes viennent bien de cette liste. Les quantités ne comptent pas : elles se
+ * changent aussi à l'écran.
+ */
+export function matchesList(text: string, entries: ReadonlyArray<{ line: DeckLine }>): boolean {
+  const key = ({ line, name, set, number, section }: DeckLine) =>
+    [line, name, set, number, section].join("|");
+  const written = parseDecklist(text).entries;
+  return written.map(key).join("\n") === entries.map(({ line }) => key(line)).join("\n");
+}
+
+export function summarizeDeck({
+  text,
+  entries,
+  printChoices,
+}: Pick<StoredDeckSnapshot, "text" | "entries" | "printChoices">): Pick<
+  LibrarySummary,
+  "cards" | "faces" | "covers"
+> {
+  // Des cartes absentes, ou préparées pour une autre liste : on compte les lignes écrites.
+  const all = matchesList(text, entries)
+    ? entries
+    : parseDecklist(text).entries.map((line) => ({ line, card: null }));
+  const choices = printChoices ?? defaultPrintChoices(all.map(({ line }) => line));
+  const printed = all.filter(
+    ({ line }) => line.quantity > 0 && (!isPrintGroup(line.section) || choices[line.section]),
+  );
+  const sum = (count: (entry: (typeof all)[number]) => number) =>
+    printed.reduce((total, entry) => total + entry.line.quantity * count(entry), 0);
+  const isCommander = ({ line }: (typeof all)[number]) => line.section === "commander";
+  return {
+    cards: sum(() => 1),
+    faces: sum(({ card }) => card?.faces.length ?? 1),
+    covers: [...printed.filter(isCommander), ...printed.filter((entry) => !isCommander(entry))]
+      .flatMap(({ card }) => card?.faces[0]?.previewUrl ?? [])
+      .slice(0, MAX_COVERS),
+  };
+}
 
 export function normalizeDeckName(name: string): string {
   return name.trim();

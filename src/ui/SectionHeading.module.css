@@ -1,0 +1,30 @@
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.heading h2 {
+  margin: 0;
+}
+
+.rule {
+  position: relative;
+  flex: 1 1 2rem;
+  height: 1px;
+  background: var(--line);
+}
+
+/* La petite pointe rappelle celle de l'onglet ouvert. */
+.rule::before {
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  background: var(--rim);
+  content: "";
+  rotate: 45deg;
+}

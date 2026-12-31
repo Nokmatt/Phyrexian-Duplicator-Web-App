@@ -1,5 +1,12 @@
 import { useRouter } from "@tanstack/react-router";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { projectStore } from "../adapters/project-store.ts";
 import { snapshotFromState, useDeckStore } from "../app/deck-store.ts";
 import {
@@ -11,16 +18,20 @@ import {
   suggestedDeckNameFromText,
 } from "../domain/project.ts";
 import type { LibraryError } from "../i18n/fr.ts";
-import { useLanguageStore, useTexts } from "../i18n/language.ts";
+import { useTexts } from "../i18n/language.ts";
+import { type DeckAction, DeckRow } from "./DeckRow.tsx";
 import styles from "./LibraryPage.module.css";
+import { PageTitle } from "./PageTitle.tsx";
+import { SectionHeading } from "./SectionHeading.tsx";
 
 /** Délai laissé au navigateur pour lire le fichier avant de libérer sa mémoire. */
 const RELEASE_DELAY_MS = 10_000;
 
 type LoadState = LibrarySummary[] | "loading" | LibraryError;
 type Message = { kind: "done" | "error"; text: string } | null;
-/** Une seule question ouverte à la fois, sous le deck concerné. */
+/** Une seule question ouverte à la fois, sous le bouton ou le deck concerné. */
 type Pending =
+  | { kind: "save" }
   | { kind: "rename"; id: string; name: string; duplicate: boolean }
   | { kind: "delete"; id: string }
   | { kind: "open"; deck: LibraryDeck }
@@ -37,13 +48,13 @@ function download(name: string, text: string) {
 
 export function LibraryPage() {
   const texts = useTexts().library;
-  const language = useLanguageStore((state) => state.language);
   const router = useRouter();
   const loadProject = useDeckStore((state) => state.loadProject);
   const [decks, setDecks] = useState<LoadState>("loading");
   const [name, setName] = useState("");
   const [message, setMessage] = useState<Message>(null);
   const [pending, setPending] = useState<Pending>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
     const result = await projectStore.listDecks();
@@ -136,162 +147,144 @@ export function LibraryPage() {
 
   const cancel = () => setPending(null);
 
-  return (
-    <div className={styles.page}>
-      <div className={styles.tools}>
-        <section aria-labelledby="save-current" className={styles.panel}>
-          <h2 id="save-current">{texts.saveCurrent}</h2>
-          <form
-            className={styles.form}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveCurrent(name, false);
-            }}
-          >
-            <label htmlFor="deck-name">{texts.nameLabel}</label>
-            <input
-              aria-describedby="deck-name-hint"
-              id="deck-name"
-              maxLength={MAX_DECK_NAME_LENGTH}
-              onChange={(event) => {
-                setName(event.target.value);
-                if (pending?.kind === "overwrite") cancel();
-              }}
-              value={name}
-            />
-            <p className={styles.hint} id="deck-name-hint">
-              {texts.nameHint}
-            </p>
-            <button data-variant="primary" type="submit">
-              {texts.save}
-            </button>
-          </form>
-          {pending?.kind === "overwrite" && (
-            <Confirm
-              onCancel={cancel}
-              onConfirm={() => void saveCurrent(pending.name, true)}
-              text={texts.duplicatePrompt(pending.name)}
-            />
-          )}
-        </section>
+  function act(deck: LibrarySummary, action: DeckAction) {
+    const { id } = deck;
+    const deckName = deck.name ?? texts.corrupt;
+    if (action === "rename") setPending({ kind: "rename", id, name: deckName, duplicate: false });
+    else if (action === "duplicate") void duplicate(id);
+    else if (action === "export") void exportDeck(id, deckName);
+    else setPending({ kind: "delete", id });
+  }
 
-        <section aria-labelledby="import" className={styles.panel}>
-          <h2 id="import">{texts.import}</h2>
+  /** Ce qui s'ouvre sous un deck : renommer, remplacer le deck en cours ou supprimer. */
+  function sheetOf(deck: LibrarySummary) {
+    if (pending?.kind === "rename" && pending.id === deck.id)
+      return pending.duplicate ? (
+        <Confirm
+          onCancel={cancel}
+          onConfirm={() => void rename(deck.id, pending.name, true)}
+          text={texts.duplicatePrompt(pending.name.trim())}
+        />
+      ) : (
+        <NameForm
+          label={texts.renameLabel(deck.name ?? "")}
+          name={pending.name}
+          onCancel={cancel}
+          onChange={(newName) => setPending({ ...pending, name: newName })}
+          onSubmit={() => void rename(deck.id, pending.name, false)}
+          submitLabel={texts.rename}
+        />
+      );
+    if (pending?.kind === "open" && pending.deck.id === deck.id)
+      return (
+        <Confirm
+          onCancel={cancel}
+          onConfirm={() => void open(pending.deck)}
+          text={texts.openPrompt}
+        />
+      );
+    if (pending?.kind === "delete" && pending.id === deck.id)
+      return (
+        <Confirm
+          onCancel={cancel}
+          onConfirm={() => void remove(deck.id)}
+          text={texts.deletePrompt(deck.name ?? texts.corrupt)}
+        />
+      );
+    return null;
+  }
+
+  return (
+    <>
+      <PageTitle slogan={texts.slogan} title={texts.title} tool="decks">
+        <div className={styles.tools}>
+          <button onClick={() => fileInput.current?.click()} type="button">
+            {texts.import}
+          </button>
           <input
             accept=".json,application/json"
-            aria-describedby="import-hint"
-            aria-labelledby="import"
             className={styles.file}
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) void importFile(file);
               event.target.value = "";
             }}
+            ref={fileInput}
             type="file"
           />
-          <p className={styles.hint} id="import-hint">
-            {texts.importHint}
-          </p>
-        </section>
-      </div>
+          {/* Un seul bouton rouge à la fois : celui de la question ouverte passe devant. */}
+          <button
+            aria-expanded={pending?.kind === "save"}
+            data-variant={pending ? undefined : "primary"}
+            onClick={() => {
+              setMessage(null);
+              setPending({ kind: "save" });
+            }}
+            type="button"
+          >
+            {texts.saveCurrent}
+          </button>
+        </div>
+      </PageTitle>
+
+      {pending?.kind === "save" && (
+        <div className={styles.save}>
+          <NameForm
+            label={texts.nameLabel}
+            name={name}
+            onCancel={cancel}
+            onChange={setName}
+            onSubmit={() => void saveCurrent(name, false)}
+            submitLabel={texts.save}
+          />
+        </div>
+      )}
+      {pending?.kind === "overwrite" && (
+        <div className={styles.save}>
+          <Confirm
+            onCancel={cancel}
+            onConfirm={() => void saveCurrent(pending.name, true)}
+            text={texts.duplicatePrompt(pending.name)}
+          />
+        </div>
+      )}
 
       <p className={styles.message} data-kind={message?.kind} role="status">
         {message?.text}
       </p>
 
+      <SectionHeading title={texts.shelf}>
+        {Array.isArray(decks) && decks.length > 0 && (
+          <span className={styles.count}>{texts.deckCount(decks.length)}</span>
+        )}
+      </SectionHeading>
       {decks === "loading" ? (
-        <p className={styles.empty}>{texts.loading}</p>
+        <p className={styles.count}>{texts.loading}</p>
       ) : typeof decks === "string" ? (
         <p className={styles.error} role="alert">
           {texts.errors[decks]}
         </p>
       ) : decks.length === 0 ? (
-        <p className={styles.empty}>{texts.empty}</p>
+        <div className={styles.empty}>
+          <img alt="" src="/logos/decks.webp" />
+          <p>{texts.empty}</p>
+          <p>{texts.emptyHint}</p>
+        </div>
       ) : (
         <ul className={styles.decks}>
-          {decks.map((deck) => {
-            const deckName = deck.name ?? texts.corrupt;
-            return (
-              <li className={styles.deck} key={deck.id}>
-                <h2>{deckName}</h2>
-                <p className={styles.hint}>
-                  {deck.corrupt
-                    ? texts.corruptSaved
-                    : deck.savedAt
-                      ? new Date(deck.savedAt).toLocaleString(language)
-                      : texts.unknownDate}
-                </p>
-                <div className={styles.actions}>
-                  {!deck.corrupt && (
-                    <>
-                      <button onClick={() => void askToOpen(deck.id)} type="button">
-                        {texts.open}
-                      </button>
-                      <button
-                        onClick={() =>
-                          setPending({
-                            kind: "rename",
-                            id: deck.id,
-                            name: deckName,
-                            duplicate: false,
-                          })
-                        }
-                        type="button"
-                      >
-                        {texts.rename}
-                      </button>
-                      <button onClick={() => void duplicate(deck.id)} type="button">
-                        {texts.duplicate}
-                      </button>
-                      <button onClick={() => void exportDeck(deck.id, deckName)} type="button">
-                        {texts.export}
-                      </button>
-                    </>
-                  )}
-                  <button onClick={() => setPending({ kind: "delete", id: deck.id })} type="button">
-                    {texts.delete}
-                  </button>
-                </div>
-                {pending?.kind === "rename" && pending.id === deck.id && (
-                  <>
-                    <RenameForm
-                      label={texts.renameLabel(deckName)}
-                      name={pending.name}
-                      onChange={(newName) =>
-                        setPending({ ...pending, name: newName, duplicate: false })
-                      }
-                      onSubmit={() => void rename(deck.id, pending.name, false)}
-                      submitLabel={texts.rename}
-                    />
-                    {pending.duplicate && (
-                      <Confirm
-                        onCancel={cancel}
-                        onConfirm={() => void rename(deck.id, pending.name, true)}
-                        text={texts.duplicatePrompt(pending.name.trim())}
-                      />
-                    )}
-                  </>
-                )}
-                {pending?.kind === "open" && pending.deck.id === deck.id && (
-                  <Confirm
-                    onCancel={cancel}
-                    onConfirm={() => void open(pending.deck)}
-                    text={texts.openPrompt}
-                  />
-                )}
-                {pending?.kind === "delete" && pending.id === deck.id && (
-                  <Confirm
-                    onCancel={cancel}
-                    onConfirm={() => void remove(deck.id)}
-                    text={texts.deletePrompt(deckName)}
-                  />
-                )}
-              </li>
-            );
-          })}
+          {decks.map((deck) => (
+            <DeckRow
+              deck={deck}
+              key={deck.id}
+              onAction={(action) => act(deck, action)}
+              onOpen={() => void askToOpen(deck.id)}
+            >
+              {sheetOf(deck)}
+            </DeckRow>
+          ))}
         </ul>
       )}
-    </div>
+    </>
   );
 }
 
@@ -308,50 +301,60 @@ function useBorrowedFocus<Element extends HTMLElement>() {
   return target;
 }
 
+const closeOnEscape = (onCancel: () => void) => (event: KeyboardEvent) => {
+  if (event.key === "Escape") onCancel();
+};
+
 type ConfirmProps = { text: string; onConfirm: () => void; onCancel: () => void };
 function Confirm({ text, onConfirm, onCancel }: ConfirmProps) {
   const texts = useTexts().library;
   // « Annuler » d'abord : une touche Entrée de trop ne supprime rien.
   const cancelButton = useBorrowedFocus<HTMLButtonElement>();
   return (
-    <div className={styles.confirm} role="alert">
+    <div className={styles.sheet} onKeyDown={closeOnEscape(onCancel)} role="alert">
       <p>{text}</p>
-      <div className={styles.actions}>
-        <button onClick={onConfirm} type="button">
-          {texts.confirm}
-        </button>
-        <button onClick={onCancel} ref={cancelButton} type="button">
-          {texts.cancel}
-        </button>
-      </div>
+      <button onClick={onCancel} ref={cancelButton} type="button">
+        {texts.cancel}
+      </button>
+      <button data-variant="primary" onClick={onConfirm} type="button">
+        {texts.confirm}
+      </button>
     </div>
   );
 }
 
-type RenameFormProps = {
+type NameFormProps = {
   label: string;
   name: string;
   submitLabel: string;
   onChange: (name: string) => void;
   onSubmit: () => void;
+  onCancel: () => void;
 };
-function RenameForm({ label, name, submitLabel, onChange, onSubmit }: RenameFormProps) {
+function NameForm({ label, name, submitLabel, onChange, onSubmit, onCancel }: NameFormProps) {
+  const texts = useTexts().library;
   const input = useBorrowedFocus<HTMLInputElement>();
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onSubmit();
   };
   return (
-    <form className={styles.form} onSubmit={submit}>
-      <label htmlFor="rename-deck">{label}</label>
+    <form className={styles.sheet} onKeyDown={closeOnEscape(onCancel)} onSubmit={submit}>
+      <label htmlFor="deck-name">{label}</label>
       <input
-        id="rename-deck"
+        autoComplete="off"
+        id="deck-name"
         maxLength={MAX_DECK_NAME_LENGTH}
         onChange={(event) => onChange(event.target.value)}
         ref={input}
         value={name}
       />
-      <button type="submit">{submitLabel}</button>
+      <button onClick={onCancel} type="button">
+        {texts.cancel}
+      </button>
+      <button data-variant="primary" type="submit">
+        {submitLabel}
+      </button>
     </form>
   );
 }

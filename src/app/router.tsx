@@ -79,15 +79,7 @@ const augurRoute = createRoute({
 const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/library",
-  component: () => {
-    const texts = useTexts().library;
-    return (
-      <>
-        <PageTitle tool="decks" slogan={texts.slogan} title={texts.title} />
-        <LibraryPage />
-      </>
-    );
-  },
+  component: LibraryPage,
 });
 
 function NotFound() {

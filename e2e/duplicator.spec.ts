@@ -255,26 +255,31 @@ test("A6: les cases suivent le deck : rechargement, « Mes decks », copie, expo
 
   const library = page.getByRole("link", { name: "Mes decks" });
   await library.click();
+  await page.getByRole("button", { name: "Enregistrer le deck" }).click();
   await page.getByLabel("Nom du deck").fill("Cases");
-  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
   await expect(status(page)).toHaveText("Deck enregistré.");
   // Une case changée compte comme un changement : ouvrir demande d'abord.
   await page.getByRole("link", { name: "Duplicator" }).click();
   await also(page, "Maybeboard").check();
   await library.click();
   const card = (name: string) => page.getByRole("heading", { name, exact: true }).locator("..");
+  const act = async (action: string) => {
+    await card("Cases").getByRole("button", { name: "Autres actions pour Cases" }).click();
+    await card("Cases").getByRole("button", { name: action }).click();
+  };
   await card("Cases").getByRole("button", { name: "Ouvrir" }).click();
   await page.getByRole("button", { name: "Confirmer" }).click();
   await kept();
 
   await library.click();
-  await card("Cases").getByRole("button", { name: "Dupliquer" }).click();
+  await act("Dupliquer");
   await card("Cases (copie)").getByRole("button", { name: "Ouvrir" }).click();
   await kept();
 
   await library.click();
   const download = page.waitForEvent("download");
-  await card("Cases").getByRole("button", { name: "Exporter" }).click();
+  await act("Exporter");
   await page.locator("input[type=file]").setInputFiles(await (await download).path());
   await card("Cases (copie 2)").getByRole("button", { name: "Ouvrir" }).click();
   await kept();

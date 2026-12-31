@@ -96,7 +96,6 @@ export type Texts = {
     slogan: string;
     saveCurrent: string;
     nameLabel: string;
-    nameHint: string;
     save: string;
     saved: string;
     duplicatePrompt: (name: string) => string;
@@ -118,12 +117,16 @@ export type Texts = {
     deletePrompt: (name: string) => string;
     export: string;
     import: string;
-    importHint: string;
     renamed: string;
     duplicated: (name: string) => string;
     deleted: string;
     imported: (name: string) => string;
     unknownDate: string;
+    shelf: string;
+    deckCount: (count: number) => string;
+    count: (cards: number, faces: number) => string;
+    moreActions: (name: string) => string;
+    emptyHint: string;
   };
   mana: { cost: (codes: string[]) => string; unknown: string };
   /** Panneau « Personnalisé » : réglages, aperçu et erreurs. */
@@ -273,9 +276,8 @@ export const fr = {
   library: {
     title: "Mes decks",
     slogan: "Tes decks enregistrés sur cet appareil.",
-    saveCurrent: "Enregistrer le deck en cours",
+    saveCurrent: "Enregistrer le deck",
     nameLabel: "Nom du deck",
-    nameHint: "Proposé d'après le commandant, s'il est connu.",
     save: "Enregistrer",
     saved: "Deck enregistré.",
     duplicatePrompt: (name: string) => `Un deck nommé « ${name} » existe déjà. Le remplacer ?`,
@@ -309,13 +311,18 @@ export const fr = {
     delete: "Supprimer",
     deletePrompt: (name: string) => `Supprimer « ${name} » ? Cette action est définitive.`,
     export: "Exporter",
-    import: "Importer un fichier",
-    importHint: "Un fichier exporté depuis « Mes decks ».",
+    import: "Importer",
     renamed: "Deck renommé.",
     duplicated: (name: string) => `Copie créée : ${name}.`,
     deleted: "Deck supprimé.",
     imported: (name: string) => `Deck importé : ${name}.`,
     unknownDate: "Date inconnue",
+    shelf: "Bibliothèque",
+    deckCount: (count: number) => plural(count, "deck", "decks"),
+    count: (cards: number, faces: number) =>
+      `${plural(cards, "carte", "cartes")} · ${plural(faces, "face", "faces")}`,
+    moreActions: (name: string) => `Autres actions pour ${name}`,
+    emptyHint: "Prépare une liste dans Duplicator, puis enregistre-la ici.",
   },
   mana: {
     cost: (codes: string[]) => `Coût : ${readMana(codes, manaFr)}`,

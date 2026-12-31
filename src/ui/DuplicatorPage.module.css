@@ -105,39 +105,7 @@
   min-width: 0;
 }
 
-.groupHeading {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
-  align-items: center;
-  min-height: 2.75rem;
-}
-
-/* Un filet à petite pointe prolonge le titre jusqu'au bord. */
-.groupHeading::before {
-  order: 1;
-  width: 5px;
-  height: 5px;
-  margin-inline-end: -1rem;
-  background: var(--rim);
-  content: "";
-  rotate: 45deg;
-}
-
-.groupHeading::after {
-  order: 1;
-  flex: 1 1 2rem;
-  height: 1px;
-  background: var(--line);
-  content: "";
-}
-
-.groupHeading h2 {
-  margin: 0;
-}
-
-.groupHeading label {
-  order: 2;
+.also {
   display: flex;
   gap: var(--space-2);
   align-items: center;
@@ -145,9 +113,10 @@
   cursor: pointer;
 }
 
-.groupHeading input {
-  width: 1.25rem;
-  height: 1.25rem;
+.also input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
   accent-color: var(--accent);
 }
 

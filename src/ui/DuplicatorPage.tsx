@@ -10,6 +10,7 @@ import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
 import { ListIcon } from "./icons.tsx";
 import { SaveAlerts } from "./SaveStatus.tsx";
+import { SectionHeading } from "./SectionHeading.tsx";
 
 export function DuplicatorPage() {
   const texts = useTexts().duplicator;
@@ -192,10 +193,9 @@ function Results() {
             if (group.length === 0) return null;
             return (
               <div className={styles.group} key={section}>
-                <div className={styles.groupHeading}>
-                  <h2>{texts.sections[section]}</h2>
+                <SectionHeading title={texts.sections[section]}>
                   {isPrintGroup(section) && (
-                    <label>
+                    <label className={styles.also}>
                       <input
                         checked={printChoices[section]}
                         onChange={(event) => setPrintChoice(section, event.target.checked)}
@@ -204,7 +204,7 @@ function Results() {
                       {texts.printAlso(texts.sections[section])}
                     </label>
                   )}
-                </div>
+                </SectionHeading>
                 <ul className={styles.grid}>
                   {group.map(({ line, card }) => (
                     <CardTile

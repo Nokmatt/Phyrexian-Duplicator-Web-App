@@ -5,6 +5,7 @@ import type { Card } from "../domain/card.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
 import {
   defaultPrintChoices,
+  matchesList,
   PROJECT_VERSION,
   type PrintChoices,
   type PrintGroup,
@@ -135,16 +136,9 @@ function scheduleSave() {
 export const isListChanged = ({ status, text, preparedText }: DeckState): boolean =>
   status === "ready" && text !== preparedText;
 
-/**
- * Un deck enregistré ne dit pas si sa liste a changé après la préparation : on compare les cartes.
- * Les quantités ne comptent pas, elles se changent aussi à l'écran.
- */
-function preparedTextOf({ text, entries }: Pick<ProjectSnapshot, "text" | "entries">) {
-  const key = ({ line, name, set, number, section }: DeckLine) =>
-    [line, name, set, number, section].join("|");
-  const written = parseDecklist(text).entries.map(key).join("\n");
-  return written === entries.map(({ line }) => key(line)).join("\n") ? text : null;
-}
+/** Un deck enregistré ne dit pas si sa liste a changé après la préparation : on compare. */
+const preparedTextOf = ({ text, entries }: Pick<ProjectSnapshot, "text" | "entries">) =>
+  matchesList(text, entries) ? text : null;
 
 async function applyLoaded(snapshot: ProjectSnapshot): Promise<boolean> {
   lastSavedRevision = snapshot.revision;

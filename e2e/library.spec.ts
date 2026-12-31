@@ -3,12 +3,25 @@ import { expect, type Page, test } from "@playwright/test";
 const list = (page: Page) => page.getByLabel("Liste de cartes");
 const nameInput = (page: Page) => page.getByLabel("Nom du deck");
 
+const askToSave = (page: Page) => page.getByRole("button", { name: "Enregistrer le deck" }).click();
+const submitName = (page: Page) =>
+  page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+const deckCard = (page: Page, name: string) =>
+  page.getByRole("heading", { name, exact: true }).locator("..");
+/** Une action du menu « … » d'un deck. */
+async function act(page: Page, name: string, action: string) {
+  const card = deckCard(page, name);
+  await card.getByRole("button", { name: `Autres actions pour ${name}` }).click();
+  await card.getByRole("button", { name: action, exact: true }).click();
+}
+
 async function saveCurrent(page: Page, name: string) {
   // Attendre l'enregistrement automatique avant de recharger la page.
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
   await page.goto("/library");
+  await askToSave(page);
   await nameInput(page).fill(name);
-  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await submitName(page);
   await expect(page.getByRole("status").first()).toHaveText("Deck enregistré.");
 }
 
@@ -58,6 +71,8 @@ test("bibliothèque : le nom proposé vient du commandant", async ({ page }) => 
   await list(page).fill("Commandant\n1 Atraxa, praetor's apprentice\n\n1 Sol Ring");
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
   await page.goto("/library");
+  await askToSave(page);
+  await expect(nameInput(page)).toBeFocused();
   await expect(nameInput(page)).toHaveValue("Atraxa, praetor's apprentice");
 });
 
@@ -65,18 +80,18 @@ test("bibliothèque : même nom demande confirmation, renommer et dupliquer", as
   await page.goto("/");
   await list(page).fill("1 Sol Ring");
   await saveCurrent(page, "Doublon");
-  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await askToSave(page);
+  await submitName(page);
   await expect(page.getByRole("alert")).toContainText("Un deck nommé « Doublon » existe déjà");
   await page.getByRole("button", { name: "Confirmer" }).click();
   await expect(page.getByRole("status").first()).toHaveText("Deck enregistré.");
 
-  const article = page.getByRole("heading", { name: "Doublon", exact: true }).locator("..");
-  await article.getByRole("button", { name: "Dupliquer" }).click();
+  await act(page, "Doublon", "Dupliquer");
   await expect(page.getByRole("heading", { name: "Doublon (copie)" })).toBeVisible();
 
-  await article.getByRole("button", { name: "Renommer" }).click();
+  await act(page, "Doublon", "Renommer");
   await page.getByLabel("Nouveau nom pour « Doublon »").fill("Renommé");
-  await article.getByRole("button", { name: "Renommer" }).nth(1).click();
+  await deckCard(page, "Doublon").locator("form").getByRole("button", { name: "Renommer" }).click();
   await expect(page.getByRole("heading", { name: "Renommé" })).toBeVisible();
 });
 
@@ -84,11 +99,7 @@ test("bibliothèque : suppression avec confirmation", async ({ page }) => {
   await page.goto("/");
   await list(page).fill("1 Sol Ring");
   await saveCurrent(page, "À supprimer");
-  await page
-    .getByRole("heading", { name: "À supprimer" })
-    .locator("..")
-    .getByRole("button", { name: "Supprimer" })
-    .click();
+  await act(page, "À supprimer", "Supprimer");
   await expect(page.getByRole("alert")).toContainText("Supprimer « À supprimer » ?");
   await page.getByRole("button", { name: "Confirmer" }).click();
   await expect(page.getByRole("heading", { name: "À supprimer" })).toHaveCount(0);
@@ -127,11 +138,7 @@ test("bibliothèque : export puis import redonne le même deck", async ({ page }
   await list(page).fill("3 Sol Ring");
   await saveCurrent(page, "Aller-retour");
   const download = page.waitForEvent("download");
-  await page
-    .getByRole("heading", { name: "Aller-retour" })
-    .locator("..")
-    .getByRole("button", { name: "Exporter" })
-    .click();
+  await act(page, "Aller-retour", "Exporter");
   const file = await download;
   const path = await file.path();
   expect(path).toBeTruthy();
@@ -208,13 +215,12 @@ async function mockScryfall(page: Page) {
   );
   return counter;
 }
-const deckCard = (page: Page, name: string) =>
-  page.getByRole("heading", { name, exact: true }).locator("..");
 const openLibrary = (page: Page) => page.getByRole("link", { name: "Mes decks" }).click();
 async function saveHere(page: Page, name: string) {
   await openLibrary(page);
+  await askToSave(page);
   await nameInput(page).fill(name);
-  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await submitName(page);
   await expect(page.getByRole("status").first()).toHaveText("Deck enregistré.");
 }
 
@@ -372,9 +378,9 @@ test("bibliothèque : un échec d'écriture s'affiche et ne change rien", async 
   });
   const status = page.getByRole("status").first();
   const plein = "Il n'y a plus de place sur cet appareil. Rien n'a été enregistré.";
-  await deckCard(page, "Fragile").getByRole("button", { name: "Dupliquer" }).click();
+  await act(page, "Fragile", "Dupliquer");
   await expect(status).toHaveText(plein);
-  await deckCard(page, "Fragile").getByRole("button", { name: "Supprimer" }).click();
+  await act(page, "Fragile", "Supprimer");
   await page.getByRole("button", { name: "Confirmer" }).click();
   await expect(status).toHaveText(plein);
   await expect(page.getByRole("heading", { name: "Fragile" })).toBeVisible();
@@ -386,10 +392,44 @@ for (const width of [320, 1280]) {
     await page.goto("/");
     await list(page).fill("1 Sol Ring");
     await saveHere(page, "W".repeat(80));
-    await page.getByRole("button", { name: "Supprimer" }).click();
+    await act(page, "W".repeat(80), "Supprimer");
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBe(0);
   });
 }
+
+test("bibliothèque : menu et formulaire au clavier, Échap rend le focus", async ({ page }) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await list(page).fill("4 Sol Ring\n1 Island\n\nSideboard\n3 Plains");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(page.getByRole("status").first()).toHaveText("5 cartes prêtes");
+  await saveHere(page, "Clavier");
+  const card = deckCard(page, "Clavier");
+  // Comme dans Duplicator : la réserve n'est pas comptée si elle ne s'imprime pas.
+  await expect(card.getByText("5 cartes · 5 faces")).toBeVisible();
+  await expect(card.locator('img[src^="https://cards.scryfall.io/"]')).toHaveCount(2);
+
+  const more = card.getByRole("button", { name: "Autres actions pour Clavier" });
+  const rename = card.getByRole("button", { name: "Renommer" });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(rename).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(rename).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(rename).toBeHidden();
+  await expect(more).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  const field = page.getByLabel("Nouveau nom pour « Clavier »");
+  await expect(field).toBeFocused();
+  await expect(page.locator('button[data-variant="primary"]')).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
+  await expect(more).toBeFocused();
+});

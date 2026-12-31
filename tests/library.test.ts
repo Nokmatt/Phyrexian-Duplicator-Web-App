@@ -4,11 +4,13 @@ import {
   parseExportText,
   serializeExport,
 } from "../src/adapters/project-store.ts";
+import { parseDecklist } from "../src/domain/decklist.ts";
 import {
   isSameDeck,
   MAX_LIBRARY_DECKS,
   type StoredDeckSnapshot,
   suggestedDeckName,
+  summarizeDeck,
   uniqueDeckName,
 } from "../src/domain/project.ts";
 
@@ -310,6 +312,26 @@ describe("bibliothèque : contenu gardé et fichiers reçus", () => {
     expect(withParts().kind).toBe("ok");
     expect(withParts([{ name: "Sol Ring", manaCost: "<img src=x>" }]).kind).not.toBe("ok");
     expect(withParts(Array(6).fill({ name: "A" })).kind).not.toBe("ok");
+  });
+
+  it("résumé : compte ce qui s'imprime, commandant en premier", () => {
+    const url = (id: string) => `https://cards.scryfall.io/normal/${id}.jpg`;
+    const text = "Deck\n2 A\n1 B\n\nSideboard\n3 C\n\nCommander\n1 D";
+    const entries = parseDecklist(text).entries.map((line) => ({
+      line: { ...line, quantity: line.name === "B" ? 0 : line.quantity },
+      card: card(url(line.name)),
+      fallback: false,
+    }));
+    expect(summarizeDeck({ text, entries })).toEqual({
+      cards: 3,
+      faces: 3,
+      covers: [url("D"), url("A")],
+    });
+    const printChoices = { sideboard: true, maybeboard: false, tokens: false };
+    expect(summarizeDeck({ text, entries, printChoices }).cards).toBe(6);
+    // Liste changée sans être préparée : ni l'ancien compte, ni les anciennes images.
+    const changed = { text: "4 Sol Ring\n1 Island", entries };
+    expect(summarizeDeck(changed)).toEqual({ cards: 5, faces: 5, covers: [] });
   });
 
   it("un champ inconnu d'un fichier n'est jamais enregistré", async () => {

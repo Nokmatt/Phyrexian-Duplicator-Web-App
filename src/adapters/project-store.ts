@@ -24,6 +24,7 @@ import {
   type RevisionRecord,
   revisionId,
   type StoredDeckSnapshot,
+  summarizeDeck,
   uniqueDeckName,
 } from "../domain/project.ts";
 import { MAX_QUANTITY, MIN_QUANTITY } from "../domain/quantity.ts";
@@ -438,11 +439,19 @@ export function createProjectStore(options: { open?: OpenDatabase } = {}) {
     for (const raw of await (await database()).getAll("library")) {
       const parsed = parseStoredLibraryDeck(raw);
       if (parsed.ok) {
-        const { id, name, savedAt } = parsed.value;
+        const { id, name, savedAt, snapshot } = parsed.value;
         library.decks.push(parsed.value);
-        library.summaries.push({ id, name, savedAt, corrupt: false });
+        library.summaries.push({ id, name, savedAt, corrupt: false, ...summarizeDeck(snapshot) });
       } else {
-        library.summaries.push({ id: raw.id, name: null, savedAt: null, corrupt: true });
+        library.summaries.push({
+          id: raw.id,
+          name: null,
+          savedAt: null,
+          corrupt: true,
+          cards: 0,
+          faces: 0,
+          covers: [],
+        });
       }
     }
     return library;
