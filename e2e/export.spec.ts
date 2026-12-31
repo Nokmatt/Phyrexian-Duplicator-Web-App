@@ -409,6 +409,7 @@ test("plan 4, clavier : parcours complet sans souris", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Replier la liste" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Liste de cartes")).toBeFocused();
+  await expect(page.getByLabel("Liste de cartes")).toBeEditable();
   await page.keyboard.type("1 Sol Ring");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");

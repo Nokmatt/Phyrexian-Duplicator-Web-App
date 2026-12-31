@@ -884,7 +884,8 @@ test("Filtres E7 : le lien vers Scryfall s'ouvre à part, et le bloc est fermé 
   await d.getByText("Filtres", { exact: true }).click();
   await expect(link).toHaveAttribute("href", "https://scryfall.com/search?q=%22Sol%20Ring%22");
   await expect(link).toHaveAttribute("target", "_blank");
-  // Filtres ouverts, les visuels restent à portée de défilement.
+  // Filtres ouverts, les visuels restent à portée de défilement. Le dernier est connu une fois tout lu.
+  await expect(d.getByRole("status")).not.toContainText("recherche");
   await d.getByRole("radio").last().scrollIntoViewIfNeeded();
   await expect(d.getByRole("radio").last()).toBeInViewport();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);

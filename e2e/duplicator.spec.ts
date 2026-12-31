@@ -206,6 +206,8 @@ test("tout se fait au clavier, avec un focus visible", async ({ page }) => {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(list(page)).toBeFocused();
+  // Le champ s'ouvre à l'écriture une fois le deck gardé relu.
+  await expect(list(page)).toBeEditable();
   await page.keyboard.type("2 Sol Ring");
   await page.keyboard.press("Tab");
   await expect(button(page)).toBeFocused();
