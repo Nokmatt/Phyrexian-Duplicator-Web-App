@@ -266,6 +266,13 @@ test("Dos E1 à E4 : une image de l'appareil devient le dos, reste, puis se reti
   await expect(chosen).toBeVisible();
   await page.getByRole("button", { name: "Reset" }).click();
   await page.getByRole("button", { name: "Confirmer" }).click();
+  // Dans la même page, puis dans une page neuve : retiré de l'écran et de la mémoire.
+  await page.getByLabel("Liste de cartes").fill("1 Sol Ring");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await page.getByLabel("Personnalisé").check();
+  await page.getByLabel("Recto verso").check();
+  await expect(page.getByRole("button", { name: "Choisir un autre dos" })).toBeVisible();
+  await expect(chosen).toHaveCount(0);
   await prepare(page, "1 Sol Ring");
   await page.getByLabel("Personnalisé").check();
   await page.getByLabel("Recto verso").check();

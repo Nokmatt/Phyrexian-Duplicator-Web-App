@@ -31,16 +31,17 @@ export const useBackStore = create<BackState>()((set, get) => {
     choose: async (file) => {
       try {
         const back = await toCardBack(file);
-        show(back);
+        // Gardé d'abord, montré ensuite : ce qui se voit survit à un rechargement.
         // Sans mémoire dans le navigateur, le dos vaut pour cette visite.
         await writeCardBack(back).catch(() => {});
+        show(back);
       } catch {
         set({ failed: true });
       }
     },
     clear: async () => {
-      show(null);
       await writeCardBack(null).catch(() => {});
+      show(null);
     },
   };
 });
