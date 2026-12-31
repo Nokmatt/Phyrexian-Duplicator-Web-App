@@ -1,0 +1,15 @@
+# Le site et son aide (Gatherer, liens de decks) chez Render, offre gratuite.
+services:
+  - type: web
+    name: phyrexian-foundry-aide
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: fork1
+    # Une nouvelle version part seulement quand le contrôle GitHub est vert.
+    autoDeployTrigger: checksPass
+    buildCommand: npx --yes pnpm@12.31.0 install --frozen-lockfile --prod=false && npx --yes pnpm@12.31.0 build
+    startCommand: node aide/main.ts
+    envVars:
+      - key: NODE_VERSION
+        value: "26"

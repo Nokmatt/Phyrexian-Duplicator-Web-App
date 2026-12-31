@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { aidePath } from "../domain/aide-path.ts";
 import { type DeckLink, type ListedCard, writeDecklist } from "../domain/deck-link.ts";
 import type { DeckSection } from "../domain/decklist.ts";
 import { hasAide } from "./gatherer.ts";
@@ -131,7 +132,7 @@ export async function readDeckLink(
   const url =
     link.site === "edhrec"
       ? `https://json.edhrec.com/pages/average-decks/${link.path}.json`
-      : `/aide/deck/${link.site}/${link.id}`;
+      : aidePath(`deck/${link.site}/${link.id}`);
   let response: Response;
   let body: unknown;
   try {

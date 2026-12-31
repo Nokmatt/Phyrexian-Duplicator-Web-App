@@ -6,7 +6,10 @@ const port = Number(portRaw);
 const listenPort = Number.isInteger(port) && port >= 0 && port <= 65535 ? port : 4180;
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 
-const server = createAide({ dist });
-server.listen(listenPort, "127.0.0.1", () => {
-  console.log(`Aide locale : http://127.0.0.1:${listenPort}`);
+/** Donné par l'hébergeur Render. Sans lui, l'aide n'écoute que ce PC. */
+const publicHost = process.env.RENDER_EXTERNAL_HOSTNAME || undefined;
+
+const server = createAide({ dist, publicHost });
+server.listen(listenPort, publicHost ? "0.0.0.0" : "127.0.0.1", () => {
+  console.log(`Aide : ${publicHost ? `https://${publicHost}` : `http://127.0.0.1:${listenPort}`}`);
 });

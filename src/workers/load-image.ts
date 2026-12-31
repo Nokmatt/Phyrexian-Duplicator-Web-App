@@ -1,9 +1,10 @@
+import { aidePath } from "../domain/aide-path.ts";
 import { GATHERER_IMAGE_ORIGIN, HELPER_MISSING, WIZARDS_IMAGE_ORIGIN } from "../domain/card.ts";
 
 /** Ces sites ne laissent pas une page lire leurs images : l'aide locale les relit pour nous. */
 const THROUGH_HELPER = [
-  [GATHERER_IMAGE_ORIGIN, "/aide/gatherer/image/"],
-  [WIZARDS_IMAGE_ORIGIN, "/aide/wizards/image/"],
+  [GATHERER_IMAGE_ORIGIN, aidePath("gatherer/image/")],
+  [WIZARDS_IMAGE_ORIGIN, aidePath("wizards/image/")],
 ] as const;
 /** Attente avant chaque nouvel essai. */
 const RETRY_DELAYS_MS = [500, 2_000];

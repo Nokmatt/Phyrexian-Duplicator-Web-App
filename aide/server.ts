@@ -6,6 +6,8 @@ import { readPrintings, readTotalPages } from "./gatherer.ts";
 
 export type AideOptions = {
   dist: string;
+  /** Nom public du site quand il est en ligne. Absent : l'aide ne répond qu'à ce PC. */
+  publicHost?: string | undefined;
   fetch?: typeof fetch;
   wait?: (ms: number) => Promise<void>;
   now?: () => number;
@@ -90,10 +92,10 @@ function sendJson(res: import("node:http").ServerResponse, status: number, body:
   res.end(payload);
 }
 
-function hostAllowed(host: string | undefined): boolean {
+function hostAllowed(host: string | undefined, publicHost: string | undefined): boolean {
   if (host === undefined || host === "") return false;
   const hostname = host.startsWith("[") ? host.slice(1, host.indexOf("]")) : host.split(":")[0];
-  return hostname === "127.0.0.1" || hostname === "localhost";
+  return hostname === "127.0.0.1" || hostname === "localhost" || hostname === publicHost;
 }
 
 /** Délai demandé par `Retry-After`, plafonné à 60 s ; null si absent ou illisible. */
@@ -309,11 +311,17 @@ export function createAide(options: AideOptions): import("node:http").Server {
 
   const server = createServer((req, res) => {
     (async () => {
+      // Site d'essai en ligne : les moteurs de recherche ne le proposent pas.
+      if (options.publicHost !== undefined) {
+        res.setHeader("X-Robots-Tag", "noindex");
+        // Le site peut être hébergé ailleurs. Ces adresses ne rendent que des données publiques.
+        if (req.url?.startsWith("/aide/")) res.setHeader("Access-Control-Allow-Origin", "*");
+      }
       if (req.method !== "GET") {
         sendJson(res, 405, { erreur: "methode" });
         return;
       }
-      if (!hostAllowed(req.headers.host)) {
+      if (!hostAllowed(req.headers.host, options.publicHost)) {
         sendJson(res, 403, { erreur: "hote" });
         return;
       }

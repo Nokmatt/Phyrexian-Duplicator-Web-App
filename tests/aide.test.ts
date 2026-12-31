@@ -447,6 +447,21 @@ test("E5 : un Host étranger est refusé", async () => {
   }
 });
 
+test("en ligne, l'aide répond à son nom public et à lui seul", async () => {
+  const server = createAide({ dist: ROOT, publicHost: "foundry.example" });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", () => done()));
+  try {
+    const { port } = server.address() as { port: number };
+    const ask = (Host: string) => rawRequest(port, "/aide/etat", "GET", { Host });
+    expect((await ask("foundry.example")).status).toBe(200);
+    expect((await ask("evil.example")).status).toBe(403);
+    const { headers } = await fetch(`http://localhost:${port}/aide/etat`);
+    expect(headers.get("access-control-allow-origin")).toBe("*");
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+  }
+});
+
 test("E5 : une méthode autre que GET est refusée", async () => {
   const started = await start();
   try {

@@ -16,6 +16,9 @@ const LEGAL = [
   "contact",
 ];
 
+// Gatherer et les liens de decks passent par ce serveur, décrit dans `render.yaml`.
+process.env.VITE_AIDE_URL ??= "https://phyrexian-foundry-aide.onrender.com";
+
 await build({ base: BASE, build: { outDir: OUT, emptyOutDir: true } });
 
 const index = join(OUT, "index.html");

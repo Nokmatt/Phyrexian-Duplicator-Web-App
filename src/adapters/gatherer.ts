@@ -1,8 +1,10 @@
 import * as v from "valibot";
+import { aidePath, isAideRemote } from "../domain/aide-path.ts";
 import { type Card, GATHERER_IMAGE_ORIGIN } from "../domain/card.ts";
 import type { Printing } from "../domain/printing.ts";
 
-const AIDE_TIMEOUT_MS = 2000;
+/** Un serveur gratuit s'endort sans visite : son réveil prend environ une minute. */
+const AIDE_TIMEOUT_MS = isAideRemote ? 90_000 : 2000;
 const FILE_PATTERN = /^medium\/[0-9a-fA-F]{64}\.png$/;
 
 export class GathererError extends Error {
@@ -27,8 +29,7 @@ export type GathererOptions = {
 
 const Etat = v.strictObject({ version: v.literal(1) });
 
-/** L'aide sert aussi le site : ses adresses sont relatives, sinon le site en ligne interrogerait le PC du visiteur.
- * Une requête par fonction `fetch` : une seule fois par visite pour le `fetch` par défaut. */
+/** Une requête par fonction `fetch` : une seule fois par visite pour le `fetch` par défaut. */
 const aideCache = new Map<typeof fetch, Promise<boolean>>();
 
 export function hasAide(options: { fetch?: typeof fetch } = {}): Promise<boolean> {
@@ -37,7 +38,7 @@ export function hasAide(options: { fetch?: typeof fetch } = {}): Promise<boolean
   if (cached) return cached;
   const promise = (async (): Promise<boolean> => {
     try {
-      const response = await send("/aide/etat", {
+      const response = await send(aidePath("etat"), {
         signal: AbortSignal.timeout(AIDE_TIMEOUT_MS),
       });
       if (!response.ok) return false;
@@ -147,7 +148,7 @@ export async function listGathererPrintings(
     let langMissing = false;
     while (page <= pages) {
       signal?.throwIfAborted();
-      const url = `/aide/gatherer/editions?${new URLSearchParams({
+      const url = `${aidePath("gatherer/editions")}?${new URLSearchParams({
         slug,
         lang,
         page: String(page),

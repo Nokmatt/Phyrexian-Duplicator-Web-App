@@ -4,6 +4,7 @@
     "includes": [
       "**",
       "!dist",
+      "!dist-pages",
       "!public/mana",
       "!node_modules",
       "!playwright-report",
