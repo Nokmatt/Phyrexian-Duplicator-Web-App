@@ -151,10 +151,11 @@ test("Aperçu E1 à E3 : la feuille s'agrandit, change de page et rend le focus"
   await expect(large.getByText("Page 1 sur 2")).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(large.getByText("Page 2 sur 2")).toBeVisible();
-  await page.screenshot({ path: "/tmp/large.png" });
   await page.keyboard.press("Escape");
   await expect(large).toBeHidden();
   await expect(enlarge).toBeFocused();
+  // La grande vue se vide juste après sa fermeture : il ne reste alors que l'aperçu.
+  await expect(page.getByText("Page 2 sur 2")).toHaveCount(1);
   await expect(page.getByText("Page 2 sur 2")).toBeVisible();
 
   await enlarge.press("Enter");

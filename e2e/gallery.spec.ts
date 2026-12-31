@@ -708,7 +708,10 @@ test("la fenêtre s'agrandit par le bouton, par le coin et par la barre, et gard
   expect((await box()).width).toBeCloseTo(start.width, 0);
 
   // Le coin : la fenêtre reste centrée, elle grandit donc des deux côtés.
-  const [right, bottom] = [start.x + start.width, start.y + start.height];
+  // Sa hauteur suit la liste des éditions : on vise le coin là où il est maintenant.
+  await expect(d.getByRole("status")).not.toContainText("recherche");
+  const now = await box();
+  const [right, bottom] = [now.x + now.width, now.y + now.height];
   await page.mouse.move(right - 5, bottom - 5);
   await page.mouse.down();
   await page.mouse.move(right + 95, bottom + 5, { steps: 3 });
