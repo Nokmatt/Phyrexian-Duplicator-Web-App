@@ -9,6 +9,7 @@ import type { Card } from "../domain/card.ts";
 import { type CopyChoices, chooseCopyCard, resizeCopies } from "../domain/copies.ts";
 import { type DeckLink, parseDeckLink } from "../domain/deck-link.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
+import type { OnlyFace } from "../domain/faces.ts";
 import {
   chooseCard,
   defaultPrintChoices,
@@ -71,6 +72,8 @@ type DeckState = {
   chooseCard: (line: number, card: Card) => void;
   /** Pour un seul exemplaire ; `copy` commence à 0. */
   chooseCopyCard: (line: number, copy: number, card: Card) => void;
+  /** Seule face à imprimer, ou les deux. */
+  setOnlyFace: (line: number, onlyFace: OnlyFace | undefined) => void;
   restoreQuantity: (line: number) => void;
   clearPendingFocus: () => void;
   loadProject: () => Promise<void>;
@@ -207,13 +210,14 @@ export function snapshotFromState(
     text: state.text,
     status: state.status === "ready" ? ("ready" as const) : ("idle" as const),
     entries: state.entries.map(
-      ({ line, card, fallback, lastNonZero, alternates, copyChoices }) => ({
+      ({ line, card, fallback, lastNonZero, alternates, copyChoices, onlyFace }) => ({
         line,
         card,
         fallback,
         ...(lastNonZero !== undefined ? { lastNonZero } : {}),
         ...(alternates ? { alternates } : {}),
         ...(copyChoices ? { copyChoices } : {}),
+        ...(onlyFace !== undefined ? { onlyFace } : {}),
       }),
     ),
     problems: state.problems,
@@ -466,6 +470,16 @@ export const useDeckStore = create<DeckState>((set) => ({
     );
     if (entries.every((entry, index) => entry === before[index])) return;
     set({ entries });
+    scheduleSave();
+  },
+  setOnlyFace: (line, onlyFace) => {
+    set((state) => ({
+      entries: state.entries.map((entry) => {
+        if (entry.line.line !== line) return entry;
+        const { onlyFace: _onlyFace, ...rest } = entry;
+        return onlyFace === undefined ? rest : { ...rest, onlyFace };
+      }),
+    }));
     scheduleSave();
   },
   restoreQuantity: (line) => {

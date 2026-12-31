@@ -1,4 +1,5 @@
 import type { Card } from "./card.ts";
+import type { OnlyFace } from "./faces.ts";
 
 export type CopyChoices = {
   card: Card | null;
@@ -6,6 +7,8 @@ export type CopyChoices = {
   alternates?: Card[] | undefined;
   /** Par exemplaire : 0 pour `card`, n pour `alternates[n - 1]`. Un exemplaire absent vaut 0. */
   copyChoices?: number[] | undefined;
+  /** Seule face à imprimer d'une carte à double face, pour tous ses exemplaires. */
+  onlyFace?: OnlyFace | undefined;
 };
 
 /** Le visuel d'un exemplaire. `copy` commence à 0. */

@@ -10,6 +10,7 @@ import { type CardGroup, cardGroup } from "../domain/card-type.ts";
 import { printRuns } from "../domain/copies.ts";
 import { csvToDeckList, readDeckFile } from "../domain/deck-file.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
+import { hasBlurryFace, printedFaces } from "../domain/faces.ts";
 import { NO_FILTERS } from "../domain/printing.ts";
 import { isPrintGroup, type PrintChoices } from "../domain/project.ts";
 import { totalQuantity } from "../domain/quantity.ts";
@@ -219,7 +220,7 @@ const entryGroup = ({ card, line }: DeckEntry): CardGroup =>
 /** Nombre d'exemplaires dont l'image est peu nette. */
 const blurryCopies = (entry: DeckEntry) =>
   printRuns(entry, entry.line.quantity).reduce(
-    (sum, { quantity, card }) => sum + (card.lowRes ? quantity : 0),
+    (sum, { quantity, card }) => sum + (hasBlurryFace(card, entry.onlyFace) ? quantity : 0),
     0,
   );
 
@@ -262,7 +263,7 @@ function PrintBar() {
           entries={printable.flatMap((entry) =>
             printRuns(entry, entry.line.quantity).map(({ quantity, card }) => ({
               quantity,
-              faces: card.faces,
+              faces: printedFaces(card, entry.onlyFace).map(({ face }) => face),
             })),
           )}
           isStale={isChanged}
@@ -348,16 +349,15 @@ function Results() {
   // entre-temps de celle qui se ferme : l'annonce en retard ne referme pas la nouvelle.
   const [zoomed, setZoomed] = useState<{
     card: Card;
-    faceIndex: number;
     line: number;
     /** Les lignes d'après, à l'ouverture : un choix peut faire sortir la carte de l'écran. */
     after: number[];
     id: number;
   } | null>(null);
-  const zoom = (line: number, faceIndex: number, card: Card) => {
+  const zoom = (line: number, card: Card) => {
     const lines = onScreen.map((entry) => entry.line.line);
     const after = lines.slice(lines.indexOf(line) + 1);
-    setZoomed((last) => ({ card, faceIndex, line, after, id: (last?.id ?? 0) + 1 }));
+    setZoomed((last) => ({ card, line, after, id: (last?.id ?? 0) + 1 }));
   };
   const [filters, setFilters] = useState(NO_FILTERS);
   const [activeTypes, setActiveTypes] = useState<ReadonlySet<CardGroup>>(new Set());
@@ -541,7 +541,8 @@ function Results() {
                         isBlurry={blurryCopies(entry) > 0}
                         key={line.line}
                         line={line.line}
-                        onZoom={(faceIndex) => zoom(line.line, faceIndex, card)}
+                        onlyFace={entry.onlyFace}
+                        onZoom={() => zoom(line.line, card)}
                         quantity={line.quantity}
                         visuals={new Set(runs.map((run) => run.card.id)).size}
                       />
@@ -557,13 +558,12 @@ function Results() {
       {zoomed && (
         <PrintingGallery
           card={zoomed.card}
-          faceIndex={zoomed.faceIndex}
           filters={filters}
           key={zoomed.id}
           line={zoomed.line}
           onClose={() => setZoomed((now) => (now?.id === zoomed.id ? null : now))}
           onFilters={setFilters}
-          onNext={next?.card ? () => zoom(next.line.line, 0, next.card as Card) : undefined}
+          onNext={next?.card ? () => zoom(next.line.line, next.card as Card) : undefined}
         />
       )}
     </section>

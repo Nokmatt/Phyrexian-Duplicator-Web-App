@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { useDeckStore } from "../app/deck-store.ts";
 import type { Card } from "../domain/card.ts";
+import { faceOrigin, type OnlyFace, printedFaces } from "../domain/faces.ts";
 import { decreaseQuantity, increaseQuantity, parseQuantity } from "../domain/quantity.ts";
 import { imageSource, SOURCE_NAMES } from "../domain/source.ts";
 import { useTexts } from "../i18n/language.ts";
@@ -16,14 +17,23 @@ type Props = {
   visuals: number;
   /** Un des exemplaires a une image peu nette. */
   isBlurry: boolean;
-  onZoom: (faceIndex: number) => void;
+  /** Seule face à imprimer. */
+  onlyFace: OnlyFace | undefined;
+  onZoom: () => void;
 };
 
-export function CardTile({ card, line, quantity, visuals, isBlurry, onZoom }: Props) {
+export function CardTile({ card, line, quantity, visuals, isBlurry, onlyFace, onZoom }: Props) {
   const texts = useTexts().duplicator;
   const setQuantity = useDeckStore((state) => state.setQuantity);
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
+  const printed = printedFaces(card, onlyFace);
+  // Deux faces du même tirage n'en écrivent qu'un.
+  const shownOrigins = card.back ? printed : printed.slice(0, 1);
+  const origins = shownOrigins.map(({ index }) => faceOrigin(card, index));
+  const sources = [
+    ...new Set(shownOrigins.map(({ index }) => SOURCE_NAMES[imageSource(card, index)])),
+  ];
   const shown = draft ?? String(quantity);
 
   const commit = (raw: string) => {
@@ -39,8 +49,8 @@ export function CardTile({ card, line, quantity, visuals, isBlurry, onZoom }: Pr
   };
 
   return (
-    <li className={styles.tile} data-faces={card.faces.length}>
-      {card.faces.map((face, faceIndex) => (
+    <li className={styles.tile} data-faces={printed.length}>
+      {printed.map(({ face }) => (
         <Fragment key={face.previewUrl}>
           <div className={styles.band}>
             {(face.parts ?? [{ name: face.name }]).map((part) => (
@@ -55,7 +65,7 @@ export function CardTile({ card, line, quantity, visuals, isBlurry, onZoom }: Pr
             <button
               aria-haspopup="dialog"
               aria-label={texts.enlarge(face.name)}
-              onClick={() => onZoom(faceIndex)}
+              onClick={onZoom}
               type="button"
             />
           </div>
@@ -70,7 +80,12 @@ export function CardTile({ card, line, quantity, visuals, isBlurry, onZoom }: Pr
           <>
             <p className={styles.origin}>
               <span className={styles.edition}>
-                {card.set.toUpperCase()} {card.number} · {card.lang.toUpperCase()}
+                {origins
+                  .map(
+                    ({ set, number, lang }) =>
+                      `${set.toUpperCase()} ${number} · ${lang.toUpperCase()}`,
+                  )
+                  .join(" / ")}
                 {visuals > 1 && ` · ${texts.visuals(visuals)}`}
               </span>
               {isBlurry && (
@@ -79,9 +94,9 @@ export function CardTile({ card, line, quantity, visuals, isBlurry, onZoom }: Pr
                   <span className={styles.srOnly}>{texts.gallery.lowRes}</span>
                 </span>
               )}
-              <span>{SOURCE_NAMES[imageSource(card)]}</span>
+              <span>{sources.join(" / ")}</span>
             </p>
-            <ImageQuality faces={card.faces} />
+            <ImageQuality faces={printed.map(({ face }) => face)} />
           </>
         )}
         <div className={styles.controls}>
@@ -135,6 +150,9 @@ export function CardTile({ card, line, quantity, visuals, isBlurry, onZoom }: Pr
             +
           </button>
         </div>
+        {onlyFace !== undefined && printed.length < card.faces.length && (
+          <p className={styles.origin}>{texts.gallery.faces.only(onlyFace + 1)}</p>
+        )}
       </div>
     </li>
   );

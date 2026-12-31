@@ -4,6 +4,8 @@ import { isRead, printingsKey } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import type { Card } from "../domain/card.ts";
 import { cardOfCopy } from "../domain/copies.ts";
+import type { FaceOrigin, OnlyFace } from "../domain/faces.ts";
+import { faceOrigin, isDoubleFaced, mixFaces, printedFaces } from "../domain/faces.ts";
 import {
   countFilters,
   filterPrintings,
@@ -27,7 +29,6 @@ import { describeSearch, searchValue } from "./search-text.ts";
 type Props = {
   line: number;
   card: Card;
-  faceIndex: number;
   /** Gardés par la page : ils restent en place d'une carte à l'autre. */
   filters: PrintingFilters;
   onFilters: (filters: PrintingFilters) => void;
@@ -38,18 +39,10 @@ type Props = {
 
 const NONE: Printing[] = [];
 
-export function PrintingGallery({
-  line,
-  card,
-  faceIndex,
-  filters,
-  onFilters,
-  onClose,
-  onNext,
-}: Props) {
+export function PrintingGallery({ line, card, filters, onFilters, onClose, onNext }: Props) {
   const texts = useTexts().duplicator;
   const gallery = texts.gallery;
-  const { chooseCard, chooseCopyCard } = useDeckStore();
+  const { chooseCard, chooseCopyCard, setOnlyFace } = useDeckStore();
   const entry = useDeckStore((state) => state.entries.find((item) => item.line.line === line));
   const quantity = entry?.line.quantity ?? 1;
   /** Exemplaire visé ; `null` pour tous. */
@@ -64,7 +57,10 @@ export function PrintingGallery({
   /** Les visuels d'avant le premier choix fait dans cette fenêtre, pour y revenir. */
   const [before, setBefore] = useState<Card[] | null>(null);
   const [onlyBlurry, setOnlyBlurry] = useState(false);
-  const [shownFace, setShownFace] = useState(faceIndex);
+  const isDouble = isDoubleFaced(card);
+  const onlyFace = entry?.onlyFace;
+  /** Face regardée, et seule à changer ; `null` pour toute la carte. */
+  const [view, setView] = useState<OnlyFace | null>(onlyFace ?? null);
   const [attempt, setAttempt] = useState(0);
   const search = usePrintingsStore((state) => state.cards[printingsKey(card)]);
   const printings = search?.printings ?? NONE;
@@ -73,16 +69,27 @@ export function PrintingGallery({
   /** Le visuel de chaque exemplaire. */
   const copyCards = copies.map((index) => (entry && cardOfCopy(entry, index)) ?? card);
   const isSame = copyCards.every(({ id }) => id === copyCards[0]?.id);
+  /** Le tirage visé par la vue : celui de la carte entière, ou de la face regardée. */
+  const viewedId = (each: Card) => (view === null ? each.id : faceOrigin(each, view).id);
   /** Le visuel montré en grand : celui du premier exemplaire quand tous sont visés. */
   const current = copyCards[copy ?? 0] ?? card;
   // Tous visés avec des visuels différents : aucun n'est coché, chacun reste donc cliquable.
-  const selectedId = copy !== null || isSame ? current.id : undefined;
+  const selectedId =
+    copy !== null || copyCards.every((each) => viewedId(each) === viewedId(current))
+      ? viewedId(current)
+      : undefined;
   // La carte du deck n'a ni nom d'extension ni définition tant que sa propre édition n'est pas reçue.
-  const displayed =
-    printings.find((printing) => printing.card.id === current.id) ??
-    (picked?.card.id === current.id ? picked : undefined);
-  const shownCard = displayed?.card ?? current;
-  const shown = shownCard.faces[shownFace] ?? shownCard.faces[0];
+  const shownFaces = current.faces
+    .map((face, index) => {
+      const origin = faceOrigin(current, index);
+      const printing =
+        printings.find(({ card: { id } }) => id === origin.id) ??
+        (picked?.card.id === origin.id ? picked : undefined);
+      return { face, index, origin, printing };
+    })
+    .filter(({ index }) => view === null || index === view);
+  /** Deux faces du même tirage : son nom ne s'écrit qu'une fois. */
+  const isOneOrigin = shownFaces.length > 1 && !current.back;
   const searching = !search || !isRead(search);
   const isChanged = before?.some(({ id }, index) => id !== copyCards[index]?.id) ?? false;
   const lowDpi = useLowDpi(
@@ -96,9 +103,10 @@ export function PrintingGallery({
     const each = copyCards[index];
     return (
       each &&
-      (each.lowRes ||
-        lowRes.has(each.id) ||
-        each.faces.some((face) => lowDpi.has(face.originalUrl)))
+      printedFaces(each, onlyFace).some(({ face, index: position }) => {
+        const origin = faceOrigin(each, position);
+        return origin.lowRes || lowRes.has(origin.id) || lowDpi.has(face.originalUrl);
+      })
     );
   });
   /** Sans plus aucun flou, la colonne montre de nouveau tout. */
@@ -148,23 +156,61 @@ export function PrintingGallery({
     if (!before) setBefore(copyCards);
     save(cards);
   };
+  /** Regarder une seule face, c'est ne changer qu'elle. */
+  const withChoice = (each: Card, chosen: Card) => {
+    if (view === null) return chosen;
+    return view === 0 ? mixFaces(chosen, each) : mixFaces(each, chosen);
+  };
   const pick = (printing: Printing) => {
     setPicked(printing);
     choose(
-      copyCards.map((each, index) => (copy === null || copy === index ? printing.card : each)),
+      copyCards.map((each, index) =>
+        copy === null || copy === index ? withChoice(each, printing.card) : each,
+      ),
     );
   };
   /** Un autre visuel pour l'exemplaire visé, de préférence un que la carte n'utilise pas encore. */
   const pickRandom = () => {
-    const used = new Set(copyCards.map(({ id }) => id));
+    const used = new Set(copyCards.map(viewedId));
     const [printing] = drawRandom(visible, 1, { avoid: (each) => used.has(each.card.id) });
     if (printing) pick(printing);
   };
   const pickAllRandom = () => {
     const drawn = drawRandom(visible, quantity);
-    if (drawn.length > 0) choose(drawn.map((printing) => printing.card));
+    if (drawn.length > 0) {
+      choose(copyCards.map((each, index) => withChoice(each, drawn[index]?.card ?? each)));
+    }
   };
   const goNext = onNext ?? close;
+
+  const originText = (
+    { set, number, lang }: FaceOrigin,
+    index: number,
+    printing: Printing | undefined,
+  ) => (
+    <>
+      <p className={styles.meta}>
+        {gallery.edition(
+          printing?.setName ?? "",
+          set,
+          number,
+          gallery.langNames[lang as "fr" | "en"] ?? lang.toUpperCase(),
+        )}{" "}
+        · {SOURCE_NAMES[imageSource(current, index)]}
+      </p>
+      {printing?.highRes === false &&
+        // À deux, la place manque : l'explication reste au survol.
+        (shownFaces.length > 1 ? (
+          <p className={styles.lowRes} title={gallery.lowResHint}>
+            {gallery.lowRes}
+          </p>
+        ) : (
+          <p className={styles.lowRes}>
+            {gallery.lowRes} : {gallery.lowResHint}
+          </p>
+        ))}
+    </>
+  );
 
   const status =
     searching && printings.length === 0
@@ -176,9 +222,6 @@ export function PrintingGallery({
           : printings.length <= 1 && search.scryfall.status !== "failed"
             ? gallery.noOther
             : gallery.complete(printings.length);
-
-  const languageName =
-    gallery.langNames[shownCard.lang as "fr" | "en"] ?? shownCard.lang.toUpperCase();
 
   return (
     <dialog
@@ -202,7 +245,9 @@ export function PrintingGallery({
       }
     >
       <div className={styles.head}>
-        <h2 id="gallery-title">{shown?.name ?? card.name}</h2>
+        <h2 id="gallery-title">
+          {shownFaces.map(({ face }) => face.name).join(" // ") || card.name}
+        </h2>
         <button
           aria-label={size.maximized ? gallery.shrink : gallery.enlarge}
           className={styles.resizer}
@@ -216,11 +261,16 @@ export function PrintingGallery({
           <CloseIcon />
         </button>
       </div>
-      <div className={styles.body} data-copies={quantity > 1 || undefined}>
+      <div
+        className={styles.body}
+        data-copies={quantity > 1 || undefined}
+        data-pair={shownFaces.length > 1 || undefined}
+      >
         <div className={styles.left} ref={leftRef}>
           {quantity > 1 && (
             <CopyPicker
               cards={copyCards}
+              onlyFace={onlyFace}
               copy={copy}
               onCopy={setCopy}
               blurry={blurry}
@@ -229,41 +279,60 @@ export function PrintingGallery({
             />
           )}
           <div className={styles.main}>
-            {shown && (
-              <div className={styles.stage}>
-                {/* En grand, l'image d'origine arrive par-dessus l'aperçu déjà affiché. */}
-                <img
-                  alt={shown.name}
-                  height={680}
-                  src={isLarge ? shown.originalUrl : shown.previewUrl}
-                  style={isLarge ? { backgroundImage: `url("${shown.previewUrl}")` } : undefined}
-                  width={488}
-                />
-              </div>
+            {isDouble && (
+              <fieldset className={styles.views}>
+                <legend className={styles.legend}>{gallery.faces.legend}</legend>
+                {([0, 1, null] as const).map((each) => (
+                  <button
+                    aria-pressed={view === each}
+                    key={String(each)}
+                    onClick={() => setView(each)}
+                    type="button"
+                  >
+                    {each === null ? gallery.faces.both : gallery.faces.one(each + 1)}
+                  </button>
+                ))}
+              </fieldset>
             )}
-            <p className={styles.meta}>
-              {gallery.edition(
-                displayed?.setName ?? "",
-                shownCard.set,
-                shownCard.number,
-                languageName,
-              )}{" "}
-              · {SOURCE_NAMES[imageSource(shownCard)]}
-            </p>
-            {shown && <ImageQuality faces={[shown]} />}
-            {displayed?.highRes === false && (
-              <p className={styles.lowRes}>
-                {gallery.lowRes} : {gallery.lowResHint}
-              </p>
-            )}
-            {shownCard.faces.length > 1 && (
-              <button
-                onClick={() => setShownFace((index) => (index + 1) % shownCard.faces.length)}
-                type="button"
-              >
-                {gallery.otherFace}
-              </button>
-            )}
+            <div className={styles.faces}>
+              {shownFaces.map(({ face, index, origin, printing }) => (
+                <div
+                  className={styles.face}
+                  data-skipped={(onlyFace !== undefined && onlyFace !== index) || undefined}
+                  key={index}
+                >
+                  <div className={styles.stage}>
+                    {/* En grand, l'image d'origine arrive par-dessus l'aperçu déjà affiché. */}
+                    <img
+                      alt={face.name}
+                      height={680}
+                      src={isLarge ? face.originalUrl : face.previewUrl}
+                      style={isLarge ? { backgroundImage: `url("${face.previewUrl}")` } : undefined}
+                      width={488}
+                    />
+                  </div>
+                  {!isOneOrigin && <div>{originText(origin, index, printing)}</div>}
+                  <ImageQuality faces={[face]} />
+                  {isDouble && (
+                    <label className={styles.print}>
+                      <input
+                        aria-label={gallery.faces.print(index + 1)}
+                        checked={onlyFace === undefined || onlyFace === index}
+                        // Une carte s'imprime toujours par une face au moins.
+                        disabled={onlyFace === index}
+                        onChange={(event) =>
+                          setOnlyFace(line, event.target.checked ? undefined : index === 0 ? 1 : 0)
+                        }
+                        type="checkbox"
+                      />
+                      {gallery.faces.printShort}
+                    </label>
+                  )}
+                </div>
+              ))}
+            </div>
+            {isOneOrigin && originText(faceOrigin(current, 0), 0, shownFaces[0]?.printing)}
+            {view !== null && isDouble && <p className={styles.hint}>{gallery.faces.hint}</p>}
           </div>
         </div>
         <div className={styles.side}>
@@ -360,7 +429,7 @@ export function PrintingGallery({
           )}
           <div aria-label={gallery.thumbnails} className={styles.thumbs} role="radiogroup">
             {visible.map((printing, index) => {
-              const face = printing.card.faces[0];
+              const face = printing.card.faces[view ?? 0];
               if (!face) return null;
               return (
                 <label className={styles.thumb} key={printing.card.id}>
@@ -376,7 +445,10 @@ export function PrintingGallery({
                       </span>
                     )}
                   </span>
-                  <ImageQuality faces={printing.card.faces} id={`quality-${index}`} />
+                  <ImageQuality
+                    faces={view === null ? printing.card.faces : [face]}
+                    id={`quality-${index}`}
+                  />
                   <input
                     aria-describedby={`origin-${index} quality-${index}`}
                     aria-label={gallery.edition(

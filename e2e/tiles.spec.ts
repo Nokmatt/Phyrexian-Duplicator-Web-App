@@ -110,7 +110,7 @@ test("une carte s'agrandit, tient à l'écran, se ferme et rend le focus", async
     await page.setViewportSize(size);
     await back.focus();
     await page.keyboard.press("Enter");
-    await expect(dialog).toHaveAccessibleName("Insectile Aberration");
+    await expect(dialog).toHaveAccessibleName("Delver of Secrets // Insectile Aberration");
     await expect(dialog.getByRole("button", { name: "Fermer" })).toBeFocused();
     const box = await dialog.boundingBox();
     expect(box?.y).toBeGreaterThanOrEqual(0);

@@ -2,6 +2,7 @@ import type { Card } from "./card.ts";
 import { type CopyChoices, clearCopies } from "./copies.ts";
 import type { DeckLine, DeckProblem, DeckSection } from "./decklist.ts";
 import { parseDecklist } from "./decklist.ts";
+import { printedFaces } from "./faces.ts";
 
 /** Version du format enregistré. Toute autre valeur est illisible. */
 export const PROJECT_VERSION = 1 as const;
@@ -154,12 +155,13 @@ export function summarizeDeck({
   );
   const sum = (count: (entry: (typeof all)[number]) => number) =>
     printed.reduce((total, entry) => total + entry.line.quantity * count(entry), 0);
+  const facesOf = ({ card, onlyFace }: CopyChoices) => (card ? printedFaces(card, onlyFace) : []);
   const isCommander = ({ line }: (typeof all)[number]) => line.section === "commander";
   return {
     cards: sum(() => 1),
-    faces: sum(({ card }) => card?.faces.length ?? 1),
+    faces: sum((entry) => (entry.card ? facesOf(entry).length : 1)),
     covers: [...printed.filter(isCommander), ...printed.filter((entry) => !isCommander(entry))]
-      .flatMap(({ card }) => card?.faces[0]?.previewUrl ?? [])
+      .flatMap((entry) => facesOf(entry)[0]?.face.previewUrl ?? [])
       .slice(0, MAX_COVERS),
   };
 }
@@ -262,7 +264,7 @@ export function isSameDeck(a: StoredDeckSnapshot, b: StoredDeckSnapshot): boolea
     JSON.stringify([
       text,
       status,
-      entries.map(({ line, card, fallback, lastNonZero, alternates, copyChoices }) => [
+      entries.map(({ line, card, fallback, lastNonZero, alternates, copyChoices, onlyFace }) => [
         line.line,
         line.quantity,
         line.name,
@@ -274,6 +276,7 @@ export function isSameDeck(a: StoredDeckSnapshot, b: StoredDeckSnapshot): boolea
         lastNonZero ?? null,
         alternates?.map(({ id }) => id) ?? null,
         copyChoices ?? null,
+        onlyFace ?? null,
       ]),
       normalizePrintChoices(
         printChoices,

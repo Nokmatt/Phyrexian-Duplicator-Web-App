@@ -266,19 +266,105 @@ test("E9: réouverture sans nouvelle requête", async ({ page }) => {
   expect(state.printRequests).toBe(requests);
 });
 
-test("E6: double face, retournement et application pour les deux faces", async ({ page }) => {
+const delverTile = (page: Page) =>
+  page.getByRole("listitem").filter({ has: page.getByRole("button", { name: /^Agrandir/ }) });
+const faceView = (page: Page, name: string) =>
+  dialog(page).getByRole("group", { name: "Face affichée" }).getByRole("button", { name });
+const MH1_DELVER = "Modern Horizons, MH1 123, anglais";
+
+test("E6 + Faces E1+E4 : les deux faces en grand, et un visuel change les deux", async ({
+  page,
+}) => {
   await mockScryfall(page);
   await prepare(page, `1 ${DELVER}`);
   const d = await openGallery(page, "Insectile Aberration");
-  await expect(d).toHaveAccessibleName("Insectile Aberration");
-  await d.getByRole("button", { name: "Voir l'autre face" }).click();
+  await expect(d).toHaveAccessibleName(DELVER);
+  for (const name of DELVER_FACES) await expect(d.getByRole("img", { name })).toBeVisible();
+  await faceView(page, "Face 1").click();
   await expect(d).toHaveAccessibleName("Delver of Secrets");
-  await d.getByRole("radio", { name: "Modern Horizons, MH1 123, anglais" }).click();
+  await expect(d.getByRole("img", { name: "Insectile Aberration" })).toHaveCount(0);
+  await faceView(page, "Les deux").click();
+  await d.getByRole("radio", { name: MH1_DELVER }).click();
   await d.getByRole("button", { name: "Fermer" }).click();
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(page.getByRole("listitem").filter({ hasText: "Delver" })).toContainText(
-    "MH1 123 · EN",
+  await expect(delverTile(page)).toContainText("MH1 123 · EN");
+  await expect(delverTile(page)).not.toContainText("CMM");
+});
+
+test("Faces E4+E5+E7 : une face d'une autre édition, gardée après rechargement", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, `2 ${DELVER}`);
+  const d = await openGallery(page, "Insectile Aberration");
+  await faceView(page, "Face 2").click();
+  await expect(d.getByText("Un visuel choisi ici ne change que cette face.")).toBeVisible();
+  await d.getByRole("radio", { name: MH1_DELVER }).click();
+  await expect(d.getByRole("radio", { name: MH1_DELVER })).toBeChecked();
+  await faceView(page, "Face 1").click();
+  await expect(
+    d.getByRole("radio", { name: "Commander Masters, CMM 396, français" }),
+  ).toBeChecked();
+  await faceView(page, "Les deux").click();
+  await expect(d.getByRole("radio", { checked: true })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(delverTile(page)).toContainText("CMM 396 · FR / MH1 123 · EN");
+  await expect(delverTile(page)).not.toContainText("visuels");
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await page.reload();
+  await expect(delverTile(page)).toContainText("CMM 396 · FR / MH1 123 · EN");
+});
+
+test("Faces E2+E3+E7 : n'imprimer qu'une face, les comptes suivent", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, `6 ${DELVER}`);
+  await expect(page.getByText("6 cartes prêtes · 12 faces · 2 feuilles A4")).toBeVisible();
+  const d = await openGallery(page, "Delver of Secrets");
+  const [first, second] = [1, 2].map((face) =>
+    d.getByRole("checkbox", { name: `Imprimer la face ${face}` }),
   );
+  if (!first || !second) throw new Error("cases absentes");
+  await first.uncheck();
+  await expect(second).toBeChecked();
+  // Au moins une face s'imprime.
+  await expect(second).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("6 cartes prêtes · 6 faces · 1 feuille A4")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agrandir Delver of Secrets" })).toHaveCount(0);
+  await expect(delverTile(page)).toContainText("Face 2 seule");
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("6 cartes prêtes · 6 faces · 1 feuille A4")).toBeVisible();
+  await openGallery(page, "Insectile Aberration");
+  await faceView(page, "Les deux").click();
+  await first.check();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("6 cartes prêtes · 12 faces · 2 feuilles A4")).toBeVisible();
+});
+
+test("Faces E6 : pour un seul exemplaire, et au hasard sans toucher l'autre face", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, `2 ${DELVER}`);
+  const d = await openGallery(page, "Delver of Secrets");
+  await expect(d.getByRole("status")).toHaveText("3 visuels");
+  await copies(page).getByRole("radio", { name: "Exemplaire 2" }).check();
+  await faceView(page, "Face 1").click();
+  await d.getByRole("button", { name: "Au hasard", exact: true }).click();
+  await faceView(page, "Face 2").click();
+  await expect(
+    d.getByRole("radio", { name: "Commander Masters, CMM 396, français" }),
+  ).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(delverTile(page)).toContainText("CMM 396 · FR · 2 visuels");
+});
+
+test("Faces E9 : une carte à une face ne montre aucun choix de face", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring");
+  const d = await openGallery(page);
+  await expect(d.getByRole("group", { name: "Face affichée" })).toHaveCount(0);
+  await expect(d.getByRole("checkbox", { name: /Imprimer la face/ })).toHaveCount(0);
 });
 
 test("E7: les flèches du clavier choisissent, et Entrée sur « Appliquer et suivante » finit", async ({
@@ -1051,7 +1137,7 @@ test("Exemplaires : Ctrl + Entrée passe à la carte suivante, les choix sont ga
   await copies(page).getByRole("radio", { name: "Exemplaire 1" }).check();
   await d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" }).check();
   await page.keyboard.press("Control+Enter");
-  await expect(d).toHaveAccessibleName("Delver of Secrets");
+  await expect(d).toHaveAccessibleName(DELVER);
   await d.getByRole("button", { name: "Fermer" }).click();
   await expect(editionLine(page).first()).toContainText("2ED 1 · EN · 2 visuels");
 });

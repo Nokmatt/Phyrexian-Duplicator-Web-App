@@ -1,6 +1,7 @@
 import { type IDBPDatabase, openDB } from "idb";
 import * as v from "valibot";
 import { type Card, isCardImage } from "../domain/card.ts";
+import type { OnlyFace } from "../domain/faces.ts";
 import { MANA_COST_PATTERN } from "../domain/mana.ts";
 import {
   CURRENT_PROJECT_ID,
@@ -80,12 +81,23 @@ const CardSchema = v.object({
   typeLine: v.optional(v.string()),
   lowRes: v.optional(v.boolean()),
   faces: v.array(CardFaceSchema),
+  // Absent des decks enregistrés avant le choix de chaque face.
+  back: v.optional(
+    v.object({
+      id: v.string(),
+      set: v.string(),
+      number: v.string(),
+      lang: v.string(),
+      lowRes: v.optional(v.boolean()),
+    }),
+  ),
 });
 const SavedEntrySchema = v.pipe(
   v.object({
     line: DeckLineSchema,
     card: v.nullable(CardSchema),
     fallback: v.boolean(),
+    onlyFace: v.optional(v.picklist([0, 1])),
     lastNonZero: v.optional(
       v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_QUANTITY)),
     ),
@@ -156,6 +168,7 @@ type RawEntry = {
   lastNonZero?: number | undefined;
   alternates?: Card[] | undefined;
   copyChoices?: number[] | undefined;
+  onlyFace?: OnlyFace | undefined;
 };
 type RawSnapshot = {
   version: 1;
@@ -182,6 +195,7 @@ function cleanEntries(entries: RawEntry[]): StoredDeckSnapshot["entries"] {
     ...(entry.lastNonZero !== undefined ? { lastNonZero: entry.lastNonZero } : {}),
     ...(entry.alternates ? { alternates: entry.alternates } : {}),
     ...(entry.copyChoices ? { copyChoices: entry.copyChoices } : {}),
+    ...(entry.onlyFace !== undefined ? { onlyFace: entry.onlyFace } : {}),
   }));
 }
 

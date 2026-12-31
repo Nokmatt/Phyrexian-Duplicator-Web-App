@@ -42,4 +42,6 @@ export type Card = {
   /** Scan peu net selon Scryfall. Absent : autre source, ou deck enregistré avant ce champ. */
   lowRes?: boolean | undefined;
   faces: CardFace[];
+  /** Le tirage du verso, quand il diffère de celui du recto. */
+  back?: Pick<Card, "id" | "set" | "number" | "lang" | "lowRes"> | undefined;
 };

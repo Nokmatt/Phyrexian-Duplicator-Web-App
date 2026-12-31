@@ -171,7 +171,15 @@ export type Texts = {
       shrink: string;
       split: string;
       undo: string;
-      otherFace: string;
+      faces: {
+        legend: string;
+        one: (face: number) => string;
+        both: string;
+        print: (face: number) => string;
+        printShort: string;
+        only: (face: number) => string;
+        hint: string;
+      };
       lowRes: string;
       lowResHint: string;
       loading: string;
@@ -509,7 +517,15 @@ export const fr = {
       shrink: "Réduire la fenêtre",
       split: "Largeur de la grande carte",
       undo: "Revenir au visuel d'avant",
-      otherFace: "Voir l'autre face",
+      faces: {
+        legend: "Face affichée",
+        one: (face: number) => `Face ${face}`,
+        both: "Les deux",
+        print: (face: number) => `Imprimer la face ${face}`,
+        printShort: "Imprimer",
+        only: (face: number) => `Face ${face} seule`,
+        hint: "Un visuel choisi ici ne change que cette face.",
+      },
       lowRes: "Image floue",
       lowResHint: "le scan fourni par Scryfall manque de netteté, même si sa taille est bonne.",
       loading: "Recherche des éditions…",

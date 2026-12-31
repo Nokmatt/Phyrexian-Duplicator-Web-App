@@ -11,6 +11,8 @@ const BATCH_SIZE = 75;
 const isScryfallImage = (card: Card) => card.faces.length > 0 && imageSource(card) === "scryfall";
 const lacksPrintInfo = (card: Card) =>
   isScryfallImage(card) &&
+  // Composée de deux tirages : ses informations étaient déjà connues.
+  !card.back &&
   (card.lowRes === undefined || card.faces.some(({ parts }) => parts === undefined));
 
 /** Il manque à cette carte une information ajoutée après l'enregistrement de son deck. */

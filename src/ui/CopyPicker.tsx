@@ -1,4 +1,5 @@
 import type { Card } from "../domain/card.ts";
+import { type OnlyFace, printedFaces } from "../domain/faces.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./CopyPicker.module.css";
 import { ImageQuality } from "./ImageQuality.tsx";
@@ -6,6 +7,8 @@ import { ImageQuality } from "./ImageQuality.tsx";
 type Props = {
   /** Le visuel de chaque exemplaire, dans l'ordre. */
   cards: Card[];
+  /** Seule face imprimée, montrée ici aussi. */
+  onlyFace: OnlyFace | undefined;
   /** Exemplaire visé, à partir de 0 ; `null` pour tous. */
   copy: number | null;
   onCopy: (copy: number | null) => void;
@@ -17,7 +20,15 @@ type Props = {
 };
 
 /** Une vignette par exemplaire, avec son numéro et sa netteté. Un clic choisit celui à changer. */
-export function CopyPicker({ cards, copy, onCopy, blurry, onlyBlurry, onOnlyBlurry }: Props) {
+export function CopyPicker({
+  cards,
+  onlyFace,
+  copy,
+  onCopy,
+  blurry,
+  onlyBlurry,
+  onOnlyBlurry,
+}: Props) {
   const texts = useTexts().duplicator.gallery.copies;
   return (
     <fieldset className={styles.picker}>
@@ -54,12 +65,16 @@ export function CopyPicker({ cards, copy, onCopy, blurry, onlyBlurry, onOnlyBlur
                   alt=""
                   height={680}
                   loading="lazy"
-                  src={card.faces[0]?.previewUrl}
+                  src={printedFaces(card, onlyFace)[0]?.face.previewUrl}
                   width={488}
                 />
                 <span className={styles.number}>{index + 1}</span>
               </span>
-              <ImageQuality faces={card.faces} id={`copy-quality-${index}`} pillOnly />
+              <ImageQuality
+                faces={printedFaces(card, onlyFace).map(({ face }) => face)}
+                id={`copy-quality-${index}`}
+                pillOnly
+              />
               <input
                 aria-describedby={`copy-quality-${index}`}
                 aria-label={texts.one(index + 1)}
