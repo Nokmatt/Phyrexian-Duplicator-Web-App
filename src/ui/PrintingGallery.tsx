@@ -128,7 +128,7 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
             · {SOURCE_NAMES[imageSource(shownCard)]}
           </p>
           {shown && <ImageQuality faces={[shown]} />}
-          {displayed && !displayed.highRes && (
+          {displayed?.highRes === false && (
             <p className={styles.lowRes}>
               {gallery.lowRes} : {gallery.lowResHint}
             </p>
@@ -169,7 +169,7 @@ export function PrintingGallery({ line, card, faceIndex, onClose }: Props) {
                       {SOURCE_NAMES[imageSource(printing.card)]} ·{" "}
                       {printing.card.lang.toUpperCase()}
                     </span>
-                    {!printing.highRes && (
+                    {printing.highRes === false && (
                       <span className={styles.lowRes} title={gallery.lowResHint}>
                         {gallery.lowRes}
                       </span>

@@ -1,6 +1,6 @@
 import { type IDBPDatabase, openDB } from "idb";
 import * as v from "valibot";
-import { CARD_IMAGE_ORIGIN } from "../domain/card.ts";
+import { isCardImage } from "../domain/card.ts";
 import { MANA_COST_PATTERN } from "../domain/mana.ts";
 import {
   CURRENT_PROJECT_ID,
@@ -54,7 +54,7 @@ const DeckLineSchema = v.object({
   set: v.optional(v.string()),
   number: v.optional(v.string()),
 });
-const ImageUrl = v.pipe(v.string(), v.startsWith(CARD_IMAGE_ORIGIN));
+const ImageUrl = v.pipe(v.string(), v.check(isCardImage));
 /** « Who // What // When // Where // Why » en a cinq. */
 const MAX_CARD_PARTS = 5;
 const CardPartSchema = v.object({

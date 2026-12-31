@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   createProjectStore,
+  parseExportText,
   parseStoredPointer,
   parseStoredSnapshot,
   type SaveInput,
+  serializeExport,
 } from "../src/adapters/project-store.ts";
 import {
   chooseCard,
@@ -352,5 +354,61 @@ describe("domain/project", () => {
       snapshot: { revision } as never,
     }));
     expect(prunedRevisionIds(records)).toEqual([revisionId("current", 1)]);
+  });
+});
+
+describe("E6: images Gatherer", () => {
+  const gathererUrl = `https://gatherer-static.wizards.com/Cards/medium/${"a".repeat(64)}.png`;
+  const input = (url: string): SaveInput => ({
+    ...snapshotInput,
+    entries: [
+      {
+        line: { line: 1, quantity: 1, name: "Sol Ring", section: "main" as const },
+        card: {
+          id: "gatherer:ed-1",
+          oracleId: "oracle-1",
+          name: "Sol Ring",
+          set: "cmm",
+          number: "396",
+          lang: "fr",
+          faces: [{ name: "Sol Ring", previewUrl: url, originalUrl: url }],
+        },
+        fallback: false,
+      },
+    ],
+  });
+  it("E6: un deck avec une image de Gatherer s'enregistre, s'exporte et se rouvre", async () => {
+    const fake = fakeDatabase();
+    const store = createProjectStore({ open: fake.open });
+    expect(await store.save(input(gathererUrl))).toEqual({ ok: true, revision: 1 });
+    const loaded = await store.load();
+    expect(loaded.kind).toBe("ok");
+    if (loaded.kind === "ok") {
+      expect(loaded.snapshot.entries[0]?.card?.faces[0]?.previewUrl).toBe(gathererUrl);
+      const exported = parseExportText(
+        serializeExport({
+          id: "deck-1",
+          name: "Deck",
+          savedAt: "2026-12-30T12:00:00.000Z",
+          snapshot: loaded.snapshot as never,
+        }),
+      );
+      expect(exported.kind).toBe("ok");
+    }
+    expect(parseStoredSnapshot({ ...input(gathererUrl), revision: 1 }).ok).toBe(true);
+  });
+  it("E6: une autre origine est toujours refusée", () => {
+    expect(
+      parseStoredSnapshot({ ...input("https://exemple.org/medium/x.png"), revision: 1 }).ok,
+    ).toBe(false);
+    const exported = parseExportText(
+      serializeExport({
+        id: "deck-1",
+        name: "Deck",
+        savedAt: "2026-12-30T12:00:00.000Z",
+        snapshot: { ...input("https://exemple.org/medium/x.png"), revision: 1 } as never,
+      }),
+    );
+    expect(exported.kind).toBe("invalid");
   });
 });
