@@ -118,7 +118,8 @@ test("un visuel français trouvé pendant la création relance le PDF tout seul"
   await expect.poll(() => originals.length).toBe(1);
   release();
   await expect(page.getByText(READY)).toBeVisible();
-  expect(downloads).toHaveLength(1);
+  // Le navigateur annonce parfois le fichier juste après le message.
+  await expect.poll(() => downloads.length).toBe(1);
   expect(originals).toEqual([
     "https://cards.scryfall.io/png/Sol%20Ring.png",
     "https://cards.scryfall.io/png/fr.png",
@@ -151,7 +152,8 @@ test("une quantité changée pendant la création arrête l'ancien PDF", async (
   network.imageDelay = 0;
   await create(page).click();
   await expect(page.getByText(READY)).toBeVisible();
-  expect(downloads).toHaveLength(1);
+  // Le navigateur annonce parfois le fichier juste après le message.
+  await expect.poll(() => downloads.length).toBe(1);
 });
 
 test("A2: « PDF prêt » disparaît dès qu'une quantité change", async ({ page }) => {
@@ -359,7 +361,8 @@ test("un double clic ne lance qu'un seul export", async ({ page }) => {
   await prepare(page, "1 Sol Ring");
   await create(page).dblclick();
   await expect(page.getByText(READY)).toBeVisible();
-  expect(downloads).toHaveLength(1);
+  // Le navigateur annonce parfois le fichier juste après le message.
+  await expect.poll(() => downloads.length).toBe(1);
   expect(network.originals).toBe(1);
 });
 
