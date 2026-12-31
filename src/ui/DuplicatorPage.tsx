@@ -59,9 +59,11 @@ export function DuplicatorPage() {
   );
 }
 
+const SITE_NAMES = { archidekt: "Archidekt", moxfield: "Moxfield", edhrec: "EDHREC" };
+
 function DeckForm() {
   const texts = useTexts().duplicator;
-  const { text, setText, prepare, status, listOpen, reset } = useDeckStore();
+  const { text, setText, prepare, status, listOpen, reset, linkSite, linkError } = useDeckStore();
   const isChanged = useDeckStore(isListChanged);
   const [isAsking, setAsking] = useState(false);
   const [previousText, setPreviousText] = useState<string | null>(null);
@@ -137,6 +139,17 @@ function DeckForm() {
         </p>
       )}
       {fileLoaded && !fileError && <p role="status">{texts.fileLoaded}</p>}
+      {linkSite && (
+        <LoadingBar detail={texts.link.reading(SITE_NAMES[linkSite])} label={texts.link.label} />
+      )}
+      {linkError && (
+        <p className={styles.error} role="alert">
+          {/* Moxfield refuse souvent : la même solution vaut pour tous ses échecs. */}
+          {linkError.site === "moxfield" && linkError.reason !== "missing"
+            ? texts.link.moxfield
+            : texts.link.errors[linkError.reason](SITE_NAMES[linkError.site])}
+        </p>
+      )}
       {/* Un seul bouton rouge à la fois : ici tant que les cartes ne suivent pas la liste. */}
       <div className={styles.commandsRow}>
         <div className={styles.commands}>

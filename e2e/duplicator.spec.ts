@@ -571,3 +571,34 @@ test("39 : un Reset oublie aussi l'ancienne liste", async ({ page }) => {
   await expect(list(page)).toHaveValue("");
   await expect(page.getByRole("button", { name: "Reprendre l'ancienne liste" })).toHaveCount(0);
 });
+
+test("40 E1+E3 : un lien EDHREC remplit la liste, puis prépare les cartes", async ({ page }) => {
+  await mockScryfall(page);
+  await page.route("https://json.edhrec.com/**", (route) =>
+    route.fulfill({
+      json: { deck: { commander: ["Atraxa"], cards: { Artifact: [["Sol Ring", 2]] } } },
+    }),
+  );
+  await prepare(page, "https://edhrec.com/average-decks/atraxa");
+  await expect(list(page)).toHaveValue("Commander\n1 Atraxa\n\nDeck\n2 Sol Ring");
+  await expect(status(page)).toHaveText("3 cartes prêtes");
+});
+
+test("40 E4+E5+E7 : un lien non lu reste dans le champ, et les cartes prêtes aussi", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await page.route("**/aide/etat", (route) => route.fulfill({ status: 404 }));
+  await prepare(page, "4 Sol Ring");
+  await expect(status(page)).toHaveText("4 cartes prêtes");
+  for (const [link, message] of [
+    ["https://archidekt.com/decks/42", "Un lien Archidekt se lit seulement avec l'aide locale"],
+    ["https://moxfield.com/decks/abcDEF_123", "Sur Moxfield, ouvre « More », puis « Export »"],
+  ] as const) {
+    await list(page).fill(link);
+    await button(page).click();
+    await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible();
+    await expect(list(page)).toHaveValue(link);
+    await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
+  }
+});

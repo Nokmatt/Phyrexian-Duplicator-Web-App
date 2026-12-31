@@ -1,11 +1,13 @@
 import { create } from "zustand";
 import { findTypes } from "../adapters/card-types.ts";
+import { DeckLinkError, type DeckLinkReason, readDeckLink } from "../adapters/deck-links.ts";
 import { forgetImageSizes } from "../adapters/image-size.ts";
 import { projectStore } from "../adapters/project-store.ts";
 import { type CardRequest, findCards, type SearchStep } from "../adapters/scryfall.ts";
 import { findFrenchToken } from "../adapters/wizards-tokens.ts";
 import type { Card } from "../domain/card.ts";
 import { type CopyChoices, chooseCopyCard, resizeCopies } from "../domain/copies.ts";
+import { type DeckLink, parseDeckLink } from "../domain/deck-link.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
 import {
   chooseCard,
@@ -42,6 +44,9 @@ type DeckState = {
   searchStep: SearchStep | null;
   /** Lecture des types d'un ancien deck, de 0 à 1 ; `null` quand il n'y en a pas. */
   typesProgress: number | null;
+  /** Site du deck en cours de lecture, quand la liste est un lien. */
+  linkSite: DeckLink["site"] | null;
+  linkError: { site: DeckLink["site"]; reason: DeckLinkReason } | null;
   /** Texte des cartes à l'écran ; `null` s'il n'est pas connu. */
   preparedText: string | null;
   /** Liste dépliée à côté des cartes. */
@@ -131,7 +136,7 @@ function takeBetterPrinting({ card: searched, printings }: CardSearch) {
 /** Arrête la préparation ou la lecture en cours. */
 function stopReading() {
   current?.abort();
-  useDeckStore.setState({ typesProgress: null });
+  useDeckStore.setState({ typesProgress: null, linkSite: null, linkError: null });
 }
 
 /**
@@ -309,6 +314,8 @@ export const useDeckStore = create<DeckState>((set) => ({
   searchProgress: 0,
   searchStep: null,
   typesProgress: null,
+  linkSite: null,
+  linkError: null,
   preparedText: null,
   listOpen: true,
   entries: [],
@@ -324,10 +331,32 @@ export const useDeckStore = create<DeckState>((set) => ({
     set({ text });
     scheduleSave();
   },
-  prepare: async (text) => {
+  prepare: async (text): Promise<void> => {
     stopReading();
     current = new AbortController();
     const { signal } = current;
+
+    const link = parseDeckLink(text);
+    if (link) {
+      const { site } = link;
+      set({ linkSite: site });
+      let list: string;
+      try {
+        list = await readDeckLink(link, { signal });
+      } catch (error) {
+        if (signal.aborted) return;
+        // Le lien reste dans le champ, et les cartes déjà prêtes à l'écran.
+        const reason = error instanceof DeckLinkError ? error.reason : "down";
+        set({ linkSite: null, linkError: { site, reason } });
+        return;
+      }
+      if (signal.aborted) return;
+      set({ linkSite: null });
+      // La personne a écrit autre chose pendant la lecture : son texte reste.
+      if (useDeckStore.getState().text !== text) return;
+      set({ text: list });
+      return useDeckStore.getState().prepare(list);
+    }
     printingsQueue.stop();
 
     const { entries: lines, problems } = parseDecklist(text);

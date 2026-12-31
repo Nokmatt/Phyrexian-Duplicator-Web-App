@@ -50,11 +50,27 @@ export const en: Texts = {
     close: "Close",
     commander: (names) => `Commander: ${names}`,
     listChanged: "List changed: prepare the images again.",
-    listHint: "One card per line, in French or English. Example: 4 Sol Ring",
+    listHint: "One card per line, in French or English, or a deck link. Example: 4 Sol Ring",
     openFile: "Open a file",
     openFileHint: "Drop a .txt, .dec, .csv or .mtga file onto the field, or choose one.",
     restorePrevious: "Restore the previous list",
     fileLoaded: "File loaded into the list.",
+    link: {
+      label: "Reading the deck…",
+      reading: (site) => `${site} · reading the deck`,
+      moxfield:
+        "Moxfield did not give this deck. On Moxfield, open “More”, then “Export”, copy the list and paste it here.",
+      errors: {
+        helper: (site) =>
+          `A ${site} link can only be read with the local helper, on your PC. Copy the list from the site and paste it here.`,
+        missing: (site) => `${site} cannot find this deck: it is private, empty or deleted.`,
+        refused: (site) =>
+          `${site} refuses to let this deck be read. Copy the list from the site and paste it here.`,
+        down: (site) => `${site} is not answering. The link is kept: try again in a moment.`,
+        malformed: (site) =>
+          `The answer from ${site} is unreadable. Copy the list from the site and paste it here.`,
+      },
+    },
     fileErrors: {
       empty: "The file is empty: the list was not changed.",
       tooLarge: "The file exceeds 1,000,000 characters: the list was not changed.",

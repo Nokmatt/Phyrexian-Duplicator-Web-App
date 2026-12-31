@@ -672,3 +672,46 @@ test("E9 : package.json expose le script aide sur node aide/main.ts", async () =
   };
   expect(pkg.scripts.aide).toBe("node aide/main.ts");
 });
+
+test("40 E6 : un deck se lit par son numéro, une seule fois, à une adresse fixe", async () => {
+  const aide = await start(() => Response.json({ cards: [] }));
+  try {
+    const ok = await fetch(`${aide.base}/aide/deck/archidekt/42`);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ cards: [] });
+    expect((await fetch(`${aide.base}/aide/deck/moxfield/abcDEF_123`)).status).toBe(200);
+    const addresses = [
+      "https://archidekt.com/api/decks/42/",
+      "https://api2.moxfield.com/v3/decks/all/abcDEF_123",
+    ];
+    expect(aide.calls).toEqual(addresses);
+    for (const path of [
+      "archidekt/abc",
+      "archidekt/42/x",
+      "archidekt/https:%2F%2Fexemple.fr",
+      "moxfield/a%2Fb%2Fcdefg",
+      "autre/42",
+    ])
+      expect((await fetch(`${aide.base}/aide/deck/${path}`)).status).toBe(404);
+    expect(aide.calls).toEqual(addresses);
+  } finally {
+    await aide.close();
+  }
+});
+
+test("40 E4+E7 : absence, refus et panne sont transmis sans nouvel essai", async () => {
+  for (const [status, expected] of [
+    [404, 404],
+    [403, 403],
+    [429, 403],
+    [500, 502],
+  ] as const) {
+    const aide = await start(() => new Response("non", { status }));
+    try {
+      expect((await fetch(`${aide.base}/aide/deck/moxfield/abcDEF_123`)).status).toBe(expected);
+      expect(aide.calls).toHaveLength(1);
+    } finally {
+      await aide.close();
+    }
+  }
+});

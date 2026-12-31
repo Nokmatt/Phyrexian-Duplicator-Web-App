@@ -62,6 +62,15 @@ export type Texts = {
     openFileHint: string;
     restorePrevious: string;
     fileLoaded: string;
+    link: {
+      label: string;
+      reading: (site: string) => string;
+      moxfield: string;
+      errors: Record<
+        "helper" | "missing" | "refused" | "down" | "malformed",
+        (site: string) => string
+      >;
+    };
     fileErrors: Record<"empty" | "tooLarge" | "notText" | "unreadable", string>;
     prepare: string;
     reset: string;
@@ -353,11 +362,30 @@ export const fr = {
     close: "Fermer",
     commander: (names: string) => `Commandant : ${names}`,
     listChanged: "Liste modifiée : prépare de nouveau les visuels.",
-    listHint: "Une carte par ligne, en français ou en anglais. Exemple : 4 Sol Ring",
+    listHint:
+      "Une carte par ligne, en français ou en anglais, ou le lien d'un deck. Exemple : 4 Sol Ring",
     openFile: "Ouvrir un fichier",
     openFileHint: "Dépose un fichier .txt, .dec, .csv ou .mtga sur le champ, ou choisis-le.",
     restorePrevious: "Reprendre l'ancienne liste",
     fileLoaded: "Fichier chargé dans la liste.",
+    link: {
+      label: "Lecture du deck…",
+      reading: (site: string) => `${site} · lecture du deck`,
+      moxfield:
+        "Moxfield n'a pas donné ce deck. Sur Moxfield, ouvre « More », puis « Export », copie la liste et colle-la ici.",
+      errors: {
+        helper: (site: string) =>
+          `Un lien ${site} se lit seulement avec l'aide locale, sur ton PC. Copie la liste depuis le site et colle-la ici.`,
+        missing: (site: string) =>
+          `${site} ne trouve pas ce deck : il est privé, vide ou supprimé.`,
+        refused: (site: string) =>
+          `${site} refuse la lecture de ce deck. Copie la liste depuis le site et colle-la ici.`,
+        down: (site: string) =>
+          `${site} ne répond pas. Le lien est conservé : réessaie dans un instant.`,
+        malformed: (site: string) =>
+          `La réponse de ${site} est illisible. Copie la liste depuis le site et colle-la ici.`,
+      },
+    },
     fileErrors: {
       empty: "Le fichier est vide : la liste n'a pas changé.",
       tooLarge: "Le fichier dépasse 1 000 000 de caractères : la liste n'a pas changé.",

@@ -34,6 +34,19 @@ const IMAGES = [
   },
 ];
 
+/** Les seuls decks lus, par leur numéro : jamais une adresse reçue du navigateur. */
+const DECKS = [
+  {
+    pattern: /^\/aide\/deck\/archidekt\/(\d{1,12})$/,
+    url: (id: string) => `https://archidekt.com/api/decks/${id}/`,
+  },
+  {
+    pattern: /^\/aide\/deck\/moxfield\/([A-Za-z0-9_-]{6,40})$/,
+    url: (id: string) => `https://api2.moxfield.com/v3/decks/all/${id}`,
+  },
+];
+const DECK_TIMEOUT_MS = 20_000;
+
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -226,6 +239,23 @@ export function createAide(options: AideOptions): import("node:http").Server {
     return [...found.values()];
   }
 
+  /** Un seul essai : si le site refuse la lecture, ce refus est transmis, jamais contourné. */
+  async function sendDeck(res: import("node:http").ServerResponse, url: string): Promise<void> {
+    try {
+      const response = await fetchImpl(url, {
+        headers: { "User-Agent": "PhyrexianFoundry/1.0", Accept: "application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(DECK_TIMEOUT_MS),
+      });
+      if (response.status === 404) return sendJson(res, 404, { erreur: "deck" });
+      if ([401, 403, 429].includes(response.status)) return sendJson(res, 403, { erreur: "refus" });
+      if (response.status !== 200) throw new Error("Site indisponible");
+      sendJson(res, 200, await response.json());
+    } catch {
+      sendJson(res, 502, { erreur: "site" });
+    }
+  }
+
   async function serveStatic(
     res: import("node:http").ServerResponse,
     rawPath: string,
@@ -348,6 +378,14 @@ export function createAide(options: AideOptions): import("node:http").Server {
       }
       if (/^\/aide\/(gatherer|wizards)\/image\//.test(path)) {
         sendJson(res, 400, { erreur: "image" });
+        return;
+      }
+      const deck = DECKS.flatMap(({ pattern, url: address }) => {
+        const id = pattern.exec(path)?.[1];
+        return id === undefined ? [] : address(id);
+      })[0];
+      if (deck !== undefined) {
+        await sendDeck(res, deck);
         return;
       }
       if (path.startsWith("/aide/")) {
