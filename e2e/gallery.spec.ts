@@ -368,7 +368,7 @@ test("Faces : à l'ouverture, le texte est juste sous les deux cartes, même en 
   await page.route("https://cards.scryfall.io/**", (route) =>
     route.fulfill({ body: portrait, contentType: "image/png" }),
   );
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 680, height: 1100 });
   await prepare(page, `1 ${DELVER}`);
   const d = await openGallery(page, "Delver of Secrets");
   await expect(d.getByRole("status")).toHaveText("3 visuels");

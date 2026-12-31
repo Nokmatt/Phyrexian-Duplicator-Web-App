@@ -1,7 +1,7 @@
 .dialog {
-  width: min(94vw, 64rem);
+  width: min(96vw, 74rem);
   max-width: none;
-  max-height: 92dvh;
+  max-height: 96dvh;
   margin: auto;
   padding: var(--space-4);
   color: var(--text);
@@ -389,7 +389,10 @@
   }
 
   .body {
-    grid-template-columns: minmax(0, var(--split, calc(22rem + var(--copies, 0rem)))) minmax(0, 1fr);
+    grid-template-columns: minmax(
+        0,
+        var(--split, calc(clamp(22rem, 38%, 26rem) + var(--copies, 0rem)))
+      ) minmax(0, 1fr);
   }
 
   .dialog[data-size] .body {
@@ -415,7 +418,10 @@
   }
 
   .dialog:not([data-size]) .body[data-pair] {
-    grid-template-columns: minmax(0, var(--split, calc(29rem + var(--copies, 0rem)))) minmax(0, 1fr);
+    grid-template-columns: minmax(
+        0,
+        var(--split, calc(clamp(29rem, 50%, 38rem) + var(--copies, 0rem)))
+      ) minmax(0, 1fr);
   }
 
   /* La carte prend toute la place, sans dépasser la définition de son image. */
