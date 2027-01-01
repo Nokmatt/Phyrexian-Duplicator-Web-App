@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useShownUrl } from "../app/creations-store.ts";
 import { CARD, PAGE, type PrintPage, type Segment } from "../domain/sheet.ts";
 import { useTexts } from "../i18n/language.ts";
 import { ResizeIcon } from "./icons.tsx";
@@ -10,6 +11,7 @@ const VISIBLE = 0.8;
 /** Même plan que le PDF, dessiné avec les images d'aperçu. L'origine du PDF est en bas. */
 export function SheetPreview({ pages }: { pages: PrintPage[] }) {
   const texts = useTexts().print;
+  const shownUrl = useShownUrl();
   const [asked, setAsked] = useState(0);
   const [isOpen, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -33,7 +35,7 @@ export function SheetPreview({ pages }: { pages: PrintPage[] }) {
       {page.placements.map(({ previewUrl, x, y }) => (
         <image
           height={CARD.height}
-          href={previewUrl}
+          href={shownUrl(previewUrl)}
           key={`${x} ${y}`}
           preserveAspectRatio="none"
           width={CARD.width}

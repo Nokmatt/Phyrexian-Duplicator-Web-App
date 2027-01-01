@@ -1,5 +1,6 @@
 import type { GathererPage, SourceOutcome, SourceSearch } from "../adapters/all-printings.ts";
 import type { Card } from "../domain/card.ts";
+import { isCreation } from "../domain/creation.ts";
 import { type Printing, sortPrintings } from "../domain/printing.ts";
 import type { ImageSource } from "../domain/source.ts";
 
@@ -42,6 +43,7 @@ export const isRead = (search: CardSearch) => SOURCES.every((source) => isSettle
 
 /** Une carte garde la même recherche, quelle que soit l'édition choisie. */
 export function printingsKey(card: Card): string {
+  if (isCreation(card)) return `creation:${card.id}`;
   return card.oracleId ? `oracle:${card.oracleId}` : `name:${card.name}`;
 }
 
@@ -115,15 +117,18 @@ export function createPrintingsQueue({
   /** Ajoute les cartes inconnues. Rend l'état complété, sans le publier. */
   const withCards = (cards: Card[]) => {
     const known = { ...state.cards };
-    for (const card of cards)
+    for (const card of cards) {
+      // Une carte de la personne n'existe sur aucun site : rien à lire.
+      const initial: SourceState = isCreation(card) ? { status: "done", printings: [] } : PENDING;
       known[printingsKey(card)] ??= {
         card,
-        scryfall: PENDING,
-        gatherer: PENDING,
-        wizards: PENDING,
+        scryfall: initial,
+        gatherer: initial,
+        wizards: initial,
         printings: [],
         last: "scryfall",
       };
+    }
     return known;
   };
 
@@ -170,8 +175,9 @@ export function createPrintingsQueue({
       publish(NO_SEARCH);
     },
     /** Lit toutes les cartes d'un deck. `whenRead` reçoit chaque carte dont toutes les sources ont répondu. */
-    startDeck(cards: Card[], whenRead?: (search: CardSearch) => void) {
+    startDeck(all: Card[], whenRead?: (search: CardSearch) => void) {
       stop();
+      const cards = all.filter((card) => !isCreation(card));
       onRead = whenRead;
       const deck = [...new Set(cards.map(printingsKey))];
       publish({ cards: withCards(cards), deck, since: performance.now() });

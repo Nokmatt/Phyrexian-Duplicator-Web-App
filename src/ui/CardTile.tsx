@@ -1,6 +1,8 @@
 import { Fragment, useState } from "react";
+import { useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import type { Card } from "../domain/card.ts";
+import { isCreation } from "../domain/creation.ts";
 import { faceOrigin, type OnlyFace, printedFaces } from "../domain/faces.ts";
 import { decreaseQuantity, increaseQuantity, parseQuantity } from "../domain/quantity.ts";
 import { imageSource, SOURCE_NAMES } from "../domain/source.ts";
@@ -35,6 +37,7 @@ export function CardTile({
   onRemove,
 }: Props) {
   const texts = useTexts().duplicator;
+  const shownUrl = useShownUrl();
   const setQuantity = useDeckStore((state) => state.setQuantity);
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
@@ -43,7 +46,11 @@ export function CardTile({
   const shownOrigins = card.back ? printed : printed.slice(0, 1);
   const origins = shownOrigins.map(({ index }) => faceOrigin(card, index));
   const sources = [
-    ...new Set(shownOrigins.map(({ index }) => SOURCE_NAMES[imageSource(card, index)])),
+    ...new Set(
+      shownOrigins.map(({ index }) =>
+        isCreation(card) ? "Incubator" : SOURCE_NAMES[imageSource(card, index)],
+      ),
+    ),
   ];
   const shown = draft ?? String(quantity);
 
@@ -76,7 +83,13 @@ export function CardTile({
             ))}
           </div>
           <div className={styles.art}>
-            <img alt={face.name} height={680} loading="lazy" src={face.previewUrl} width={488} />
+            <img
+              alt={face.name}
+              height={680}
+              loading="lazy"
+              src={shownUrl(face.previewUrl)}
+              width={488}
+            />
             <button
               aria-haspopup="dialog"
               aria-label={texts.enlarge(face.name)}
@@ -99,9 +112,10 @@ export function CardTile({
             <p className={styles.origin}>
               <span className={styles.edition}>
                 {origins
-                  .map(
-                    ({ set, number, lang }) =>
-                      `${set.toUpperCase()} ${number} · ${lang.toUpperCase()}`,
+                  .map((origin) =>
+                    isCreation(origin)
+                      ? texts.creation
+                      : `${origin.set.toUpperCase()} ${origin.number} · ${origin.lang.toUpperCase()}`,
                   )
                   .join(" / ")}
                 {visuals > 1 && ` · ${texts.visuals(visuals)}`}

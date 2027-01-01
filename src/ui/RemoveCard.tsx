@@ -3,10 +3,16 @@ import { useTexts } from "../i18n/language.ts";
 import { Confirm } from "./Confirm.tsx";
 import styles from "./RemoveCard.module.css";
 
-type Props = { name: string; onConfirm: () => void; onCancel: () => void };
+type Props = {
+  name: string;
+  /** La question posée. Absente : celle du deck. */
+  text?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+};
 
 /** La question avant de supprimer une carte, au-dessus de la page ou de la fenêtre des visuels. */
-export function RemoveCard({ name, onConfirm, onCancel }: Props) {
+export function RemoveCard({ name, text, onConfirm, onCancel }: Props) {
   const texts = useTexts().duplicator;
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => ref.current?.showModal(), []);
@@ -31,7 +37,7 @@ export function RemoveCard({ name, onConfirm, onCancel }: Props) {
         confirmLabel={texts.removeLabel}
         onCancel={onCancel}
         onConfirm={onConfirm}
-        text={texts.removeConfirm(name)}
+        text={text ?? texts.removeConfirm(name)}
       />
     </dialog>
   );

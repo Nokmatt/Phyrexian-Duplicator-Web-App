@@ -8,6 +8,8 @@ const KEY = "current";
 const MAX_BYTES = 20_000_000;
 /** 600 DPI : au-delà, une imprimante ne montre rien de plus. */
 const MAX_WIDTH = 1500;
+/** Sans effet sur un PNG. */
+const JPEG_QUALITY = 0.95;
 
 const open = () => openDB(DB_NAME, 1, { upgrade: (db) => void db.createObjectStore(STORE) });
 
@@ -24,7 +26,10 @@ export function centerCrop(width: number, height: number) {
 }
 
 /** Une image droite, au format d'une carte. Échoue si le fichier n'est pas une image lisible. */
-export async function toCardBack(file: Blob): Promise<Blob> {
+export async function toCardBack(
+  file: Blob,
+  type: "image/png" | "image/jpeg" = "image/png",
+): Promise<Blob> {
   if (file.size > MAX_BYTES) throw new Error("Image trop lourde");
   // Le navigateur applique ici l'orientation notée par l'appareil photo.
   const image = await createImageBitmap(file);
@@ -46,8 +51,12 @@ export async function toCardBack(file: Blob): Promise<Blob> {
     canvas.height,
   );
   image.close();
-  return canvas.convertToBlob({ type: "image/png" });
+  return canvas.convertToBlob({ type, quality: JPEG_QUALITY });
 }
+
+/** Une face de carte. Une photo reste en JPEG : en PNG, elle pèserait cinq fois plus, sans gain. */
+export const toCardImage = (file: Blob): Promise<Blob> =>
+  toCardBack(file, file.type === "image/png" ? "image/png" : "image/jpeg");
 
 export async function readCardBack(): Promise<Blob | null> {
   const db = await open();

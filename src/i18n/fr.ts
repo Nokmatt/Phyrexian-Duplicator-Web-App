@@ -25,7 +25,6 @@ export type Texts = {
     library: string;
     slogans: { duplicator: string; incubator: string; augur: string };
     incubator: string;
-    incubatorSoon: string;
     augur: string;
     augurSoon: string;
     notFound: string;
@@ -54,6 +53,8 @@ export type Texts = {
     listLabel: string;
     hideList: string;
     enlarge: (name: string) => string;
+    /** À la place de l'édition, sous une carte faite par la personne. */
+    creation: string;
     close: string;
     commander: (names: string) => string;
     listChanged: string;
@@ -305,6 +306,52 @@ export type Texts = {
     moreActions: (name: string) => string;
     emptyHint: string;
   };
+  incubator: {
+    newCard: string;
+    image: string;
+    front: string;
+    back: string;
+    choose: (face: string) => string;
+    change: (face: string) => string;
+    drop: string;
+    name: string;
+    type: string;
+    types: Record<
+      | "creatures"
+      | "planeswalkers"
+      | "battles"
+      | "instants"
+      | "sorceries"
+      | "artifacts"
+      | "enchantments"
+      | "lands"
+      | "tokens"
+      | "kindred"
+      | "planes"
+      | "phenomena"
+      | "schemes"
+      | "conspiracies"
+      | "dungeons"
+      | "vanguards",
+      string
+    >;
+    quantity: string;
+    double: string;
+    hint: string;
+    addToDeck: string;
+    keep: string;
+    added: (quantity: number, name: string) => string;
+    kept: (name: string) => string;
+    seeDeck: string;
+    mine: string;
+    count: (cards: number) => string;
+    empty: string;
+    add: string;
+    addNamed: (name: string) => string;
+    remove: (name: string) => string;
+    removeConfirm: (name: string) => string;
+    errors: Record<"name" | "nameFormat" | "image" | "quantity" | "storage" | "file", string>;
+  };
   mana: { cost: (codes: string[]) => string; unknown: string };
   /** Panneau « Personnalisé » : réglages, aperçu et erreurs. */
   print: {
@@ -382,7 +429,6 @@ export const fr = {
       augur: "Analysez, améliorez, anticipez.",
     },
     incubator: "Incubator",
-    incubatorSoon: "Incubator arrive bientôt : on pourra y créer ses propres cartes.",
     augur: "Augur",
     augurSoon: "Augur arrivera plus tard.",
     notFound: "Page introuvable",
@@ -412,6 +458,7 @@ export const fr = {
     listLabel: "Liste de cartes",
     hideList: "Replier la liste",
     enlarge: (name: string) => `Agrandir ${name}`,
+    creation: "Carte à toi",
     close: "Fermer",
     commander: (names: string) => `Commandant : ${names}`,
     listChanged: "Liste modifiée : prépare de nouveau les visuels.",
@@ -726,6 +773,61 @@ export const fr = {
       `${plural(cards, "carte", "cartes")} · ${plural(faces, "face", "faces")}`,
     moreActions: (name: string) => `Autres actions pour ${name}`,
     emptyHint: "Prépare une liste dans Duplicator, puis enregistre-la ici.",
+  },
+  incubator: {
+    newCard: "Ajouter une carte à toi",
+    image: "Image de la carte",
+    front: "Recto",
+    back: "Verso",
+    choose: (face: string) => `Choisir une image : ${face}`,
+    change: (face: string) => `Changer l'image : ${face}`,
+    drop: "Clique ou dépose un fichier PNG, JPEG ou WebP",
+    name: "Nom",
+    type: "Type",
+    types: {
+      creatures: "Créature",
+      planeswalkers: "Planeswalker",
+      battles: "Bataille",
+      instants: "Éphémère",
+      sorceries: "Rituel",
+      artifacts: "Artefact",
+      enchantments: "Enchantement",
+      lands: "Terrain",
+      tokens: "Token",
+      kindred: "Parenté",
+      planes: "Plan",
+      phenomena: "Phénomène",
+      schemes: "Machination",
+      conspiracies: "Conspiration",
+      dungeons: "Donjon",
+      vanguards: "Avant-garde",
+    },
+    quantity: "Quantité",
+    double: "Deux faces",
+    hint: "L'image est centrée et coupée au format d'une carte. Elle reste sur cet appareil.",
+    addToDeck: "Ajouter au deck",
+    keep: "Garder sans l'ajouter",
+    added: (quantity: number, name: string) => `${quantity} × ${name} dans le deck.`,
+    kept: (name: string) => `${name} est dans tes cartes.`,
+    seeDeck: "Voir le deck",
+    mine: "Tes cartes",
+    count: (cards: number) => plural(cards, "carte", "cartes"),
+    empty: "Aucune carte à toi pour l'instant.",
+    add: "Ajouter",
+    addNamed: (name: string) => `Ajouter ${name} au deck`,
+    remove: (name: string) => `Supprimer ${name} de tes cartes`,
+    removeConfirm: (name: string) =>
+      `Supprimer « ${name} » ? Les decks qui l'utilisent n'auront plus son image.`,
+    errors: {
+      name: "Donne un nom à la carte.",
+      nameFormat:
+        "Ce nom ne peut pas s'écrire dans une liste : retire les crochets ou parenthèses de la fin.",
+      image: "Choisis l'image de chaque face.",
+      quantity: "La quantité va de 1 à 500.",
+      storage:
+        "Le navigateur n'a pas pu garder cette carte. Vérifie la place disponible, ou quitte la navigation privée.",
+      file: "Cette image ne s'ouvre pas. Choisis un fichier PNG, JPEG ou WebP de 20 Mo au maximum.",
+    },
   },
   mana: {
     cost: (codes: string[]) => `Coût : ${readMana(codes, manaFr)}`,

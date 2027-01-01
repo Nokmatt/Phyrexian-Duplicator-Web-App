@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import type { PrintPage } from "../domain/sheet.ts";
+import { readableUrl } from "./creations.ts";
 
 const WorkerMessage = v.variant("type", [
   v.object({
@@ -27,13 +28,30 @@ export class PdfError extends Error {
 }
 
 /** Fabrique le PDF hors de l'écran. Le worker s'arrête toujours : fin, erreur ou annulation. */
-export function createPdf(
-  pages: PrintPage[],
+export async function createPdf(
+  planned: PrintPage[],
   onProgress: (done: number, total: number) => void,
   signal: AbortSignal,
   /** Images PNG enregistrées en JPEG : un fichier bien plus petit. */
   light = false,
 ): Promise<Blob> {
+  // Le moteur ne connaît pas les créations : il reçoit l'adresse de leur image dans cette page.
+  const planUrls = new Map<string, string>();
+  for (const url of new Set(planned.flatMap((page) => page.placements.map((p) => p.imageUrl))))
+    planUrls.set(
+      await readableUrl(url).catch((cause) => {
+        throw new PdfError(String(cause), url);
+      }),
+      url,
+    );
+  const readable = new Map(Array.from(planUrls, ([shown, url]) => [url, shown]));
+  const pages = planned.map((page) => ({
+    ...page,
+    placements: page.placements.map((placement) => ({
+      ...placement,
+      imageUrl: readable.get(placement.imageUrl) ?? placement.imageUrl,
+    })),
+  }));
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(signal.reason);
@@ -66,7 +84,7 @@ export function createPdf(
       if (message.type === "progress") {
         onProgress(message.done, message.total);
       } else if (message.type === "error") {
-        fail(new PdfError(message.message, message.imageUrl));
+        fail(new PdfError(message.message, planUrls.get(message.imageUrl ?? "")));
       } else {
         finish();
         resolve(new Blob([message.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }));

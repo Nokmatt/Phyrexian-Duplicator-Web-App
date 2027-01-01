@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { findInfo, lacksInfo } from "../adapters/card-info.ts";
+import { readCreations } from "../adapters/creations.ts";
 import { DeckLinkError, type DeckLinkReason, readDeckLink } from "../adapters/deck-links.ts";
 import { findDeckTokens } from "../adapters/deck-tokens.ts";
 import { forgetImageSizes } from "../adapters/image-size.ts";
@@ -8,6 +9,7 @@ import { type CardRequest, findCards, type SearchStep } from "../adapters/scryfa
 import { findFrenchToken } from "../adapters/wizards-tokens.ts";
 import type { Card } from "../domain/card.ts";
 import { type CopyChoices, chooseCopyCard, resizeCopies } from "../domain/copies.ts";
+import { appendCreation, type Creation, creationCard, isCreation } from "../domain/creation.ts";
 import { type DeckLink, parseDeckLink } from "../domain/deck-link.ts";
 import { planDeckSet, restoreVisuals, type SavedVisuals, saveVisuals } from "../domain/deck-set.ts";
 import { appendTokens, missingTokens } from "../domain/deck-tokens.ts";
@@ -97,6 +99,8 @@ type DeckState = {
   reloadExternal: () => Promise<void>;
   /** Fait d'un deck de la bibliothèque le deck en cours, enregistré comme tel. */
   openDeck: (snapshot: StoredDeckSnapshot) => void;
+  /** Ajoute une carte de la personne à la liste, puis la prépare. */
+  addCreation: (creation: Creation, quantity: number) => Promise<void>;
   /** Vide le Duplicator et ce que le navigateur en garde. « Vault » reste intact. */
   reset: () => void;
   /** Lit les éditions d'un deck rouvert : sa préparation ne l'a pas fait pendant cette visite. */
@@ -176,7 +180,9 @@ function stopReading() {
 
 /** Un jeton d'un ancien deck ne se cherche que par son image : son nom seul est ambigu. */
 const canComplete = ({ line }: DeckEntry, card: Card) =>
-  lacksInfo(card) && (line.section !== "tokens" || imageSource(card) === "scryfall");
+  !isCreation(card) &&
+  lacksInfo(card) &&
+  (line.section !== "tokens" || imageSource(card) === "scryfall");
 
 /**
  * Un deck déjà enregistré ignore ce que l'application a appris depuis : type, netteté, coûts.
@@ -438,8 +444,11 @@ export const useDeckStore = create<DeckState>((set) => ({
         ...(line.quantity > 0 ? { lastNonZero: line.quantity } : {}),
       })),
     });
-    const wanted = lines.filter((_, index) => !kept[index]);
+    const added = lines.filter((_, index) => !kept[index]);
+    const wanted = added.filter((line) => !isCreation(line));
+    const own = added.filter(isCreation);
     try {
+      const creations = own.length > 0 ? await readCreations() : [];
       const { results } =
         wanted.length > 0
           ? await findCards(await Promise.all(wanted.map(toRequest)), {
@@ -461,6 +470,10 @@ export const useDeckStore = create<DeckState>((set) => ({
       }
       // Les cartes gardées sont à l'écran pendant la recherche : leurs derniers changements restent.
       const entries = useDeckStore.getState().entries.map((entry) => {
+        if (own.some(({ line }) => line === entry.line.line)) {
+          const creation = creations.find(({ id }) => id === entry.line.number);
+          return creation ? { ...entry, card: creationCard(creation) } : entry;
+        }
         const result = found.get(entry.line.line);
         return result ? { ...entry, card: result.card, fallback: result.fallback } : entry;
       });
@@ -472,6 +485,11 @@ export const useDeckStore = create<DeckState>((set) => ({
       if (!signal.aborted) set({ status: "error" });
     }
   },
+  addCreation: (creation, quantity): Promise<void> => {
+    const list = appendCreation(useDeckStore.getState().text, creation, quantity);
+    set({ text: list });
+    return useDeckStore.getState().prepare(list);
+  },
   addTokens: async () => {
     stopReading();
     current = new AbortController();
@@ -481,7 +499,9 @@ export const useDeckStore = create<DeckState>((set) => ({
       const sources = useDeckStore
         .getState()
         .entries.flatMap(({ line, card }) =>
-          card && line.section !== "tokens" && line.section !== "maybeboard" ? [card] : [],
+          card && !isCreation(card) && line.section !== "tokens" && line.section !== "maybeboard"
+            ? [card]
+            : [],
         );
       const tokens = await findDeckTokens(sources, {
         signal,

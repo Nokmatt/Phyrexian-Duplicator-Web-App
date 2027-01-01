@@ -15,6 +15,9 @@ import { PageTitle } from "../ui/PageTitle.tsx";
 import { SaveStatus } from "../ui/SaveStatus.tsx";
 import { Layout, PageError } from "./Layout.tsx";
 
+const IncubatorPage = lazy(async () => ({
+  default: (await import("../ui/IncubatorPage.tsx")).IncubatorPage,
+}));
 const LegalPageLazy = lazy(async () => {
   const module = await import("../ui/LegalPage.tsx");
   return { default: module.LegalPage };
@@ -59,15 +62,11 @@ const duplicatorRoute = createRoute({
 const incubatorRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/incubator",
-  component: () => {
-    const texts = useTexts().layout;
-    return (
-      <>
-        <PageTitle tool="incubator" slogan={texts.slogans.incubator} title={texts.incubator} />
-        <p>{texts.incubatorSoon}</p>
-      </>
-    );
-  },
+  component: () => (
+    <Suspense>
+      <IncubatorPage />
+    </Suspense>
+  ),
 });
 
 const augurRoute = createRoute({

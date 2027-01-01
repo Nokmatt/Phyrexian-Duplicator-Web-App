@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useId, useRef } from "react";
 import { sitePath } from "../adapters/site-path.ts";
+import { useShownUrl } from "../app/creations-store.ts";
 import type { LibrarySummary } from "../domain/project.ts";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
 import { ActionIcon, MoreIcon } from "./icons.tsx";
@@ -16,6 +17,7 @@ type Props = {
 
 export function DeckRow({ deck, onOpen, onAction, children }: Props) {
   const texts = useTexts().library;
+  const shownUrl = useShownUrl();
   const language = useLanguageStore((state) => state.language);
   const name = deck.name ?? texts.corrupt;
   const actions: DeckAction[] = deck.corrupt
@@ -25,7 +27,7 @@ export function DeckRow({ deck, onOpen, onAction, children }: Props) {
     <li className={styles.deck}>
       <div aria-hidden="true" className={styles.cover}>
         {deck.covers.length > 0 ? (
-          deck.covers.map((url) => <img alt="" key={url} loading="lazy" src={url} />)
+          deck.covers.map((url) => <img alt="" key={url} loading="lazy" src={shownUrl(url)} />)
         ) : (
           <img alt="" className={styles.noCover} src={sitePath("logos/decks.webp")} />
         )}

@@ -1,9 +1,11 @@
 import { type CSSProperties, useDeferredValue, useEffect, useRef, useState } from "react";
+import { useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { isRead, printingsKey } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import type { Card, CardFace } from "../domain/card.ts";
 import { cardOfCopy } from "../domain/copies.ts";
+import { isCreation } from "../domain/creation.ts";
 import type { FaceOrigin, OnlyFace } from "../domain/faces.ts";
 import { faceOrigin, isDoubleFaced, mixFaces, printedFaces } from "../domain/faces.ts";
 import {
@@ -43,6 +45,7 @@ const NONE: Printing[] = [];
 
 export function PrintingGallery({ line, card, filters, onFilters, onClose, onNext }: Props) {
   const texts = useTexts().duplicator;
+  const shownUrl = useShownUrl();
   const gallery = texts.gallery;
   const { chooseCard, chooseCopyCard, setOnlyFace, removeCard } = useDeckStore();
   const entry = useDeckStore((state) => state.entries.find((item) => item.line.line === line));
@@ -191,30 +194,33 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
     { set, number, lang }: FaceOrigin,
     index: number,
     printing: Printing | undefined,
-  ) => (
-    <>
-      <p className={styles.meta}>
-        {gallery.edition(
-          printing?.setName ?? "",
-          set,
-          number,
-          gallery.langNames[lang as "fr" | "en"] ?? lang.toUpperCase(),
-        )}{" "}
-        · {SOURCE_NAMES[imageSource(current, index)]}
-      </p>
-      {printing?.highRes === false &&
-        // À deux, la place manque : l'explication reste au survol.
-        (shownFaces.length > 1 ? (
-          <p className={styles.lowRes} title={gallery.lowResHint}>
-            {gallery.lowRes}
-          </p>
-        ) : (
-          <p className={styles.lowRes}>
-            {gallery.lowRes} : {gallery.lowResHint}
-          </p>
-        ))}
-    </>
-  );
+  ) =>
+    isCreation({ set }) ? (
+      <p className={styles.meta}>{texts.creation}</p>
+    ) : (
+      <>
+        <p className={styles.meta}>
+          {gallery.edition(
+            printing?.setName ?? "",
+            set,
+            number,
+            gallery.langNames[lang as "fr" | "en"] ?? lang.toUpperCase(),
+          )}{" "}
+          · {SOURCE_NAMES[imageSource(current, index)]}
+        </p>
+        {printing?.highRes === false &&
+          // À deux, la place manque : l'explication reste au survol.
+          (shownFaces.length > 1 ? (
+            <p className={styles.lowRes} title={gallery.lowResHint}>
+              {gallery.lowRes}
+            </p>
+          ) : (
+            <p className={styles.lowRes}>
+              {gallery.lowRes} : {gallery.lowResHint}
+            </p>
+          ))}
+      </>
+    );
 
   const faceControls = (face: CardFace, index: number) => (
     <>
@@ -329,8 +335,12 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
                     <img
                       alt={face.name}
                       height={680}
-                      src={isLarge ? face.originalUrl : face.previewUrl}
-                      style={isLarge ? { backgroundImage: `url("${face.previewUrl}")` } : undefined}
+                      src={shownUrl(isLarge ? face.originalUrl : face.previewUrl)}
+                      style={
+                        isLarge
+                          ? { backgroundImage: `url("${shownUrl(face.previewUrl)}")` }
+                          : undefined
+                      }
                       width={488}
                     />
                   </div>

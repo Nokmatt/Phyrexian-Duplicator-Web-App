@@ -1,3 +1,4 @@
+import { useShownUrl } from "../app/creations-store.ts";
 import type { Card } from "../domain/card.ts";
 import { type OnlyFace, printedFaces } from "../domain/faces.ts";
 import { useTexts } from "../i18n/language.ts";
@@ -30,6 +31,7 @@ export function CopyPicker({
   onOnlyBlurry,
 }: Props) {
   const texts = useTexts().duplicator.gallery.copies;
+  const shownUrl = useShownUrl();
   return (
     <fieldset className={styles.picker}>
       <legend className={styles.legend}>{texts.legend}</legend>
@@ -65,7 +67,7 @@ export function CopyPicker({
                   alt=""
                   height={680}
                   loading="lazy"
-                  src={printedFaces(card, onlyFace)[0]?.face.previewUrl}
+                  src={shownUrl(printedFaces(card, onlyFace)[0]?.face.previewUrl ?? "")}
                   width={488}
                 />
                 <span className={styles.number}>{index + 1}</span>

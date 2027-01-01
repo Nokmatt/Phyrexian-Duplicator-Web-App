@@ -1,7 +1,9 @@
 import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { importCreations, splitDeckFile, withCreations } from "../adapters/creations.ts";
 import { projectStore } from "../adapters/project-store.ts";
 import { sitePath } from "../adapters/site-path.ts";
+import { useCreationsStore } from "../app/creations-store.ts";
 import { snapshotFromState, useDeckStore } from "../app/deck-store.ts";
 import { plain } from "../domain/arrange.ts";
 import {
@@ -9,7 +11,6 @@ import {
   type LibraryDeck,
   type LibrarySummary,
   MAX_DECK_NAME_LENGTH,
-  MAX_EXPORT_CHARS,
   suggestedDeckNameFromText,
 } from "../domain/project.ts";
 import type { LibraryError } from "../i18n/fr.ts";
@@ -25,6 +26,8 @@ import { SectionHeading } from "./SectionHeading.tsx";
 
 /** En dessous, tout se voit d'un coup d'œil : le champ de recherche ne ferait que gêner. */
 const SEARCH_FROM = 6;
+/** Un deck seul tient en 3 Mo : le reste est pour les images des cartes de la personne. */
+const MAX_DECK_FILE_BYTES = 300_000_000;
 /** Délai laissé au navigateur pour lire le fichier avant de libérer sa mémoire. */
 const RELEASE_DELAY_MS = 10_000;
 
@@ -132,22 +135,25 @@ export function LibraryPage() {
 
   async function exportDeck(id: string, deckName: string) {
     const result = await projectStore.exportDeck(id);
-    if (result.ok) download(deckName, result.text);
+    if (result.ok) download(deckName, await withCreations(result.text));
     else fail(result.reason);
   }
 
   async function importFile(file: File) {
-    // Un caractère prend jusqu'à 3 octets : au-delà, inutile de lire le fichier.
-    if (file.size > MAX_EXPORT_CHARS * 3) return fail("tooLarge");
+    if (file.size > MAX_DECK_FILE_BYTES) return fail("tooLarge");
     let text: string;
     try {
       text = await file.text();
     } catch {
       return fail("invalid");
     }
-    const result = await projectStore.importDeck(text, texts.copyWord);
-    if (result.ok) await succeed(texts.imported(result.name));
-    else fail(result.reason);
+    const { deck, creations } = splitDeckFile(text);
+    const result = await projectStore.importDeck(deck, texts.copyWord);
+    if (result.ok) {
+      await importCreations(creations).catch(() => {});
+      await useCreationsStore.getState().load();
+      await succeed(texts.imported(result.name));
+    } else fail(result.reason);
   }
 
   const cancel = () => setPending(null);
