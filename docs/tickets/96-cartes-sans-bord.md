@@ -13,3 +13,4 @@ Suite de la refonte du 1er janvier 2027 : une carte refaite doit ressembler à l
 
 - Sont reprises ainsi les cartes sans bord au dessin courant (`inverted` chez Scryfall). Les présentations à part placent leurs textes ailleurs : elles gardent le morceau d'illustration.
 - Sous les bandeaux, l'illustration voisine se prolonge en reflet flou.
+- Un tirage français sans description complète suit celle du tirage anglais de même numéro. Le second nom des cartes de séries s'efface : il n'est pas repris.

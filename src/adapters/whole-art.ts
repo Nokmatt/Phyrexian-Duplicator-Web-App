@@ -13,6 +13,7 @@ const EDGE = 18;
 export async function wholeArt(
   card: Blob,
   { art, name, type, text, stats }: ReturnType<typeof sceneBoxes>,
+  second: Box | null,
 ): Promise<Blob | null> {
   const image = await createImageBitmap(card);
   const scale = image.width / SCENE_SIZE.width;
@@ -30,10 +31,10 @@ export async function wholeArt(
   pen.drawImage(image, 0, 0);
 
   /** Le reflet flou de l'illustration, de l'autre côté de la ligne `axis`. */
-  const cover = ({ x, y, width, height }: Box, axis: number) => {
+  const cover = ({ x, y, width, height }: Box, axis: number, blur = BLUR) => {
     const small = document.createElement("canvas");
-    small.width = Math.max(1, Math.round((width * scale) / BLUR));
-    small.height = Math.max(1, Math.round((height * scale) / BLUR));
+    small.width = Math.max(1, Math.round((width * scale) / blur));
+    small.height = Math.max(1, Math.round((height * scale) / blur));
     const soft = small.getContext("2d");
     if (!soft) return;
     soft.imageSmoothingQuality = "high";
@@ -53,6 +54,8 @@ export async function wholeArt(
     height: height + 2 * edge,
   });
   cover(around(name), name.y + name.height + EDGE);
+  // Le second nom tient dans un bandeau plus court. Rien ne le recouvre : son reflet reste net.
+  if (second) cover(second, second.y + second.height, 1);
   // Le cartouche couvre déjà celui d'origine : au-delà, le reflet ferait un carré clair.
   for (const wide of [around(type), around(text), around(stats, 0)]) {
     cover({ ...wide, height: Math.min(wide.height, art.y + art.height - wide.y) }, type.y - EDGE);

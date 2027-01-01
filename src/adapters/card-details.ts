@@ -40,6 +40,8 @@ const Face = v.object({
     }),
   ),
 });
+/** Le bandeau du second nom, sous le nom. */
+const SECOND_NAME = { x: 165, y: 214, width: 1170, height: 96 };
 /** Depuis Magic 2020, l'illustration d'un jeton passe sous ses bandeaux. */
 const WIDE_TOKENS = "2019-07";
 type Face = v.InferOutput<typeof Face>;
@@ -55,6 +57,7 @@ const Raw = v.object({
   frame: v.optional(v.fallback(v.picklist(ERAS), "2015")),
   border_color: Text,
   released_at: Text,
+  flavor_name: Text,
   full_art: v.optional(v.boolean()),
   frame_effects: v.optional(v.array(v.string())),
   security_stamp: Text,
@@ -235,7 +238,14 @@ export async function readCardDetails(
       prints.flatMap((raw) => secondPart(raw) ?? []),
     );
   const cost = face.mana_cost ?? "";
-  const effects = shown.frame_effects ?? [];
+  // Scryfall décrit mieux le dessin du tirage anglais de même numéro.
+  const { set, collector_number } = shown;
+  const isOther = shown.border_color === "borderless" && shown.lang !== "en";
+  const englishPrint =
+    isOther && set && collector_number && !withoutArt
+      ? await collect({ set, collector_number }).catch(() => null)
+      : null;
+  const effects = (englishPrint ?? shown).frame_effects ?? [];
   // Le dessin courant des cartes sans bord. Les présentations à part placent leurs textes ailleurs.
   const isBorderless =
     shown.border_color === "borderless" &&
@@ -313,7 +323,9 @@ export async function readCardDetails(
     const whole = await readArt(face.image_uris?.png, options);
     const layout = isBorderless ? "fullArt" : "token";
     const boxes = sceneBoxes({ layout, isBorderless, rules: main.rules, flavor: main.flavor });
-    return whole && wholeArt(whole, boxes).catch(() => null);
+    // Un nom de série se double du vrai nom, juste dessous.
+    const second = (englishPrint ?? shown)?.flavor_name ? SECOND_NAME : null;
+    return whole && wholeArt(whole, boxes, second).catch(() => null);
   }
   /** Un scan provisoire est petit et parfois mal découpé : le même numéro en anglais le remplace. */
   async function sharpArt() {
