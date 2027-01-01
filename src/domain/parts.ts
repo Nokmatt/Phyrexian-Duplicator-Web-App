@@ -14,12 +14,14 @@ export const PARTS = [
   "frame",
   "line",
   "art",
+  "secondBar",
   "crown",
   "nameBar",
   "typeBar",
   "textBox",
   "statsBox",
   "name",
+  "secondName",
   "cost",
   "type",
   "symbol",
@@ -94,6 +96,7 @@ export const hasStamp = ({
 /** Cet élément a-t-il un sens sur cette carte ? Un texte vide reste dans la liste : on l'y remplit. */
 export function isUsed(scene: Scene, part: Part): boolean {
   if (part === "crown") return scene.hasCrown;
+  if (part === "secondBar" || part === "secondName") return scene.secondName.trim() !== "";
   if (part === "stamp") return hasStamp(scene);
   if (part === "statsBox") return scene.stats !== "";
   if (isOverArt(scene)) {

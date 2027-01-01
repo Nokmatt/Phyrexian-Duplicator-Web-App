@@ -98,6 +98,7 @@ const SceneSchema = v.object({
   isInverted: v.optional(v.boolean(), false),
   rarity: v.optional(v.picklist(RARITIES), "common"),
   name: text(SCENE_LIMITS.name),
+  secondName: v.optional(text(SCENE_LIMITS.secondName), ""),
   cost: text(SCENE_LIMITS.cost),
   typeText: text(SCENE_LIMITS.typeText),
   rules: text(SCENE_LIMITS.rules),

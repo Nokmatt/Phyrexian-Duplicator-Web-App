@@ -290,7 +290,7 @@ test("62 E1+E2 : une carte existante sert de départ sans deck, avec ses deux fa
   // Aucune carte ne s'appelle ainsi, mais un jeton oui.
   await from.fill("Treasure");
   await from.press("Enter");
-  await expect(field(page, "Ligne de type")).toHaveValue("Token Artifact — Treasure");
+  await expect(field(page, "Ligne de type")).toHaveValue("Artefact-jeton : trésor");
 });
 
 test("83 E1 : « Texte anglais » reprend la carte en anglais, sans avertissement", async ({
@@ -502,4 +502,30 @@ test("97 E1+E2+E3 : un jeton, une saga et un terrain de base ont leur vrai dessi
   await field(page, "Ligne de type").fill("Terrain de base : forêt");
   await page.getByRole("button", { name: "Texte", exact: true }).first().waitFor();
   await expect.poll(drawn).not.toBe(land);
+});
+
+test("102 E1+E2+E3 : une carte rebaptisée garde son vrai nom dessous, et dans la bibliothèque", async ({
+  page,
+}) => {
+  await mock(page, { look: { frame: "2015", flavor_name: "L'Anneau des rois" } });
+  await page.goto("/incubator");
+  await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
+  await page.getByRole("button", { name: "Reprendre" }).click();
+  await expect(field(page, "Nom")).toHaveValue("L'Anneau des rois");
+  const second = field(page, "Second nom (facultatif)");
+  await expect(second).toHaveValue("Anneau solaire");
+
+  // Son bandeau et son texte sont deux calques ; vidé, les deux disparaissent.
+  const layer = page.getByRole("button", { name: "Second nom", exact: true });
+  const bar = page.getByRole("button", { name: "Contour du second nom", exact: true });
+  await expect(layer).toBeVisible();
+  await expect(bar).toBeVisible();
+  await second.fill("");
+  await expect(layer).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+
+  await field(page, "Nom").fill("Mon titre");
+  await second.fill("Vrai nom");
+  await page.getByRole("button", { name: "Garder sans l'ajouter" }).click();
+  await expect(page.getByRole("heading", { name: "Vrai nom" })).toBeVisible();
 });

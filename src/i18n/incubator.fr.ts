@@ -77,6 +77,8 @@ export type IncubatorTexts = {
       | "art"
       | "crown"
       | "nameBar"
+      | "secondBar"
+      | "secondName"
       | "typeBar"
       | "textBox"
       | "statsBox"
@@ -110,7 +112,10 @@ export type IncubatorTexts = {
     undo: string;
     redo: string;
     empty: string;
-    fields: Record<"cost" | "typeText" | "rules" | "flavor" | "stats" | "artist", string>;
+    fields: Record<
+      "secondName" | "cost" | "typeText" | "rules" | "flavor" | "stats" | "artist",
+      string
+    >;
     rulesHint: string;
     loyalty: string;
     defense: string;
@@ -300,6 +305,8 @@ export const incubatorFr: IncubatorTexts = {
       art: "Illustration",
       crown: "Couronne",
       nameBar: "Contour du nom",
+      secondBar: "Contour du second nom",
+      secondName: "Second nom",
       typeBar: "Contour du type",
       textBox: "Fond du texte",
       statsBox: "Contour de la force",
@@ -395,6 +402,7 @@ export const incubatorFr: IncubatorTexts = {
     redo: "Rétablir",
     empty: "Vider",
     fields: {
+      secondName: "Second nom (facultatif)",
       cost: "Coût de mana",
       typeText: "Ligne de type",
       rules: "Texte de règles",

@@ -47,6 +47,8 @@ export type Scene = {
   isInverted: boolean;
   rarity: Rarity;
   name: string;
+  /** Le vrai nom d'une carte qui en porte un autre, en petit sous le titre. Vide : un seul nom. */
+  secondName: string;
   cost: string;
   typeText: string;
   rules: string;
@@ -92,6 +94,7 @@ export const EMPTY_SCENE: Scene = {
   isInverted: false,
   rarity: "common",
   name: "",
+  secondName: "",
   cost: "",
   typeText: "",
   rules: "",
@@ -113,6 +116,7 @@ export const MIN_ZOOM = 0.3;
 /** Longueurs admises, pour l'écran comme pour un fichier importé. */
 export const SCENE_LIMITS = {
   name: 100,
+  secondName: 100,
   cost: 60,
   typeText: 100,
   rules: 1500,
@@ -214,6 +218,16 @@ export const hasText = ({ rules = "", flavor = "" }: Partial<Pick<Scene, "rules"
 /** Un planeswalker : ses coûts pendent à gauche du texte, et sa loyauté a son propre écusson. */
 export const isWalker = ({ layout, stats = "", rules = "" }: Placed): boolean =>
   layout !== "column" && !stats.includes("/") && hasLoyaltyCost(rules);
+/** Une carte rebaptisée reste connue sous son vrai nom. */
+export const cardName = ({ name, secondName }: Pick<Scene, "name" | "secondName">): string =>
+  secondName.trim() || name.trim();
+
+/** Le petit bandeau du second nom, pendu sous celui du nom. */
+export function secondNameBox(scene: Placed): Box {
+  const { name } = sceneBoxes(scene);
+  return { x: name.x + 55, y: name.y + name.height, width: name.width - 110, height: 82 };
+}
+
 /** L'illustration passe sous les bandeaux et les textes : ni plaque, ni filet autour d'elle. */
 export const isOverArt = ({ layout }: Pick<Scene, "layout">): boolean =>
   layout === "fullArt" || layout === "token";

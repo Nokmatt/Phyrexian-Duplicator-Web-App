@@ -59,6 +59,7 @@ const Raw = v.object({
   border_color: Text,
   released_at: Text,
   flavor_name: Text,
+  promo_types: v.optional(v.nullable(v.array(v.string()))),
   full_art: v.optional(v.boolean()),
   frame_effects: v.optional(v.array(v.string())),
   security_stamp: Text,
@@ -75,6 +76,8 @@ export type DetailsOptions = LookupOptions & {
 
 /** Ce qui est imprimé sur une face, pour la redessiner. */
 export type CardDetails = {
+  /** Le nom écrit en grand, quand la carte en porte un autre que le sien. */
+  title?: string | undefined;
   name: string;
   cost: string;
   typeText: string;
@@ -242,7 +245,8 @@ export async function readCardDetails(
   const cost = face.mana_cost ?? "";
   // Scryfall décrit mieux le dessin du tirage anglais de même numéro.
   const { set, collector_number } = shown;
-  const isOther = shown.border_color === "borderless" && shown.lang !== "en";
+  const isSpecial = shown.border_color === "borderless" || (shown.promo_types ?? []).length > 0;
+  const isOther = isSpecial && shown.lang !== "en";
   const englishPrint =
     isOther && set && collector_number && !withoutArt
       ? await collect({ set, collector_number }).catch(() => null)
@@ -259,6 +263,7 @@ export async function readCardDetails(
     (shown.released_at ?? "") > WIDE_TOKENS;
   const details: CardDetails = {
     name: main.name || name,
+    title: (englishPrint ?? shown).flavor_name ?? undefined,
     cost,
     typeText: main.typeText,
     rules: [

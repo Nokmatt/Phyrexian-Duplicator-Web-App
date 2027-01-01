@@ -25,6 +25,7 @@ import { LOW_DPI, printDpi } from "../domain/resolution.ts";
 import {
   ART_LIMITS,
   artResolution,
+  cardName,
   EMPTY_SCENE,
   isOverArt,
   MAX_ZOOM,
@@ -308,7 +309,7 @@ export function SceneForm({
   const exportCard = async () => {
     try {
       const { images, arts, ...scenes } = await render();
-      const name = history.present.scene.name.trim() || texts.types[type];
+      const name = cardName(history.present.scene) || texts.types[type];
       const typeLine = CREATION_TYPES[type];
       downloadFile(await cardFile({ name, typeLine, ...scenes }, images, arts), `${name}.json`);
       onFileError(false);
@@ -319,7 +320,7 @@ export function SceneForm({
 
   const save = async (toDeck: boolean) => {
     const isSaved = await onSave({
-      name: history.present.scene.name,
+      name: cardName(history.present.scene),
       typeLine: CREATION_TYPES[type],
       quantity: toDeck ? quantity : null,
       render,
@@ -338,7 +339,10 @@ export function SceneForm({
 
   const statsLabel =
     type === "planeswalkers" ? t.loyalty : type === "battles" ? t.defense : t.fields.stats;
-  const input = (key: "name" | "cost" | "typeText" | "stats" | "artist", placeholder = "") => (
+  const input = (
+    key: "name" | "secondName" | "cost" | "typeText" | "stats" | "artist",
+    placeholder = "",
+  ) => (
     <label data-part={key === "typeText" ? "type" : key}>
       <span>{key === "name" ? texts.name : key === "stats" ? statsLabel : t.fields[key]}</span>
       <input
@@ -578,6 +582,7 @@ export function SceneForm({
           {input("name")}
           {input("cost", "2RR")}
         </div>
+        {input("secondName")}
         <div className={styles.pair}>
           <TypeSelect
             onChange={(next) => {
@@ -611,12 +616,13 @@ export function SceneForm({
         <CardSource
           card={source}
           face={isBack ? 1 : sourceFace}
-          name={scene.name}
+          name={cardName(scene)}
           onArt={(image, artist) => void chooseArt(image, artist.slice(0, SCENE_LIMITS.artist))}
           onTexts={({ name, typeText, rules, flavor }) =>
             act((side) => ({
               ...side,
-              name: name.slice(0, SCENE_LIMITS.name),
+              // Le titre choisi reste : c'est le vrai nom qui change de langue.
+              [side.secondName ? "secondName" : "name"]: name.slice(0, SCENE_LIMITS.name),
               typeText: typeText.slice(0, SCENE_LIMITS.typeText),
               rules: rules.slice(0, SCENE_LIMITS.rules),
               flavor: flavor.slice(0, SCENE_LIMITS.flavor),

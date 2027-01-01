@@ -49,12 +49,21 @@ const WITH_CONTENT: ReadonlySet<Part> = new Set([
   "cost",
   "type",
   "symbol",
+  "secondName",
   "text",
   "stats",
   "artist",
 ]);
 /** Ceux-là se dessinent pareil à toute époque. */
-const WITHOUT_ERA: ReadonlySet<Part> = new Set(["art", "cost", "symbol", "crown", "stamp"]);
+const WITHOUT_ERA: ReadonlySet<Part> = new Set([
+  "art",
+  "cost",
+  "symbol",
+  "crown",
+  "stamp",
+  "secondBar",
+  "secondName",
+]);
 const WITHOUT_COLOR: ReadonlySet<Part> = new Set(["art", "cost"]);
 
 type Props = {

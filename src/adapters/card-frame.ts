@@ -15,6 +15,7 @@ import {
   sagaChapters,
   sceneBoxes,
   sceneColor,
+  secondNameBox,
   splitColors,
 } from "../domain/scene.ts";
 import {
@@ -32,6 +33,7 @@ export const FRAME_PARTS = [
   "frame",
   "line",
   "crown",
+  "secondBar",
   "nameBar",
   "typeBar",
   "textBox",
@@ -423,6 +425,30 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     below.fill(rectangle(art, 1));
   }
 
+  if (part === "secondBar") {
+    const { x, y, width, height } = secondNameBox(scene);
+    const shape = new Path2D();
+    // Le bas est plus court que le haut : un quart de cercle creusé de chaque côté.
+    shape.moveTo(x, y);
+    shape.lineTo(x + width, y);
+    shape.lineTo(x + width, y + 14);
+    shape.quadraticCurveTo(x + width - 68, y + 14, x + width - 68, y + height);
+    shape.lineTo(x + 68, y + height);
+    shape.quadraticCurveTo(x + 68, y + 14, x, y + 14);
+    shape.closePath();
+    const own = partStyle(scene, part).color;
+    const fill = above.createLinearGradient(x, 0, x + width, 0);
+    const [edge, middle] = [own ?? "rgb(14 12 14 / 78%)", own ?? "rgb(14 12 14 / 94%)"];
+    for (const [stop, color] of [edge, middle, middle, edge].entries())
+      fill.addColorStop([0, 0.25, 0.75, 1][stop] ?? 1, color);
+    above.fillStyle = fill;
+    above.fill(shape);
+    outline(above, shape, 15);
+    above.lineWidth = 10;
+    above.strokeStyle = tone(above, "line");
+    above.stroke(shape);
+    return canvas;
+  }
   if (part === "crown") {
     const shape = crown(name, isFull ? name.y + name.height + LINE + 17 : CROWN_FOOT);
     if (!isFull) {
@@ -507,7 +533,8 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     // Le papier garde le grain du cadre, en demi-teinte.
     above.save();
     above.globalCompositeOperation = "soft-light";
-    above.globalAlpha = grain;
+    // Les vagues du bleu teintent plus que les autres matières.
+    above.globalAlpha = main.grain === "water" ? grain / 3 : grain;
     lay(above, path);
     above.restore();
   };

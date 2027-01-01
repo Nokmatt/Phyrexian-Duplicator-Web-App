@@ -37,6 +37,10 @@ async function readSide(
     if (text) scene[key] = text.slice(0, SCENE_LIMITS[key]);
   }
   // Un terrain enchantement ou artefact garde la pierre des terrains.
+  if (details?.title) {
+    scene.secondName = scene.name;
+    scene.name = details.title.slice(0, SCENE_LIMITS.name);
+  }
   if (/\bland\b/i.test(card.typeLine ?? "") && cardGroup(card.typeLine) !== "creatures")
     scene.color = "land";
   if (details?.isTall) scene.layout = "column";

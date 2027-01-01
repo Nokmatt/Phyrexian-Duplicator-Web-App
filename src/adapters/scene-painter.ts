@@ -37,6 +37,7 @@ import {
   type Scene,
   sagaChapters,
   sceneBoxes,
+  secondNameBox,
 } from "../domain/scene.ts";
 import { markOf, markRarity } from "../domain/set-mark.ts";
 import { costShield, type FramePart, frameMaterial, framePart, metal, WELL } from "./card-frame.ts";
@@ -178,6 +179,13 @@ const linear = (value: number) => ((value / 255 + 0.055) / 1.055) ** 2.4;
 const luminance = (red: number, green: number, blue: number) =>
   0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
 
+type Pen = {
+  face: string;
+  isOld: boolean;
+  narrow: number;
+  caps: CanvasFontVariantCaps;
+  italic: boolean;
+};
 type Adventure = NonNullable<ReturnType<typeof adventureOf>>;
 
 export type PaintReport = {
@@ -372,7 +380,7 @@ export function paintScene(
   /** La feuille en cours : la carte, ou une feuille à part pour un élément à demi transparent. */
   let ctx = context;
   const scene = { ...typed };
-  for (const key of ["name", "typeText", "rules", "flavor", "artist"] as const)
+  for (const key of ["name", "secondName", "typeText", "rules", "flavor", "artist"] as const)
     scene[key] = printedText(typed[key]);
   ctx.setTransform(canvas.width / SCENE_SIZE.width, 0, 0, canvas.height / SCENE_SIZE.height, 0, 0);
   // Un bord masqué laisse voir ce qu'il y a dessous, pas le dessin d'avant.
@@ -462,12 +470,12 @@ export function paintScene(
     ctx.shadowOffsetY = isLight ? 4 * scale : 0;
   };
   /** La plume d'un titre selon l'époque de l'élément. */
-  const penOf = (part: "name" | "type" | "stats" | "artist") => {
+  const penOf = (part: "name" | "type" | "stats" | "artist"): Pen => {
     const isOld = !isFull && isOldEra(partEra(scene, part));
     const face = !isOld ? TITLE : part === "name" ? OLD_TITLE : FONT;
     // Le nom d'un jeton s'écrit en petites capitales.
     const caps: CanvasFontVariantCaps = isToken && part === "name" ? "small-caps" : "normal";
-    return { face, isOld, narrow: isOld ? 1 : NARROW, caps };
+    return { face, isOld, narrow: isOld ? 1 : NARROW, caps, italic: false };
   };
   /** Un texte sur une ligne, réduit pour tenir. */
   const line = (
@@ -475,11 +483,11 @@ export function paintScene(
     box: Box,
     sizes: { max: number; min: number },
     color: string,
-    { face, isOld, narrow, caps }: ReturnType<typeof penOf>,
+    { face, isOld, narrow, caps, italic }: Pen,
     align: "left" | "center" = "left",
   ) => {
     const write = (size: number) => {
-      ctx.font = `${size}px "${face}"`;
+      ctx.font = `${italic ? "italic " : ""}${size}px "${face}"`;
       ctx.fontVariantCaps = caps;
     };
     const fitted = fitText(
@@ -903,7 +911,7 @@ export function paintScene(
         };
       },
       room,
-      { max: 74, min: 42, step: 2 },
+      { max: 70, min: 42, step: 2 },
     );
     fits.text = fitted.fits;
     const { size, top, bottom } = fitted;
@@ -1000,6 +1008,14 @@ export function paintScene(
     return { ...artistBox, y: baseline - 38, width: width + 58, height: 50 };
   };
 
+  /** Le vrai nom d'une carte rebaptisée : en italique, au milieu de son bandeau. */
+  const paintSecond = (box: Box): Box => {
+    const room = { ...box, x: box.x + 75, width: box.width - 150 };
+    const pen = { face: FONT, isOld: false, narrow: WIDE, caps: "normal", italic: true } as const;
+    const color = partStyle(scene, "secondName").color ?? "#ffffff";
+    return line(scene.secondName, room, { max: 49, min: 28 }, color, pen, "center").box;
+  };
+
   /** Un élément de matière, sur sa propre feuille. */
   const frame = (part: FramePart, box: Box) => () => {
     const sheet = framePart(part, scene, canvas.width, assets.get(LOGO) ?? null);
@@ -1024,6 +1040,14 @@ export function paintScene(
       }
       case "nameBar":
         return [name, frame(part, name)];
+      case "secondBar": {
+        const box = secondNameBox(scene);
+        return [box, frame(part, box)];
+      }
+      case "secondName": {
+        const box = secondNameBox(scene);
+        return scene.secondName.trim() ? [box, () => paintSecond(box)] : null;
+      }
       case "typeBar":
         return [type, frame(part, type)];
       case "textBox":

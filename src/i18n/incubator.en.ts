@@ -45,6 +45,8 @@ export const incubatorEn: IncubatorTexts = {
       art: "Artwork",
       crown: "Crown",
       nameBar: "Name bar",
+      secondBar: "Second name bar",
+      secondName: "Second name",
       typeBar: "Type bar",
       textBox: "Text background",
       statsBox: "Power box",
@@ -138,6 +140,7 @@ export const incubatorEn: IncubatorTexts = {
     redo: "Redo",
     empty: "Clear",
     fields: {
+      secondName: "Second name (optional)",
       cost: "Mana cost",
       typeText: "Type line",
       rules: "Rules text",
