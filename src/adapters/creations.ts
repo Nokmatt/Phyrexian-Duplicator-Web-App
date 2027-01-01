@@ -302,6 +302,52 @@ const toLine = async ({ images, art, backArt, ...info }: Stored) =>
 export const cardFile = (...[creation, images, arts]: Parameters<typeof saveCreation>) =>
   toLine(newStored(creation, images, arts));
 
+const readLine = (line: string) => {
+  let raw: unknown;
+  try {
+    raw = (JSON.parse(line) as { creation?: unknown }).creation;
+  } catch {
+    return null;
+  }
+  const parsed = v.safeParse(Shared, raw);
+  return parsed.success ? parsed.output : null;
+};
+
+const writeShared = ({ art, backArt, ...rest }: v.InferOutput<typeof Shared>) =>
+  write({
+    ...rest,
+    images: rest.images.map(fromDataUrl),
+    ...(art ? { art: fromDataUrl(art) } : {}),
+    ...(backArt ? { backArt: fromDataUrl(backArt) } : {}),
+  });
+
+/** Les numéros de toutes les créations gardées, même illisibles. */
+export async function storedIds(): Promise<string[]> {
+  const db = await open();
+  const keys = await db.getAllKeys(STORE);
+  db.close();
+  return keys.map(String);
+}
+
+/** Une création en une ligne, images comprises. `null` : elle est illisible. */
+export async function creationLine(id: string): Promise<string | null> {
+  const parsed = v.safeParse(Stored, await readOne(STORE, id));
+  return parsed.success ? toLine(parsed.output) : null;
+}
+
+/** Le numéro et le nom de la création d'une ligne. `null` : la ligne est abîmée. */
+export function checkCreationLine(line: string): Pick<Creation, "id" | "name"> | null {
+  const shared = readLine(line);
+  return shared && { id: shared.id, name: shared.name };
+}
+
+/** Range la création d'une ligne déjà vérifiée. */
+export async function importCreationLine(line: string): Promise<void> {
+  const shared = readLine(line);
+  if (!shared) throw new Error("Ligne de création abîmée");
+  await writeShared(shared);
+}
+
 /** Dans un fichier de deck, chaque création occupe une ligne après celle du deck. */
 const LINE_START = '\n{"creation":';
 
@@ -333,24 +379,12 @@ export async function importCreations(lines: string[]): Promise<string[]> {
   const ids: string[] = [];
   const known = new Set((await readCreations()).map(({ id }) => id));
   for (const line of lines) {
-    let raw: unknown;
-    try {
-      raw = (JSON.parse(line) as { creation?: unknown }).creation;
-    } catch {
-      continue;
-    }
-    const parsed = v.safeParse(Shared, raw);
-    if (!parsed.success) continue;
-    ids.push(parsed.output.id);
+    const shared = readLine(line);
+    if (!shared) continue;
+    ids.push(shared.id);
     // Déjà là : un fichier venu d'ailleurs ne remplace jamais une création de la personne.
-    if (known.has(parsed.output.id)) continue;
-    const { art, backArt, ...rest } = parsed.output;
-    await write({
-      ...rest,
-      images: rest.images.map(fromDataUrl),
-      ...(art ? { art: fromDataUrl(art) } : {}),
-      ...(backArt ? { backArt: fromDataUrl(backArt) } : {}),
-    });
+    if (known.has(shared.id)) continue;
+    await writeShared(shared);
   }
   return ids;
 }

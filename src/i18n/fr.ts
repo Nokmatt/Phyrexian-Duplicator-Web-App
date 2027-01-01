@@ -14,8 +14,12 @@ export type LibraryError =
   | "libraryFull"
   | "quota"
   | "tooLarge"
+  | "tooManyDecks"
+  | "truncated"
   | "unavailable"
-  | "unknownVersion";
+  | "unknownVersion"
+  | "vaultInvalid"
+  | "vaultTooLarge";
 export type Texts = {
   layout: {
     brand: string;
@@ -292,6 +296,17 @@ export type Texts = {
     deletePrompt: (name: string) => string;
     export: string;
     import: string;
+    vault: {
+      exportAll: string;
+      saving: string;
+      restoring: string;
+      saved: (decks: number, cards: number) => string;
+      missing: (count: number) => string;
+      unsaved: string;
+      added: (decks: number, cards: number) => string;
+      present: (decks: number, cards: number) => string;
+      partial: string;
+    };
     renamed: string;
     duplicated: (name: string) => string;
     deleted: string;
@@ -870,8 +885,13 @@ export const fr = {
       libraryFull: "La limite de 200 decks est atteinte. Supprime un deck, puis réessaie.",
       quota: "Il n'y a plus de place sur cet appareil. Rien n'a été enregistré.",
       tooLarge: "Fichier trop gros : 1 000 000 caractères au maximum.",
+      tooManyDecks:
+        "Vault aurait plus de 200 decks. Supprimes-en, puis réessaie. Rien n'a été importé.",
+      truncated: "Fichier incomplet : il manque des decks ou des cartes. Rien n'a été importé.",
       unavailable: "Les decks enregistrés sont indisponibles. Rien n'a été changé.",
       unknownVersion: "Version de fichier inconnue. Rien n'a été importé.",
+      vaultInvalid: "Sauvegarde refusée : le fichier est abîmé. Rien n'a été importé.",
+      vaultTooLarge: "La sauvegarde dépasse 2 Go : rien n'a été enregistré ni importé.",
     },
     corrupt: "Deck illisible",
     corruptSaved: "Enregistré, mais illisible : il est conservé et ne bloque pas les autres.",
@@ -883,6 +903,22 @@ export const fr = {
     deletePrompt: (name: string) => `Supprimer « ${name} » ? Cette action est définitive.`,
     export: "Exporter",
     import: "Importer",
+    vault: {
+      exportAll: "Tout exporter",
+      saving: "Sauvegarde de Vault",
+      restoring: "Lecture du fichier",
+      saved: (decks: number, cards: number) =>
+        `Sauvegarde créée : ${plural(decks, "deck", "decks")} et ${plural(cards, "carte", "cartes")}.`,
+      missing: (count: number) =>
+        `${plural(count, "élément illisible ou trop gros n'y est pas", "éléments illisibles ou trop gros n'y sont pas")}.`,
+      unsaved: "Le deck en cours n'y est pas : enregistre-le d'abord dans Vault.",
+      added: (decks: number, cards: number) =>
+        `Ajouté : ${plural(decks, "deck", "decks")} et ${plural(cards, "carte", "cartes")}.`,
+      present: (decks: number, cards: number) =>
+        `Déjà là : ${plural(decks, "deck", "decks")} et ${plural(cards, "carte", "cartes")}.`,
+      partial:
+        "L'import s'est arrêté avant la fin, sans doute par manque de place. Libères-en, puis importe à nouveau ce fichier : rien ne sera doublé.",
+    },
     renamed: "Deck renommé.",
     duplicated: (name: string) => `Copie créée : ${name}.`,
     deleted: "Deck supprimé.",

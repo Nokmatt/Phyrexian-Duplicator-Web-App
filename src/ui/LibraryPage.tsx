@@ -17,12 +17,14 @@ import { useTexts } from "../i18n/language.ts";
 import arrange from "./ArrangeBar.module.css";
 import { Confirm, closeOnEscape, useBorrowedFocus } from "./Confirm.tsx";
 import { type DeckAction, DeckRow } from "./DeckRow.tsx";
-import { downloadFile } from "./download.ts";
+import { downloadBlob, downloadFile } from "./download.ts";
 import { ActionIcon } from "./icons.tsx";
 import styles from "./LibraryPage.module.css";
 import { LoadingBar } from "./LoadingBar.tsx";
 import { PageTitle } from "./PageTitle.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
+
+type Progress = (value: number, name: string) => void;
 
 /** En dessous, tout se voit d'un coup d'œil : le champ de recherche ne ferait que gêner. */
 const SEARCH_FROM = 6;
@@ -50,6 +52,9 @@ export function LibraryPage() {
   const [order, setOrder] = useState<"date" | "name">("date");
   const [message, setMessage] = useState<Message>(null);
   const [pending, setPending] = useState<Pending>(null);
+  /** La sauvegarde ou l'import en cours, de 0 à 1. */
+  const [work, setWork] = useState<{ label: string; value: number; name: string } | null>(null);
+  const creations = useCreationsStore((state) => state.creations);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
@@ -64,6 +69,8 @@ export function LibraryPage() {
       const suggested = suggestedDeckNameFromText(useDeckStore.getState().text);
       setName((current) => current || suggested);
       await refresh();
+      // « Tout exporter » sert aussi à qui n'a que des cartes.
+      if (!useCreationsStore.getState().creations) await useCreationsStore.getState().load();
     })();
   }, [loadProject, refresh]);
 
@@ -133,7 +140,53 @@ export function LibraryPage() {
     else fail(result.reason);
   }
 
+  /** Montre l'avancement, et rend les boutons même si le travail échoue. */
+  async function working(label: string, task: (show: Progress) => Promise<void>) {
+    setMessage(null);
+    setWork({ label, value: 0, name: "" });
+    try {
+      await task((value, current) => setWork({ label, value, name: current }));
+    } catch {
+      fail("unavailable");
+    } finally {
+      setWork(null);
+    }
+  }
+
+  const exportAll = () =>
+    working(texts.vault.saving, async (show) => {
+      const { saveVault, vaultFileName } = await import("../adapters/vault-file.ts");
+      const now = new Date();
+      const result = await saveVault(now.toISOString(), show);
+      if (result.kind !== "ok") return fail(result.kind);
+      downloadBlob(result.file, vaultFileName(now));
+      const current = snapshotFromState(useDeckStore.getState());
+      const isKept = isEmptyDeck(current) || (await projectStore.isInLibrary(current));
+      const parts = [
+        texts.vault.saved(result.decks, result.cards),
+        result.missing > 0 && texts.vault.missing(result.missing),
+        !isKept && texts.vault.unsaved,
+      ];
+      setMessage({ kind: "done", text: parts.filter(Boolean).join(" ") });
+    });
+
+  const importVault = (file: File) =>
+    working(texts.vault.restoring, async (show) => {
+      const { restoreVault } = await import("../adapters/vault-file.ts");
+      const result = await restoreVault(file, texts.copyWord, show);
+      if (!("added" in result))
+        return fail(result.kind === "invalid" ? "vaultInvalid" : result.kind);
+      await useCreationsStore.getState().load();
+      const { added, present } = result;
+      const counts = `${texts.vault.added(added.decks, added.cards)} ${texts.vault.present(present.decks, present.cards)}`;
+      await succeed(counts);
+      if (result.kind === "partial")
+        setMessage({ kind: "error", text: `${texts.vault.partial} ${counts}` });
+    });
+
   async function importFile(file: File) {
+    if (await (await import("../adapters/vault-file.ts")).isVaultFile(file))
+      return importVault(file);
     if (file.size > MAX_DECK_FILE_BYTES) return fail("tooLarge");
     let text: string;
     try {
@@ -217,10 +270,16 @@ export function LibraryPage() {
     <>
       <PageTitle slogan={texts.slogan} title={texts.title} tool="decks">
         <div className={styles.tools}>
-          <button onClick={() => fileInput.current?.click()} type="button">
+          <button disabled={work !== null} onClick={() => fileInput.current?.click()} type="button">
             <ActionIcon action="import" />
             {texts.import}
           </button>
+          {(all.length > 0 || (creations ?? []).length > 0) && (
+            <button disabled={work !== null} onClick={() => void exportAll()} type="button">
+              <ActionIcon action="export" />
+              {texts.vault.exportAll}
+            </button>
+          )}
           <input
             accept=".json,application/json"
             className={styles.file}
@@ -270,6 +329,7 @@ export function LibraryPage() {
         </div>
       )}
 
+      {work && <LoadingBar detail={work.name} label={work.label} value={work.value} />}
       <p className={styles.message} data-kind={message?.kind} role="status">
         {message?.text}
       </p>

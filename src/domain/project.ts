@@ -292,30 +292,30 @@ export function reuseCards<E extends { line: DeckLine; card: Card | null }>(
   });
 }
 
-/** Même contenu : liste, cartes trouvées et quantités. La date ne compte pas. */
-export function isSameDeck(a: StoredDeckSnapshot, b: StoredDeckSnapshot): boolean {
-  const key = ({ text, status, entries, printChoices }: StoredDeckSnapshot) =>
-    JSON.stringify([
-      text,
-      status,
-      entries.map(({ line, card, fallback, lastNonZero, alternates, copyChoices, onlyFace }) => [
-        line.line,
-        line.quantity,
-        line.name,
-        line.section,
-        line.set ?? null,
-        line.number ?? null,
-        card?.id ?? null,
-        fallback,
-        lastNonZero ?? null,
-        alternates?.map(({ id }) => id) ?? null,
-        copyChoices ?? null,
-        onlyFace ?? null,
-      ]),
-      normalizePrintChoices(
-        printChoices,
-        entries.map((entry) => entry.line),
-      ),
-    ]);
-  return key(a) === key(b);
-}
+/** Le contenu d'un deck : liste, cartes trouvées et quantités. La date ne compte pas. */
+export const deckKey = ({ text, status, entries, printChoices }: StoredDeckSnapshot): string =>
+  JSON.stringify([
+    text,
+    status,
+    entries.map(({ line, card, fallback, lastNonZero, alternates, copyChoices, onlyFace }) => [
+      line.line,
+      line.quantity,
+      line.name,
+      line.section,
+      line.set ?? null,
+      line.number ?? null,
+      card?.id ?? null,
+      fallback,
+      lastNonZero ?? null,
+      alternates?.map(({ id }) => id) ?? null,
+      copyChoices ?? null,
+      onlyFace ?? null,
+    ]),
+    normalizePrintChoices(
+      printChoices,
+      entries.map((entry) => entry.line),
+    ),
+  ]);
+
+export const isSameDeck = (a: StoredDeckSnapshot, b: StoredDeckSnapshot): boolean =>
+  deckKey(a) === deckKey(b);

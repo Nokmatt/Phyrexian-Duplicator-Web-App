@@ -325,8 +325,13 @@ export const en: Texts = {
       libraryFull: "The limit of 200 decks is reached. Delete a deck, then try again.",
       quota: "There is no space left on this device. Nothing was saved.",
       tooLarge: "File too large: 1,000,000 characters maximum.",
+      tooManyDecks:
+        "Vault would hold more than 200 decks. Delete some, then try again. Nothing was imported.",
+      truncated: "Incomplete file: decks or cards are missing. Nothing was imported.",
       unavailable: "Saved decks are unavailable. Nothing was changed.",
       unknownVersion: "Unknown file version. Nothing was imported.",
+      vaultInvalid: "Backup rejected: the file is damaged. Nothing was imported.",
+      vaultTooLarge: "The backup is over 2 GB: nothing was saved or imported.",
     },
     corrupt: "Unreadable deck",
     corruptSaved: "Saved, but unreadable: it is kept and does not block the others.",
@@ -338,6 +343,22 @@ export const en: Texts = {
     deletePrompt: (name: string) => `Delete “${name}”? This cannot be undone.`,
     export: "Export",
     import: "Import",
+    vault: {
+      exportAll: "Export all",
+      saving: "Backing up Vault",
+      restoring: "Reading the file",
+      saved: (decks, cards) =>
+        `Backup created: ${plural(decks, "deck", "decks")} and ${plural(cards, "card", "cards")}.`,
+      missing: (count) =>
+        `${plural(count, "unreadable or oversized item is", "unreadable or oversized items are")} not in it.`,
+      unsaved: "The current deck is not in it: save it to Vault first.",
+      added: (decks, cards) =>
+        `Added: ${plural(decks, "deck", "decks")} and ${plural(cards, "card", "cards")}.`,
+      present: (decks, cards) =>
+        `Already here: ${plural(decks, "deck", "decks")} and ${plural(cards, "card", "cards")}.`,
+      partial:
+        "The import stopped before the end, probably for lack of space. Free some, then import this file again: nothing will be duplicated.",
+    },
     renamed: "Deck renamed.",
     duplicated: (name: string) => `Copy created: ${name}.`,
     deleted: "Deck deleted.",
