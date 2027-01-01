@@ -20,6 +20,7 @@ import {
   SCENE_LAYOUTS,
   SCENE_LIMITS,
   SCENE_SIZE,
+  SIDE_MARKS,
 } from "../domain/scene.ts";
 import { forget, showAs, shownUrl } from "./creation-urls.ts";
 import { keepStorage } from "./keep-storage.ts";
@@ -100,6 +101,9 @@ const SceneSchema = v.object({
   rarity: v.optional(v.picklist(RARITIES), "common"),
   name: text(SCENE_LIMITS.name),
   secondName: v.optional(text(SCENE_LIMITS.secondName), ""),
+  sideMark: v.optional(v.nullable(v.picklist(SIDE_MARKS)), null),
+  otherFace: v.optional(text(SCENE_LIMITS.otherFace), ""),
+  colorDot: v.optional(text(SCENE_LIMITS.colorDot), ""),
   cost: text(SCENE_LIMITS.cost),
   typeText: text(SCENE_LIMITS.typeText),
   rules: text(SCENE_LIMITS.rules),

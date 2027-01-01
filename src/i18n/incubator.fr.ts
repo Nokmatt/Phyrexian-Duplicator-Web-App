@@ -96,6 +96,9 @@ export type IncubatorTexts = {
       | "nameBar"
       | "secondBar"
       | "secondName"
+      | "sideMark"
+      | "otherFace"
+      | "colorDot"
       | "typeBar"
       | "textBox"
       | "statsBox"
@@ -130,7 +133,15 @@ export type IncubatorTexts = {
     redo: string;
     empty: string;
     fields: Record<
-      "secondName" | "cost" | "typeText" | "rules" | "flavor" | "stats" | "artist",
+      | "secondName"
+      | "otherFace"
+      | "colorDot"
+      | "cost"
+      | "typeText"
+      | "rules"
+      | "flavor"
+      | "stats"
+      | "artist",
       string
     >;
     rulesHint: string;
@@ -180,6 +191,23 @@ export type IncubatorTexts = {
     split: string;
     secondTint: string;
     crown: string;
+    sideMark: string;
+    noSide: string;
+    sideMarks: Record<
+      | "triangle"
+      | "back"
+      | "modalFront"
+      | "modalBack"
+      | "sun"
+      | "moon"
+      | "compass"
+      | "land"
+      | "spark"
+      | "flame"
+      | "fanClosed"
+      | "fanOpen",
+      string
+    >;
     borderless: string;
     inverted: string;
     rarity: string;
@@ -326,6 +354,9 @@ export const incubatorFr: IncubatorTexts = {
       nameBar: "Contour du nom",
       secondBar: "Contour du second nom",
       secondName: "Second nom",
+      sideMark: "Flèche de double face",
+      otherFace: "Rappel de l'autre face",
+      colorDot: "Pastille de couleur",
       typeBar: "Contour du type",
       textBox: "Fond du texte",
       statsBox: "Contour de la force",
@@ -438,6 +469,8 @@ export const incubatorFr: IncubatorTexts = {
     empty: "Vider",
     fields: {
       secondName: "Second nom (facultatif)",
+      otherFace: "Rappel de l'autre face",
+      colorDot: "Pastille de couleur",
       cost: "Coût de mana",
       typeText: "Ligne de type",
       rules: "Texte de règles",
@@ -495,6 +528,22 @@ export const incubatorFr: IncubatorTexts = {
     split: "Deux couleurs",
     secondTint: "Couleur de droite",
     crown: "Couronne de légende",
+    sideMark: "Carte double face",
+    noSide: "Une seule face",
+    sideMarks: {
+      triangle: "Flèche, recto",
+      back: "Flèche, verso",
+      modalFront: "Deux faces au choix, recto",
+      modalBack: "Deux faces au choix, verso",
+      sun: "Soleil, recto",
+      moon: "Lune, verso",
+      compass: "Boussole, recto",
+      land: "Montagne, verso",
+      spark: "Étincelle, recto",
+      flame: "Flamme, verso",
+      fanClosed: "Éventail fermé, recto",
+      fanOpen: "Éventail ouvert, verso",
+    },
     borderless: "Sans bord",
     inverted: "Cadre sombre",
     rarity: "Rareté",

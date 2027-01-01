@@ -51,6 +51,9 @@ const WITH_CONTENT: ReadonlySet<Part> = new Set([
   "type",
   "symbol",
   "secondName",
+  "sideMark",
+  "otherFace",
+  "colorDot",
   "text",
   "stats",
   "artist",
@@ -64,6 +67,9 @@ const WITHOUT_ERA: ReadonlySet<Part> = new Set([
   "stamp",
   "secondBar",
   "secondName",
+  "sideMark",
+  "otherFace",
+  "colorDot",
 ]);
 
 type Props = {

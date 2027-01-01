@@ -26,28 +26,43 @@ import {
   artCrop,
   type Box,
   basicSymbol,
+  dotColors,
   type Era,
   hasLoyalty,
   isDarkPart,
   isExtended,
+  isModalSide,
   isOldEra,
   isOverArt,
   isSideways,
   isWalker,
+  markSpot,
+  otherFaceBox,
   type Rarity,
   SCENE_SIZE,
   type Scene,
   sagaChapters,
   sceneBoxes,
+  sceneColor,
   secondNameBox,
   sheetSize,
   uprightBox,
   uprightPoint,
 } from "../domain/scene.ts";
 import { markOf, markRarity } from "../domain/set-mark.ts";
-import { costShield, type FramePart, frameMaterial, framePart, metal, WELL } from "./card-frame.ts";
+import {
+  costShield,
+  type FramePart,
+  frameMaterial,
+  framePart,
+  metal,
+  rightSide,
+  tagColor,
+  WELL,
+} from "./card-frame.ts";
 import { mixed } from "./card-material.ts";
 import { readSetSymbol } from "./set-symbol.ts";
+import { drawDot, drawMark, MARK_RADIUS } from "./side-mark.ts";
 import { sitePath } from "./site-path.ts";
 import {
   bareSymbol,
@@ -145,7 +160,7 @@ export async function loadSceneAssets(scene: Scene): Promise<SceneAssets> {
   if (isOldEra(partEra(scene, "name"))) await loadOldTitle();
   const setCode = markOf(scene);
   const text =
-    `${readCost(scene.cost) ?? ""}${scene.rules}${scene.flavor}${basicSymbol(scene) ?? ""}`.toUpperCase();
+    `${readCost(scene.cost) ?? ""}${scene.otherFace}${scene.rules}${scene.flavor}${basicSymbol(scene) ?? ""}`.toUpperCase();
   const codes = [...new Set(text.match(/\{[^{}\s]{1,8}\}/g) ?? [])];
   const placed = scene.layers.flatMap((layer) => (layer.kind === "image" ? [layer.image] : []));
   // Une image retirée de la carte ne reste pas en mémoire.
@@ -790,15 +805,17 @@ export function paintScene(
   const cost = parseManaCost(readCost(scene.cost) ?? "") ?? [];
   const symbolSize = Math.min(72, 620 / Math.max(1, cost.length) - 6);
   const costWidth = isPresent(scene, "cost") ? cost.length * (symbolSize + 6) : 0;
+  // La flèche d'un verso prend le bout droit du bandeau.
+  const costEnd = name.x + name.width - (isShown("sideMark") && scene.sideMark === "back" ? 96 : 0);
   const costBox = {
-    x: name.x + name.width - 28 - costWidth,
+    x: costEnd - 28 - costWidth,
     y: name.y + (name.height - symbolSize) / 2,
     width: costWidth,
     height: symbolSize,
   };
   const paintCost = () => {
     for (const [index, { code }] of cost.entries()) {
-      const x = name.x + name.width - 34 - costWidth + index * (symbolSize + 6) + 6;
+      const x = costEnd - 34 - costWidth + index * (symbolSize + 6) + 6;
       const y = name.y + (name.height - symbolSize) / 2;
       ctx.fillStyle = "#17120f";
       ctx.beginPath();
@@ -841,6 +858,7 @@ export function paintScene(
     size: number,
     /** La largeur où chaque ligne se centre. 0 : à gauche. */
     width = 0,
+    ink = inkOf("text"),
   ) => {
     for (const { pieces, y, width: wide } of placed) {
       const shift = width && (width - wide) / 2;
@@ -856,7 +874,7 @@ export function paintScene(
           continue;
         }
         font(size, { italic: piece.italic });
-        ctx.fillStyle = inkOf("text");
+        ctx.fillStyle = ink;
         ctx.save();
         ctx.translate(x, baseline);
         ctx.scale(WIDE, 1);
@@ -982,22 +1000,51 @@ export function paintScene(
       return undefined;
     }
     const width = text.width - 2 * MARGIN;
-    const room = text.height - 54;
+    const hasOther = isShown("otherFace");
+    const other = otherFaceBox(scene);
+    const room = text.height - 54 - (hasOther && isModalSide(scene.sideMark) ? 70 : 0);
     const firstLine = (height: number) => text.y + 24 + Math.max(0, (room - height) / 2);
     /** Comme sur une vraie carte, la dernière ligne peut passer à côté de la force, pas dessous. */
     const isUnderStats = (placed: TextLine[], from: number, size: number) =>
-      scene.stats !== "" &&
-      placed.some(
-        ({ y, width: wide }) =>
-          from + y + size * 0.9 > stats.y && text.x + MARGIN + wide > stats.x - 14,
-      );
+      placed.some(({ y, width: wide }) => {
+        const [top, bottom, right] = [from + y, from + y + size * 0.9, text.x + MARGIN + wide];
+        return (
+          (scene.stats !== "" && bottom > stats.y && right > stats.x - 14) ||
+          // Ni sous le rappel de l'autre face.
+          (hasOther &&
+            !isModalSide(scene.sideMark) &&
+            bottom > other.y &&
+            top < other.y + other.height &&
+            right > other.x - 14)
+        );
+      });
     const gap = rules.length > 0 && flavor.length > 0 ? 46 : 0;
+    /** Le texte contourne le rappel de l'autre face, et l'étoile d'une bataille. */
+    const corners = [
+      ...(hasOther && !isModalSide(scene.sideMark) ? [other] : []),
+      ...(isSideways(scene) && scene.stats !== "" ? [stats] : []),
+    ];
+    const roomAt = (from: number, size: number) => (y: number) =>
+      corners.reduce(
+        (least, box) =>
+          from + y + size * 0.9 > box.y && from + y < box.y + box.height
+            ? Math.min(least, box.x - 15 - text.x - MARGIN)
+            : least,
+        width,
+      );
     const fitted = fitText(
       (size) => {
-        const top = layoutText(rules, size, width, measure);
-        // Une citation et son auteur se suivent, sans espace entre eux.
-        const bottom = layoutText(flavor, size, width, measure, 0);
-        const height = top.height + gap + bottom.height;
+        const compose = (from: number) => {
+          const top = layoutText(rules, size, roomAt(from, size), measure);
+          // Une citation et son auteur se suivent, sans espace entre eux.
+          const under = from + top.height + gap;
+          const bottom = layoutText(flavor, size, roomAt(under, size), measure, 0);
+          return { top, bottom, height: top.height + gap + bottom.height };
+        };
+        let { top, bottom, height } = compose(firstLine(room));
+        // La hauteur décide où le texte commence, et donc ce qu'il contourne.
+        for (let pass = 0; pass < 3 && corners.length > 0; pass += 1)
+          ({ top, bottom, height } = compose(firstLine(height)));
         const from = firstLine(height);
         return {
           top,
@@ -1116,6 +1163,84 @@ export function paintScene(
     return line(scene.secondName, room, { max: 49, min: 28 }, color, pen, "center").box;
   };
 
+  /** L'autre face, en une étiquette fléchée ou, à droite du texte, par sa force et son endurance. */
+  const paintOther = (box: Box) => (): Box | undefined => {
+    const own = partStyle(scene, "otherFace").color;
+    const { otherFace } = scene;
+    const middle = box.y + box.height / 2;
+    if (!isModalSide(scene.sideMark)) {
+      const { line: edge, paper } = rightSide(scene);
+      const right = text.x + text.width;
+      // Le filet fait une pointe vers l'autre face.
+      const tip = new Path2D();
+      tip.moveTo(right - 3, middle - 48);
+      tip.lineTo(right + 34, middle - 3);
+      tip.lineTo(right - 3, middle + 42);
+      ctx.lineJoin = "miter";
+      ctx.lineWidth = 24;
+      ctx.strokeStyle = INK;
+      ctx.stroke(tip);
+      ctx.lineWidth = 18;
+      ctx.strokeStyle = edge;
+      ctx.stroke(tip);
+      ctx.fillStyle = isDarkPart(scene, "text")
+        ? mixed(paper, "#0e0d11", 0.85)
+        : mixed(paper, edge, 0.06);
+      ctx.fill(tip);
+      ctx.fillRect(right - 8, middle - 44, 8, 84);
+      font(54);
+      ctx.fillStyle = own ?? (isDarkPart(scene, "text") ? "#b9b4b0" : "#55504f");
+      ctx.textAlign = "right";
+      ctx.fillText(otherFace, right - 14, middle + 16);
+      const { width } = ctx.measureText(otherFace);
+      ctx.textAlign = "left";
+      return { x: right - 14 - width, y: box.y, width, height: box.height };
+    }
+    const at = otherFace.indexOf("{");
+    const kind = (at < 0 ? otherFace : otherFace.slice(0, at)).trim();
+    const detail = at < 0 ? "" : otherFace.slice(at).trim();
+    const isFront = scene.sideMark === "modalFront";
+    const isLand = /\bland\b|terrain/i.test(kind);
+    const color = isLand ? "land" : sceneColor({ color: "auto", cost: detail });
+    const fill = own ?? tagColor(color, isFront);
+    const written = luminance(...hexToRgb(fill)) < (isFront ? 0.45 : 0.3) ? "#ffffff" : INK;
+    const { x, y, width, height } = box;
+    const tag = new Path2D();
+    tag.moveTo(x, middle);
+    tag.lineTo(x + 46, y);
+    tag.lineTo(x + width - 52, y);
+    tag.lineTo(x + width, middle);
+    tag.lineTo(x + width - 52, y + height);
+    tag.lineTo(x + 46, y + height);
+    tag.closePath();
+    ctx.lineJoin = "miter";
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = INK;
+    ctx.stroke(tag);
+    ctx.fillStyle = fill;
+    ctx.fill(tag);
+    ctx.fillStyle = written;
+    ctx.beginPath();
+    ctx.moveTo(x + 17, middle);
+    ctx.lineTo(x + 39, middle - 20);
+    ctx.lineTo(x + 39, middle + 20);
+    ctx.fill();
+    const words = readCardText(detail);
+    const measured = words.length > 0 ? layoutText(words, 48, 470, measure) : null;
+    const wide = Math.max(0, ...(measured?.lines ?? []).map((each) => each.width));
+    const end = x + width - 58;
+    const room = { x: x + 52, y, width: end - wide - 20 - (x + 52), height };
+    line(kind, room, { max: 50, min: 26 }, written, {
+      face: TITLE,
+      isOld: false,
+      narrow: NARROW,
+      caps: "normal",
+      italic: false,
+    });
+    if (measured) lines(measured.lines.slice(0, 1), end - wide, middle - 25, 48, 0, written);
+    return box;
+  };
+
   /** Un élément de matière, sur sa propre feuille. */
   const frame = (part: FramePart, box: Box) => () => {
     const sheet = framePart(part, scene, canvas.width, assets.get(LOGO) ?? null);
@@ -1148,6 +1273,34 @@ export function paintScene(
       case "secondName": {
         const box = secondNameBox(scene);
         return scene.secondName.trim() ? [box, () => paintSecond(box)] : null;
+      }
+      case "sideMark": {
+        const { sideMark: mark } = scene;
+        const spot = markSpot(scene);
+        const size = MARK_RADIUS + 3;
+        return mark
+          ? [
+              { x: spot.x - size, y: spot.y - size, width: 2 * size, height: 2 * size },
+              () => {
+                drawMark(ctx, mark, spot, partStyle(scene, part).color);
+                return undefined;
+              },
+            ]
+          : null;
+      }
+      case "colorDot": {
+        const spot = { x: type.x + 56, y: type.y + type.height / 2 };
+        return [
+          { x: spot.x - 28, y: spot.y - 28, width: 56, height: 56 },
+          () => {
+            drawDot(ctx, dotColors(scene), spot, partStyle(scene, part).color);
+            return undefined;
+          },
+        ];
+      }
+      case "otherFace": {
+        const box = otherFaceBox(scene);
+        return [box, paintOther(box)];
       }
       case "typeBar":
         return [type, frame(part, type)];
@@ -1183,6 +1336,12 @@ export function paintScene(
         return scene.artist ? [artistBox, paintArtist] : null;
       case "name": {
         const box = inside(name);
+        if (isShown("sideMark")) {
+          const { x } = markSpot(scene);
+          const end = box.x + box.width;
+          if (scene.sideMark !== "back") box.x = x + 98;
+          box.width = (scene.sideMark === "back" ? x - 84 : end) - box.x;
+        }
         const room = { ...box, width: box.width - (costWidth ? costWidth + 24 : 0) };
         // Le nom d'un jeton est au milieu, en petites capitales.
         const paintToken = () => {
@@ -1210,7 +1369,7 @@ export function paintScene(
           : null;
       }
       case "type": {
-        const x = type.x + 40;
+        const x = type.x + (isShown("colorDot") ? 108 : 40);
         const end = isPresent(scene, "symbol") ? symbolBox.x - 12 : type.x + type.width - 32;
         const room = { ...type, x, width: end - x };
         const words = scene.typeText || labels.type;

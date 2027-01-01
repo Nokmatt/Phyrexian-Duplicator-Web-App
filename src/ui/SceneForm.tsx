@@ -35,6 +35,7 @@ import {
   SCENE_LAYOUTS,
   SCENE_LIMITS,
   type Scene,
+  SIDE_MARKS,
   withStyle,
 } from "../domain/scene.ts";
 import { useIncubatorTexts } from "../i18n/incubator.ts";
@@ -341,7 +342,15 @@ export function SceneForm({
   const statsLabel =
     type === "planeswalkers" ? t.loyalty : type === "battles" ? t.defense : t.fields.stats;
   const input = (
-    key: "name" | "secondName" | "cost" | "typeText" | "stats" | "artist",
+    key:
+      | "name"
+      | "secondName"
+      | "otherFace"
+      | "colorDot"
+      | "cost"
+      | "typeText"
+      | "stats"
+      | "artist",
     placeholder = "",
   ) => (
     <label data-part={key === "typeText" ? "type" : key}>
@@ -548,7 +557,8 @@ export function SceneForm({
                 </fieldset>
                 <button
                   onClick={() => {
-                    update({ back: null }, "back");
+                    const front = { ...history.present.scene, sideMark: null, otherFace: "" };
+                    update({ scene: front, back: null }, "back");
                     finish();
                     setFace(0);
                   }}
@@ -564,8 +574,11 @@ export function SceneForm({
                   finish();
                   // Le verso part du même artiste et de la même présentation.
                   const { layout, veil, artist } = scene;
+                  const back = { ...EMPTY_SCENE, layout, veil, artist, sideMark: "back" } as const;
+                  // Une vraie carte double face le montre près de son nom.
+                  const sideMark = scene.sideMark ?? "triangle";
                   update(
-                    { back: { scene: { ...EMPTY_SCENE, layout, veil, artist }, art: null } },
+                    { scene: { ...scene, sideMark }, back: { scene: back, art: null } },
                     "back",
                   );
                   finish();
@@ -584,6 +597,29 @@ export function SceneForm({
           {input("cost", "2RR")}
         </div>
         {input("secondName")}
+        <label data-part="sideMark">
+          <span>{t.sideMark}</span>
+          <select
+            onChange={(event) => {
+              set("sideMark", SIDE_MARKS.find((each) => each === event.target.value) ?? null);
+              finish();
+            }}
+            value={scene.sideMark ?? ""}
+          >
+            <option value="">{t.noSide}</option>
+            {SIDE_MARKS.map((each) => (
+              <option key={each} value={each}>
+                {t.sideMarks[each]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {scene.sideMark !== null && (
+          <div className={styles.pair}>
+            {input("otherFace", "4/4")}
+            {input("colorDot", "WUBRG")}
+          </div>
+        )}
         <div className={styles.pair}>
           <TypeSelect
             onChange={(next) => {

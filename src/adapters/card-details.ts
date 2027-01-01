@@ -10,6 +10,7 @@ import {
   RARITIES,
   type Rarity,
   type Scene,
+  type SideMark,
   sceneBoxes,
 } from "../domain/scene.ts";
 import { imageSource } from "../domain/source.ts";
@@ -34,6 +35,7 @@ const Face = v.object({
   defense: Text,
   artist: Text,
   colors: v.optional(v.nullable(v.array(v.string()))),
+  color_indicator: v.optional(v.nullable(v.array(v.string()))),
   image_uris: v.optional(
     v.object({
       art_crop: v.pipe(v.string(), v.startsWith(CARD_IMAGE_ORIGIN)),
@@ -48,6 +50,7 @@ const WIDE_TOKENS = "2019-07";
 type Face = v.InferOutput<typeof Face>;
 const Raw = v.object({
   ...Face.entries,
+  layout: Text,
   lang: v.string(),
   /** Scryfall connaît aussi « special » et « bonus » : elles prennent l'or des rares. */
   rarity: v.optional(v.fallback(v.picklist(RARITIES), "rare"), "common"),
@@ -102,6 +105,16 @@ export type CardDetails = {
     isInverted: boolean;
     hasStamp: boolean;
   } | null;
+  /** La place de cette face sur une carte double face, et ce qu'elle rappelle de l'autre. */
+  side: {
+    mark: SideMark;
+    otherFace: string;
+    /** Depuis 2015, la plupart des versos n'ont ni symbole d'extension, ni pastille brillante. */
+    hasSymbol: boolean;
+    hasStamp: boolean;
+  } | null;
+  /** Les lettres de la pastille de couleur, devant le type. */
+  colorDot: string;
   isLegendary: boolean;
   /** Saga, classe, enquête : l'illustration est haute, le texte à côté. */
   isTall: boolean;
@@ -176,6 +189,32 @@ function printedOf(face: Face, prints: Face[]) {
   };
 }
 
+/** Ce que montrent le recto et le verso, selon la famille de la carte. */
+function sideMarks({ layout, frame_effects, card_faces }: Raw): [SideMark, SideMark] | null {
+  if (!card_faces?.[0]?.image_uris || card_faces.length !== 2) return null;
+  if (layout === "modal_dfc") return ["modalFront", "modalBack"];
+  if (layout !== "transform") return null;
+  const has = (effect: string) => frame_effects?.includes(effect) ?? false;
+  if (has("sunmoondfc")) return ["sun", "moon"];
+  if (has("compasslanddfc")) return ["compass", "land"];
+  if (has("originpwdfc")) return ["spark", "flame"];
+  if (has("fandfc")) return ["fanClosed", "fanOpen"];
+  return ["triangle", "back"];
+}
+/** « 4/4 » au recto d'une carte qui se transforme ; le type et le coût de l'autre face, au choix. */
+function otherFaceText(
+  face: Face,
+  { typeText, rules }: { typeText: string; rules: string },
+  isModal: boolean,
+  isFront: boolean,
+): string {
+  if (!isModal) return isFront && face.power && face.toughness ? statsOf(face) : "";
+  const [main = "", kind] = typeText.split(/\s+[—–:]\s+/);
+  const mana = rules.split("\n").find((each) => /^\{T\}\s*:.*\{[WUBRGC]\}/.test(each));
+  const type = kind ?? main;
+  return `${type.charAt(0).toUpperCase()}${type.slice(1)} ${face.mana_cost || (mana ?? "")}`.trim();
+}
+
 const firstName = ({ name }: Card) => name.split(" // ")[0] ?? name;
 
 /** Comment demander à Scryfall la carte dont vient cette face, même si son image vient d'ailleurs. */
@@ -244,6 +283,19 @@ export async function readCardDetails(
       second,
       prints.flatMap((raw) => secondPart(raw) ?? []),
     );
+  const marks = sideMarks(shown);
+  const behind = marks && faceOf(shown, 1 - index);
+  const reminder =
+    behind &&
+    otherFaceText(
+      behind,
+      printedOf(
+        behind,
+        prints.map((raw) => faceOf(raw, 1 - index)),
+      ),
+      shown.layout === "modal_dfc",
+      index === 0,
+    );
   const cost = face.mana_cost ?? "";
   // Scryfall décrit mieux le dessin du tirage anglais de même numéro.
   const { set, collector_number } = shown;
@@ -292,7 +344,7 @@ export async function readCardDetails(
     art: withoutArt
       ? null
       : ((await wideArt()) ?? (await readArt(await sharpImage("art_crop"), options))),
-    color: cost || !face.colors ? "auto" : frameColor(face.colors),
+    color: cost || !face.colors?.length ? "auto" : frameColor(face.colors),
     rarity: shown.rarity,
     look: shown.frame
       ? {
@@ -306,6 +358,16 @@ export async function readCardDetails(
           hasStamp: Boolean(shown.security_stamp),
         }
       : null,
+    side: marks && {
+      mark: marks[index === 0 ? 0 : 1],
+      otherFace: reminder ?? "",
+      hasSymbol:
+        index === 0 ||
+        marks[1] === "moon" ||
+        (marks[1] === "modalBack" && (shown.released_at ?? "") < "2024"),
+      hasStamp: index === 0 && Boolean(shown.security_stamp),
+    },
+    colorDot: (face.color_indicator ?? []).join(""),
     // La couronne date de Dominaria : un tirage plus ancien n'en porte pas.
     isLegendary:
       /\blegendary\b/i.test(face.type_line ?? "") &&

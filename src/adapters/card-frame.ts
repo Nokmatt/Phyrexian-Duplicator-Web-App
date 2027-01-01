@@ -5,12 +5,14 @@ import {
   hasDarkFrame,
   hasText,
   isDarkPart,
+  isDarkSide,
   isExtended,
   isOldEra,
   isOverArt,
   isSideways,
   isWalker,
   landColors,
+  markSpot,
   SCENE_SIZE,
   type Scene,
   type SceneColor,
@@ -29,6 +31,19 @@ import {
   oldMaterial,
   tileOf,
 } from "./card-material.ts";
+import { MARK_RADIUS, markShape } from "./side-mark.ts";
+
+/** Les bandeaux d'un verso, mesurés sur de vraies cartes. */
+const BACK_BARS: Record<SceneColor, string> = {
+  white: "#a0978c",
+  blue: "#45709b",
+  black: "#4b484c",
+  red: "#8c4128",
+  green: "#3a6d55",
+  gold: "#a58a4b",
+  artifact: "#7b858e",
+  land: "#8f867a",
+};
 
 /** Les éléments de matière. Les textes et l'illustration se dessinent à part. */
 export const FRAME_PARTS = [
@@ -133,6 +148,28 @@ const rectangle = ({ x, y, width, height }: Box, grow = 0): Path2D => {
   path.rect(x - grow, y - grow, width + 2 * grow, height + 2 * grow);
   return path;
 };
+
+/** L'indicateur de double face, s'il se voit : le bandeau du nom lui laisse sa place. */
+const shownMark = (scene: Scene) =>
+  isPresent(scene, "sideMark") && !partStyle(scene, "sideMark").isHidden ? scene.sideMark : null;
+/** Le bandeau du nom, creusé autour de l'indicateur. */
+function notched({ x, y, width, height }: Box, middle: { x: number; y: number }): Path2D {
+  const path = new Path2D();
+  const half = height / 2;
+  const radius = (half * half + BULGE * BULGE) / (2 * BULGE);
+  const angle = Math.asin(half / radius);
+  const around = 78;
+  const turn = Math.asin(half / around);
+  if (middle.x > x + half * 2) {
+    path.arc(x + radius, y + half, radius, Math.PI - angle, Math.PI + angle);
+    path.arc(middle.x, middle.y, around, Math.PI + turn, Math.PI - turn, true);
+  } else {
+    path.arc(middle.x, middle.y, around, turn, -turn, true);
+    path.arc(x + width - radius, y + half, radius, -angle, angle);
+  }
+  path.closePath();
+  return path;
+}
 
 const isCrowned = (scene: Scene) =>
   isPresent(scene, "crown") && !partStyle(scene, "crown").isHidden;
@@ -353,6 +390,14 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   };
 
   const { frame, name, art, type, text, stats } = boxes;
+  const mark = shownMark(scene);
+  const spot = markSpot(scene);
+  /** Le bandeau du nom et l'anneau de son indicateur. */
+  const nameEdge = () => {
+    const edge = bar(name, LINE);
+    if (mark) edge.addPath(markShape(mark, spot, MARK_RADIUS + LINE + 3));
+    return edge;
+  };
   const isOld = isOldEra(partEra(scene, part));
   /** Un creux taillé dans la matière, éclairé d'en haut à droite. */
   const recess = ({ x, y, width, height }: Box, depth: number) => {
@@ -406,7 +451,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   const left = Math.min(sides.x, text.x);
   const body = Math.max(sides.x + sides.width, text.x + text.width) - left;
   const line = new Path2D();
-  line.addPath(bar(name, LINE));
+  line.addPath(nameEdge());
   if (type.y < bottom) line.addPath(bar(type, LINE));
   // Une illustration étendue n'a pas de filet à ses côtés : il reprend sous elle.
   const from = (isWide ? type : name).y + name.height / 2;
@@ -544,6 +589,11 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   /** Un fond de texte : la matière du cadre, voilée de clair ; sur une grande illustration, de sombre. */
   const ink = (each: Material, part: number) => mixed(each.line, "#0e0d11", part);
   const shade = (() => {
+    if (isDarkSide(scene) && !isInverted && !isFull) {
+      const color = sceneColor(scene);
+      if (partStyle(scene, part).color || color === "custom") return mixed(main.low, main.bar, 0.3);
+      return BACK_BARS[landColors(scene)?.[0] ?? color];
+    }
     if (!isInverted) return mixed(main.low, "#0e0d11", 0.8);
     // Un cadre sombre garde la teinte de ses couleurs, surtout aux bords de la carte.
     const fill = above.createLinearGradient(frame.x, 0, frame.x + frame.width, 0);
@@ -584,7 +634,8 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     above.restore();
   };
   const strip = (box: Box) => {
-    const shape = bar(box);
+    const isNotched = mark !== null && part === "nameBar";
+    const shape = isNotched ? notched(box, spot) : bar(box);
     if (isWide && part === "typeBar" && !isInverted) {
       // Sur une illustration étendue, un voile noir : on la devine en haut du bandeau.
       const fill = above.createLinearGradient(0, box.y, 0, box.y + box.height);
@@ -608,10 +659,15 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     if (isWide && part === "nameBar" && !isCrowned(scene)) {
       // Son filet passe devant l'illustration, avec son ombre.
       above.fillStyle = tone(above, "line");
-      shadowed(above, 16, 6, () => above.fill(bar(box, LINE)));
+      shadowed(above, 16, 6, () => above.fill(nameEdge()));
     }
     if (isFull) {
-      outline(above, shape, 2 * LINE - 2, EDGE);
+      if (isNotched) {
+        // L'anneau et le creux du bandeau ont la couleur du filet.
+        outline(above, nameEdge(), 6, EDGE);
+        above.fillStyle = tone(above, "line");
+        above.fill(nameEdge());
+      } else outline(above, shape, 2 * LINE - 2, EDGE);
       above.save();
       above.globalCompositeOperation = "destination-out";
       above.fill(shape);
@@ -619,7 +675,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
       above.save();
       above.lineWidth = 9;
       above.strokeStyle = tone(above, "line");
-      above.stroke(bar(box, 4));
+      if (!isNotched) above.stroke(bar(box, 4));
       above.restore();
     }
     surface(shape, isCustomPair || scene.color === "land" ? tone(above, "bar") : main.bar, 0.16);
@@ -681,6 +737,14 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     const paper =
       sagaChapters(scene) && !isDark ? mixed(main.paper, "#ffffff", 0.5) : tone(above, "paper");
     surface(shape, scene.layout === "token" ? main.bar : paper);
+    if (isDarkSide(scene) && !isDark && !landColors(scene)) {
+      // Le papier d'un verso est plus soutenu que celui d'un recto.
+      above.save();
+      above.globalAlpha = 0.25;
+      above.fillStyle = shade;
+      above.fill(shape);
+      above.restore();
+    }
     inner(above, shape, { x: 5, y: -6, blur: 5, color: "rgb(255 255 255 / 70%)" });
     inner(above, shape, { x: -5, y: 9, blur: 10, color: "rgb(30 24 22 / 60%)" });
   }
@@ -841,6 +905,8 @@ export function framePart(
           hasDarkFrame(scene),
           sceneBoxes(scene).type.y,
           isCrowned(scene),
+          shownMark(scene),
+          isDarkSide(scene),
         ],
   ]);
   const known = kept.get(key);
@@ -857,6 +923,17 @@ export function framePart(
   }
   return made;
 }
+
+/** Le filet et le papier du côté droit de la carte. */
+export function rightSide(scene: Scene): { line: string; paper: string } {
+  const { main, halves } = colorsOf(scene, "line");
+  return halves?.[1] ?? main;
+}
+/** L'étiquette d'une face : claire, ou foncée si elle annonce un recto. */
+export const tagColor = (color: SceneColor | "custom", isDark: boolean): string => {
+  const known = color === "custom" ? "artifact" : color;
+  return isDark ? BACK_BARS[known] : MATERIALS[known].bar;
+};
 
 /** La matière du cadre, pour ce qui s'accorde avec lui. */
 export const frameMaterial = (scene: Scene): Material => colorsOf(scene, "frame").main;

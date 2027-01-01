@@ -82,10 +82,12 @@ export function readCardText(text: string, { italic = false, loyalty = false } =
 export function layoutText(
   paragraphs: TextWord[][],
   size: number,
-  width: number,
+  /** La largeur, ou celle de la ligne à cette hauteur, pour contourner un élément. */
+  width: number | ((y: number) => number),
   measure: Measure,
   paragraphGap = PARAGRAPH,
 ): { lines: TextLine[]; height: number; overflows: boolean } {
+  const widthAt = (y: number) => (typeof width === "number" ? width : width(y));
   const space = measure({ text: " ", italic: false, symbol: false }, size);
   const lines: TextLine[] = [];
   let y = 0;
@@ -96,9 +98,9 @@ export function layoutText(
     for (const word of words) {
       const widths = word.map((piece) => measure(piece, size));
       const total = widths.reduce((sum, each) => sum + each, 0);
-      if (total > width) overflows = true;
+      if (total > widthAt(y)) overflows = true;
       let x = line.pieces.length === 0 ? 0 : line.width + space;
-      if (line.pieces.length > 0 && x + total > width) {
+      if (line.pieces.length > 0 && x + total > widthAt(y)) {
         lines.push(line);
         y += size * LINE;
         line = { pieces: [], y, width: 0 };

@@ -220,3 +220,42 @@ test("69 : un scan français provisoire laisse l'illustration au même numéro a
   expect(await art("highres_scan")).toEqual([ENGLISH.image_uris.art_crop]);
   expect(await art("lowres")).toEqual([blurry.image_uris.art_crop]);
 });
+
+test("110 : chaque face connaît son indicateur, et rappelle l'autre", async () => {
+  const face = (part: object) => ({ image_uris: ENGLISH.image_uris, ...part });
+  const twoSided = (layout: string, back: object, extra: object = {}) => ({
+    layout,
+    frame: "2015",
+    security_stamp: "oval",
+    card_faces: [
+      face({ name: "Siege", mana_cost: "{3}{G}", type_line: "Battle — Siege" }),
+      face({ mana_cost: "", ...back }),
+    ],
+    ...extra,
+  });
+  const read = async (shown: object, index: number) =>
+    readCardDetails(card, index, site({ shown: [{ ...shown, lang: "en" }] }).options);
+  const beast = { name: "Beast", type_line: "Creature", power: "4", toughness: "4" };
+  const turned = twoSided("transform", { ...beast, color_indicator: ["G"] });
+  expect(await read(turned, 0)).toMatchObject({
+    side: { mark: "triangle", otherFace: "4/4", hasSymbol: true, hasStamp: true },
+    colorDot: "",
+  });
+  expect(await read(turned, 1)).toMatchObject({
+    side: { mark: "back", otherFace: "", hasSymbol: false, hasStamp: false },
+    colorDot: "G",
+  });
+  const night = twoSided("transform", beast, { frame_effects: ["sunmoondfc"] });
+  expect((await read(night, 0))?.side?.mark).toBe("sun");
+  expect((await read(night, 1))?.side).toMatchObject({ mark: "moon", hasSymbol: true });
+  const field = { name: "Field", type_line: "Land", oracle_text: "Enters tapped.\n{T}: Add {G}." };
+  expect((await read(twoSided("modal_dfc", field), 0))?.side).toMatchObject({
+    mark: "modalFront",
+    otherFace: "Land {T}: Add {G}.",
+  });
+  expect((await read(twoSided("modal_dfc", field), 1))?.side).toMatchObject({
+    mark: "modalBack",
+    otherFace: "Siege {3}{G}",
+  });
+  expect((await read(ENGLISH, 0))?.side).toBeNull();
+});

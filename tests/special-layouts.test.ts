@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { layoutText } from "../src/domain/card-text.ts";
 import { frenchToken } from "../src/domain/french.ts";
+import { isPresent } from "../src/domain/parts.ts";
 import {
   adventureOf,
   artBox,
   basicSymbol,
+  dotColors,
+  EMPTY_SCENE,
   isDarkPart,
+  markSpot,
   moveArt,
+  otherFaceBox,
   sagaChapters,
   sceneBoxes,
   sheetSize,
@@ -138,5 +144,36 @@ describe("108 : une bataille couchée", () => {
     const right = moveArt(image, { ...scene, art }, 0, -100);
     expect(right.x).toBeLessThan(0);
     expect(right.y).toBeCloseTo(0);
+  });
+});
+
+describe("110 : une carte double face", () => {
+  const scene = (sideMark: typeof EMPTY_SCENE.sideMark) => ({ ...EMPTY_SCENE, sideMark });
+  it("E1 : met la flèche à gauche au recto, à droite au verso, et rien sur une carte simple", () => {
+    const { name } = sceneBoxes(EMPTY_SCENE);
+    expect(markSpot(scene("triangle")).x).toBeLessThan(name.x + 100);
+    expect(markSpot(scene("back")).x).toBeGreaterThan(name.x + name.width - 100);
+    expect(isPresent(scene("triangle"), "sideMark")).toBe(true);
+    expect(isPresent(EMPTY_SCENE, "sideMark")).toBe(false);
+  });
+  it("E2 : rappelle l'autre face à droite du texte, ou en bas à gauche", () => {
+    const { text } = sceneBoxes(EMPTY_SCENE);
+    expect(otherFaceBox(scene("triangle")).x).toBeGreaterThan(text.x + text.width / 2);
+    expect(otherFaceBox(scene("modalFront")).x).toBeLessThan(text.x);
+  });
+  it("E2 : le texte contourne ce qui le gêne à sa hauteur", () => {
+    const word = [{ text: "mot", italic: false, symbol: false }];
+    const words = [Array(8).fill(word)];
+    const measure = ({ text }: { text: string }) => (text === " " ? 0 : 100);
+    const count = (width: number | ((y: number) => number)) =>
+      layoutText(words, 10, width, measure).lines.map(({ pieces }) => pieces.length);
+    expect(count(400)).toEqual([4, 4]);
+    expect(count((y) => (y === 0 ? 200 : 400))).toEqual([2, 4, 2]);
+  });
+  it("E3 : un verso s'écrit en clair, et montre ses couleurs", () => {
+    expect(isDarkPart(scene("back"), "name")).toBe(true);
+    expect(isDarkPart(scene("back"), "text")).toBe(false);
+    expect(isDarkPart(scene("triangle"), "name")).toBe(false);
+    expect(dotColors({ colorDot: "rbrx" })).toEqual(["red", "black"]);
   });
 });

@@ -1,5 +1,6 @@
 import {
   type Box,
+  dotColors,
   type Era,
   hasText,
   isOverArt,
@@ -17,8 +18,11 @@ export const PARTS = [
   "secondBar",
   "crown",
   "nameBar",
+  "sideMark",
   "typeBar",
+  "colorDot",
   "textBox",
+  "otherFace",
   "statsBox",
   "name",
   "secondName",
@@ -97,6 +101,9 @@ export const hasStamp = ({
 export function isUsed(scene: Scene, part: Part): boolean {
   if (part === "crown") return scene.hasCrown;
   if (part === "secondBar" || part === "secondName") return scene.secondName.trim() !== "";
+  if (part === "sideMark") return scene.sideMark !== null;
+  if (part === "colorDot") return dotColors(scene).length > 0;
+  if (part === "otherFace") return scene.sideMark !== null && scene.otherFace.trim() !== "";
   if (part === "stamp") return hasStamp(scene);
   if (part === "statsBox") return scene.stats !== "";
   if (isOverArt(scene)) {

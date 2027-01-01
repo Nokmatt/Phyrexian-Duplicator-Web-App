@@ -368,6 +368,39 @@ test("105 + 108 : une illustration étendue touche les côtés, une bataille se 
   await expect(row(page, "Nom")).toHaveAttribute("aria-pressed", "true");
 });
 
+test("110 : la flèche de double face vient avec le verso, se choisit et se masque", async ({
+  page,
+}) => {
+  await start(page);
+  await field(page, "Nom").fill("Veilleur");
+  const ring = () => pixel(page, 150, 205);
+  const plain = await ring();
+  await expect(row(page, "Flèche de double face")).toHaveCount(0);
+  await button(page, "Ajouter un verso").click();
+  await page.getByText("Recto", { exact: true }).click();
+  await expect(row(page, "Flèche de double face")).toBeVisible();
+  await expect.poll(ring).not.toBe(plain);
+  await button(page, "Masquer Flèche de double face").click();
+  await expect.poll(ring).toBe(plain);
+  await button(page, "Masquer Flèche de double face").click();
+
+  await page
+    .getByRole("combobox", { name: "Carte double face" })
+    .selectOption("Deux faces au choix, recto");
+  const tag = () => pixel(page, 400, 1900);
+  const empty = await tag();
+  await field(page, "Rappel de l'autre face").fill("Terrain {T} : Ajoutez {G}.");
+  await expect.poll(tag).not.toBe(empty);
+  await field(page, "Pastille de couleur").fill("RG");
+  await expect(row(page, "Pastille de couleur")).toBeVisible();
+
+  // Retirer le verso retire aussi sa flèche, en un seul geste.
+  await button(page, "Retirer le verso").click();
+  await expect(row(page, "Flèche de double face")).toHaveCount(0);
+  await button(page, "Annuler").click();
+  await expect(row(page, "Flèche de double face")).toBeVisible();
+});
+
 test("90 E2 : chaque élément change de couleur, se masque, se retire et revient", async ({
   page,
 }) => {

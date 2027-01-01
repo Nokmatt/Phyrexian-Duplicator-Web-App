@@ -41,7 +41,8 @@ async function readSide(
     scene.secondName = scene.name;
     scene.name = details.title.slice(0, SCENE_LIMITS.name);
   }
-  if (/\bland\b/i.test(card.typeLine ?? "") && cardGroup(card.typeLine) !== "creatures")
+  const typeText = scene.typeText || (card.typeLine ?? "");
+  if (/\b(?:land|terrain)\b/i.test(typeText) && !/\bcreature\b|créature/i.test(typeText))
     scene.color = "land";
   if (details?.isTall) scene.layout = "column";
   else if (cardGroup(card.typeLine) === "tokens" && (details?.look?.era ?? "2015") === "2015")
@@ -61,13 +62,19 @@ async function readSide(
   if (walker) scene.art = { ...scene.art, zoom: 1.06, y: -0.9 };
   scene.hasCrown = !walker && (details?.isLegendary ?? false);
   scene.rarity = details?.rarity ?? "common";
+  if (details?.side) {
+    scene.sideMark = details.side.mark;
+    scene.otherFace = details.side.otherFace.slice(0, SCENE_LIMITS.otherFace);
+  }
+  scene.colorDot = details?.colorDot ?? "";
   const look = details?.look;
   if (look) {
     scene.era = look.era;
     scene.set = look.set;
-    scene.hasStamp = look.hasStamp;
+    scene.hasStamp = details?.side?.hasStamp ?? look.hasStamp;
     if (look.isWhite) scene.parts = { border: { color: WHITE_BORDER } };
-    if (!hasMark(look.set)) scene.parts = { ...scene.parts, symbol: { isRemoved: true } };
+    if (!hasMark(look.set) || details?.side?.hasSymbol === false)
+      scene.parts = { ...scene.parts, symbol: { isRemoved: true } };
     // Les jetons récents sont déjà à pleine illustration.
     if (face === 0 && cardGroup(card.typeLine) === "battles") scene.layout = "battle";
     else if (look.isFull && scene.layout !== "token") scene.layout = "fullArt";

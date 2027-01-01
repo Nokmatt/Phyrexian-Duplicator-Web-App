@@ -28,6 +28,30 @@ export type Era = (typeof ERAS)[number];
 /** Les deux premiers cadres : ni bandeau ni filet, des lettres claires gravées dans la matière. */
 export const isOldEra = (era: Era): boolean => era === "1993" || era === "1997";
 
+/** Ce qu'une carte double face montre près de son nom. Chaque recto est suivi de son verso. */
+export const SIDE_MARKS = [
+  "triangle",
+  "back",
+  "modalFront",
+  "modalBack",
+  "sun",
+  "moon",
+  "compass",
+  "land",
+  "spark",
+  "flame",
+  "fanClosed",
+  "fanOpen",
+] as const;
+export type SideMark = (typeof SIDE_MARKS)[number];
+/** Ces versos ont des bandeaux foncés, écrits en clair. */
+const DARK_SIDES: ReadonlySet<SideMark | null> = new Set<SideMark>([
+  "back",
+  "modalBack",
+  "moon",
+  "fanOpen",
+]);
+
 /** Une carte dessinée par la personne, décrite sans aucun pixel : l'écran et le PDF la dessinent pareil. */
 export type Scene = {
   version: 1;
@@ -51,6 +75,12 @@ export type Scene = {
   name: string;
   /** Le vrai nom d'une carte qui en porte un autre, en petit sous le titre. Vide : un seul nom. */
   secondName: string;
+  /** `null` : une carte à une seule face. */
+  sideMark: SideMark | null;
+  /** Ce que cette face rappelle de l'autre : « 4/4 », ou « Terrain {T} : Ajoutez {W}. » */
+  otherFace: string;
+  /** Une face sans coût dit ses couleurs par une pastille devant son type : « BR ». */
+  colorDot: string;
   cost: string;
   typeText: string;
   rules: string;
@@ -97,6 +127,9 @@ export const EMPTY_SCENE: Scene = {
   rarity: "common",
   name: "",
   secondName: "",
+  sideMark: null,
+  otherFace: "",
+  colorDot: "",
   cost: "",
   typeText: "",
   rules: "",
@@ -119,6 +152,8 @@ export const MIN_ZOOM = 0.3;
 export const SCENE_LIMITS = {
   name: 100,
   secondName: 100,
+  otherFace: 60,
+  colorDot: 5,
   cost: 60,
   typeText: 100,
   rules: 1500,
@@ -247,6 +282,25 @@ export const uprightPoint = (
 export function uprightBox(scene: Pick<Scene, "layout">, { x, y, width, height }: Box): Box {
   if (!isSideways(scene)) return { x, y, width, height };
   return { ...uprightPoint(scene, { x: x + width, y }), width: height, height: width };
+}
+
+/** Le milieu de l'indicateur, au bout gauche du bandeau du nom. La flèche du verso est à droite. */
+export function markSpot(scene: Placed & Pick<Scene, "sideMark">): { x: number; y: number } {
+  const { name } = sceneBoxes(scene);
+  const inset = name.height / 2 - 2;
+  const x = scene.sideMark === "back" ? name.x + name.width - inset : name.x + inset;
+  return { x, y: name.y + name.height / 2 };
+}
+/** Deux faces au choix : l'autre se rappelle dans une étiquette, en bas à gauche. */
+export const isModalSide = (mark: SideMark | null | undefined): boolean =>
+  mark === "modalFront" || mark === "modalBack";
+/** L'étiquette de l'autre face, ou la place de sa force et de son endurance. */
+export function otherFaceBox(scene: Placed & Pick<Scene, "sideMark">): Box {
+  const { text } = sceneBoxes(scene);
+  const bottom = text.y + text.height;
+  if (isModalSide(scene.sideMark)) return { x: 55, y: bottom - 76, width: 650, height: 86 };
+  const middle = bottom - (isSideways(scene) ? 190 : 126);
+  return { x: text.x + text.width - 136, y: middle - 30, width: 124, height: 60 };
 }
 
 /** Le petit bandeau du second nom, pendu sous celui du nom. */
@@ -468,13 +522,22 @@ export const hasDarkFrame = ({
 }: Pick<Scene, "layout"> & Partial<Pick<Scene, "isInverted" | "era">>): boolean =>
   isInverted && era === "2015" && !isOverArt({ layout });
 
+const DARK_PARTS = new Set(["name", "nameBar", "type", "typeBar", "symbol", "stats", "statsBox"]);
+/** Le verso d'une carte double face, aux bandeaux foncés. */
+export const isDarkSide = ({ sideMark = null }: Partial<Pick<Scene, "sideMark">>): boolean =>
+  DARK_SIDES.has(sideMark);
+/** Les couleurs de la pastille, sans doublon ni lettre inconnue. */
+export const dotColors = ({ colorDot }: Pick<Scene, "colorDot">): SceneColor[] =>
+  [...new Set(colorDot.toUpperCase())].flatMap((letter) => COLOR_OF[letter] ?? []);
 /** Ce bandeau ou ce texte est-il sombre, et donc écrit en clair ? */
 export const isDarkPart = (
-  scene: Pick<Scene, "layout" | "color" | "cost"> & Partial<Pick<Scene, "isInverted" | "era">>,
+  scene: Pick<Scene, "layout" | "color" | "cost"> &
+    Partial<Pick<Scene, "isInverted" | "era" | "sideMark">>,
   part: string,
 ): boolean =>
   scene.layout === "fullArt" ||
   hasDarkFrame(scene) ||
+  (isDarkSide(scene) && DARK_PARTS.has(part)) ||
   (isExtended(scene) && (part === "type" || part === "typeBar" || part === "symbol")) ||
   (scene.layout === "token" &&
     (part === "name" || part === "nameBar") &&
