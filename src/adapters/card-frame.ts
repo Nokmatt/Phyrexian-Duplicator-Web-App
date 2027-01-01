@@ -60,6 +60,11 @@ type Colors = {
   /** Deux couleurs se partagent le filet et le papier, de gauche à droite. */
   halves: [Material, Material] | null;
 };
+/** Le papier d'une moitié de carte est plus teinté que celui d'une carte d'une seule couleur. */
+const halfOf = (each: SceneColor): Material => {
+  const { paper, line } = MATERIALS[each];
+  return { ...MATERIALS[each], paper: mixed(paper, line, 0.14) };
+};
 function colorsOf(scene: Scene, part: FramePart): Colors {
   const own = partStyle(scene, part).color;
   if (own) return { main: materialOf(own), halves: null };
@@ -88,7 +93,7 @@ function colorsOf(scene: Scene, part: FramePart): Colors {
     const split = era === "2015" ? splitColors(scene) : null;
     return {
       main: MATERIALS[color],
-      halves: split && [MATERIALS[split[0]], MATERIALS[split[1]]],
+      halves: split && [halfOf(split[0]), halfOf(split[1])],
     };
   }
   const { tint, secondTint } = scene;
