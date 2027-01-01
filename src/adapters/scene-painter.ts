@@ -8,14 +8,13 @@ import {
   type TextWord,
 } from "../domain/card-text.ts";
 import { hexToRgb, type Layer } from "../domain/layers.ts";
-import { parseManaCost } from "../domain/mana.ts";
+import { parseManaCost, readCost } from "../domain/mana.ts";
 import {
   artCrop,
   type Box,
   hasLoyalty,
   isWalker,
   type Rarity,
-  readCost,
   SCENE_SIZE,
   type Scene,
   sceneBoxes,

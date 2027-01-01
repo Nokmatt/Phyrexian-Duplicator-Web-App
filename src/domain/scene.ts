@@ -1,6 +1,6 @@
 import { hasLoyaltyCost } from "./card-text.ts";
 import type { Layer } from "./layers.ts";
-import { parseManaCost } from "./mana.ts";
+import { readCost } from "./mana.ts";
 
 /**
  * « longText » donne au texte la moitié de la carte, « shortText » la donne à l'image, « column » les
@@ -182,18 +182,6 @@ const COLOR_OF: Record<string, SceneColor> = {
   G: "green",
 };
 
-/** « 2rr », « 2 R R » ou « {2}{R}{R} » donnent la même chose. Une saisie impossible rend `null`. */
-export function readCost(raw: string): string | null {
-  const text = raw.toUpperCase().replace(/\s+/g, "");
-  const cost = text.includes("{")
-    ? text
-    : (text.match(/[0-9WUBRGCSP]\/[WUBRGCP](?:\/P)?|\d+|[A-Z]|./g) ?? [])
-        .map((each) => `{${each}}`)
-        .join("");
-  const symbols = parseManaCost(cost);
-  return symbols?.every(({ file }) => file) ? cost : null;
-}
-
 /** Une créature, avec « 3/3 », n'a jamais de capacité de loyauté. */
 export const hasLoyalty = ({ stats }: Pick<Scene, "stats">) => !stats.includes("/");
 
@@ -208,6 +196,31 @@ export function splitColors({
   const colors = costColors(cost);
   const [left, right] = colors.map((letter) => COLOR_OF[letter]);
   return colors.length === 2 && left && right ? [left, right] : null;
+}
+
+const BASIC_TYPES: Record<string, RegExp> = {
+  W: /\b(?:plains|plaine)\b/i,
+  U: /(?<!\p{L})(?:island|île)(?!\p{L})/iu,
+  B: /\b(?:swamp|marais)\b/i,
+  R: /\b(?:mountain|montagne)\b/i,
+  G: /(?<!\p{L})(?:forest|forêt)(?!\p{L})/iu,
+};
+const ANY_COLOR = /\bany (?:one )?colou?r\b|n['’]importe quelle couleur|couleur de votre choix/i;
+
+/** Un terrain porte les couleurs qu'il produit : deux au plus, sinon le doré. Aucune : il reste neutre. */
+export function landColors({
+  color,
+  rules,
+  typeText,
+}: Pick<Scene, "color" | "rules" | "typeText">): [SceneColor, SceneColor] | null {
+  if (color !== "land") return null;
+  const written = (rules.toUpperCase().match(/\{[^{}\s]{1,8}\}/g) ?? []).join("");
+  const colors = Object.entries(BASIC_TYPES).flatMap(([letter, name]) =>
+    written.includes(letter) || name.test(typeText) ? [COLOR_OF[letter] as SceneColor] : [],
+  );
+  if (colors.length > 2 || ANY_COLOR.test(rules)) return ["gold", "gold"];
+  const [left, right = left] = colors;
+  return left && right ? [left, right] : null;
 }
 
 /** Une seule couleur dans le coût donne son cadre, plusieurs le doré, aucune l'artefact. */

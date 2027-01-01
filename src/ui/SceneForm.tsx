@@ -25,6 +25,7 @@ import { useCreationsStore } from "../app/creations-store.ts";
 import { CREATION_TYPES, type CreationType } from "../domain/creation.ts";
 import { change, redo, settle, startHistory, undo } from "../domain/history.ts";
 import { changeLayer, placeLayer } from "../domain/layers.ts";
+import { readCost } from "../domain/mana.ts";
 import { LOW_DPI, printDpi } from "../domain/resolution.ts";
 import {
   artResolution,
@@ -33,7 +34,6 @@ import {
   MIN_ZOOM,
   moveArt,
   RARITIES,
-  readCost,
   SCENE_COLORS,
   SCENE_LAYOUTS,
   SCENE_LIMITS,

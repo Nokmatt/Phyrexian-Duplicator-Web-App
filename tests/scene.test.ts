@@ -8,6 +8,7 @@ import {
 } from "../src/domain/card-text.ts";
 import { change, MAX_HISTORY, redo, settle, startHistory, undo } from "../src/domain/history.ts";
 import { textLayer } from "../src/domain/layers.ts";
+import { readCost } from "../src/domain/mana.ts";
 import {
   artBox,
   artCrop,
@@ -16,9 +17,9 @@ import {
   isLongText,
   isShortText,
   isWalker,
+  landColors,
   MIN_ZOOM,
   moveArt,
-  readCost,
   SCENE_BOXES,
   type Scene,
   sceneBoxes,
@@ -232,6 +233,18 @@ test("80 : un planeswalker laisse une marge à ses coûts, sauf en colonne", () 
   expect(isWalker({ ...walker, layout: "column" })).toBe(false);
   expect(isWalker({ ...walker, rules: "Gagne +1 : non." })).toBe(false);
   expect(isWalker({ ...walker, stats: "2/2" })).toBe(false);
+});
+
+test("81 : un terrain prend les couleurs qu'il produit", () => {
+  const colors = (rules: string, typeText = "Terrain") =>
+    landColors({ color: "land", rules, typeText });
+  expect(colors("{T} : Ajoutez {G} ou {U}.")).toEqual(["blue", "green"]);
+  expect(colors("", "Terrain de base — forêt")).toEqual(["green", "green"]);
+  expect(colors("", "Terrain — île et marais")).toEqual(["blue", "black"]);
+  expect(colors("{T} : Ajoutez {C}.")).toBeNull();
+  expect(colors("{T}: Add one mana of any color.")).toEqual(["gold", "gold"]);
+  expect(colors("{T} : Ajoutez {R}, {G} ou {W}.")).toEqual(["gold", "gold"]);
+  expect(landColors({ color: "green", rules: "{G}", typeText: "" })).toBeNull();
 });
 
 test("69 : seul un texte long demande ce cadre", () => {

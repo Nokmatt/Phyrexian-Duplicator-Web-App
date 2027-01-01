@@ -2,8 +2,10 @@ import {
   type Box,
   hasText,
   isWalker,
+  landColors,
   SCENE_SIZE,
   type Scene,
+  type SceneColor,
   sceneBoxes,
   sceneColor,
   splitColors,
@@ -22,6 +24,15 @@ type Colors = {
 function colorsOf(scene: Scene): Colors {
   const color = sceneColor(scene);
   if (color !== "custom") {
+    const land = landColors(scene);
+    if (land) {
+      // Le cadre reste de pierre ; le filet et le papier prennent les couleurs produites, plus soutenues.
+      const half = (each: SceneColor): Material => {
+        const { paper, line } = MATERIALS[each];
+        return { ...MATERIALS[each], paper: mixed(paper, line, 0.26) };
+      };
+      return { main: MATERIALS.land, halves: [half(land[0]), half(land[1])] };
+    }
     const split = splitColors(scene);
     return {
       main: MATERIALS[color],
@@ -36,9 +47,9 @@ function colorsOf(scene: Scene): Colors {
   };
 }
 
-/** De combien les côtés d'un bandeau se bombent. */
 /** Le corps de la carte : les bords communs à l'illustration et au texte. */
 const SCENE_BODY = { x: 112, width: 1276 } as const;
+/** De combien les côtés d'un bandeau se bombent. */
 const BULGE = 21;
 /** La largeur du filet de couleur. */
 const LINE = 11;
@@ -382,6 +393,7 @@ export function frameOf(scene: Scene, width: number): Frame {
     scene.layout,
     sceneColor(scene),
     splitColors(scene),
+    landColors(scene),
     scene.color === "custom" && [scene.tint, scene.secondTint],
     scene.hasCrown,
     scene.veil,

@@ -1,7 +1,8 @@
 import type { Card } from "./card.ts";
 import { MAX_DECKLIST_LINE_CHARS, parseDecklist } from "./decklist.ts";
 import { isDoubleFaced, mixFaces, type OnlyFace } from "./faces.ts";
-import { readCost, type Scene } from "./scene.ts";
+import { readCost } from "./mana.ts";
+import type { Scene } from "./scene.ts";
 
 /** Une carte faite par la personne, avec ses propres images. Elle n'existe sur aucun site. */
 export type Creation = {

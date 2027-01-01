@@ -21,3 +21,15 @@ export function parseManaCost(cost: string): ManaSymbol[] | null {
     return { code, file: DRAWN.has(name) ? `${name}.svg` : null };
   });
 }
+
+/** « 2rr », « 2 R R » ou « {2}{R}{R} » donnent la même chose. Une saisie impossible rend `null`. */
+export function readCost(raw: string): string | null {
+  const text = raw.toUpperCase().replace(/\s+/g, "");
+  const cost = text.includes("{")
+    ? text
+    : (text.match(/[0-9WUBRGCSP]\/[WUBRGCP](?:\/P)?|\d+|[A-Z]|./g) ?? [])
+        .map((each) => `{${each}}`)
+        .join("");
+  const symbols = parseManaCost(cost);
+  return symbols?.every(({ file }) => file) ? cost : null;
+}
