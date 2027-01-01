@@ -121,6 +121,14 @@ function printedOf(face: Face, prints: Face[]) {
   };
 }
 
+const firstName = ({ name }: Card) => name.split(" // ")[0] ?? name;
+
+/** Comment demander à Scryfall la carte dont vient cette face, même si son image vient d'ailleurs. */
+export function scryfallIdentifier(card: Card, index: number) {
+  if (imageSource(card, index) === "scryfall") return { id: faceOrigin(card, index).id };
+  return card.oracleId ? { oracle_id: card.oracleId } : { name: firstName(card) };
+}
+
 /**
  * Le texte imprimé d'une carte du deck et son illustration. Le français d'abord : un tirage anglais
  * prend le texte d'un tirage français, s'il existe. Rien n'est traduit ni inventé. `isEnglish` : la
@@ -132,14 +140,7 @@ export async function readCardDetails(
   { isEnglish = false, ...options }: DetailsOptions = {},
 ): Promise<CardDetails | null> {
   const request = createClient(options);
-  const { id } = faceOrigin(card, index);
-  const name = card.name.split(" // ")[0] ?? card.name;
-  const identifier =
-    imageSource(card, index) === "scryfall"
-      ? { id }
-      : card.oracleId
-        ? { oracle_id: card.oracleId }
-        : { name };
+  const name = firstName(card);
   const collect = async (wanted: object) => {
     const { data } = await request(`${API}/collection`, {
       method: "POST",
@@ -148,7 +149,7 @@ export async function readCardDetails(
     });
     return parseCard(data[0]);
   };
-  const shown = await collect(identifier);
+  const shown = await collect(scryfallIdentifier(card, index));
   if (!shown) return null;
   const face = faceOf(shown, index);
   const second = index === 0 ? secondPart(shown) : undefined;

@@ -1,0 +1,119 @@
+.dialog {
+  box-sizing: border-box;
+  width: min(72rem, 100vw - 2rem);
+  height: min(56rem, 100dvh - 2rem);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: inherit;
+}
+
+.dialog::backdrop {
+  background: rgb(9 7 11 / 80%);
+}
+
+.panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  padding: var(--space-4);
+}
+
+.head,
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.head {
+  flex-wrap: nowrap;
+}
+
+.head h2 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.25rem;
+}
+
+.head button {
+  display: grid;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+
+.bar p,
+.error {
+  margin: 0;
+}
+
+.bar input {
+  box-sizing: border-box;
+  width: 18rem;
+  max-width: 100%;
+  min-height: var(--control);
+  padding: 0 0.625rem;
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.arts {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  gap: var(--space-3);
+  align-content: start;
+  min-height: 0;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.arts button {
+  display: grid;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  padding: var(--space-1);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.arts img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 626 / 457;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+.arts [aria-busy="true"] img {
+  opacity: 0.5;
+}
+
+.origin {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}

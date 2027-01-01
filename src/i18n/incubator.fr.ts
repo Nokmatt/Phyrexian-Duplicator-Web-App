@@ -177,6 +177,20 @@ export type IncubatorTexts = {
   addNamed: (name: string) => string;
   remove: (name: string) => string;
   removeConfirm: (name: string) => string;
+  /** La fenêtre des illustrations officielles. */
+  arts: {
+    title: (name: string) => string;
+    loading: string;
+    count: (count: number) => string;
+    none: string;
+    search: string;
+    failed: string;
+    retry: string;
+    lost: string;
+    unknownArtist: string;
+    lowRes: string;
+    close: string;
+  };
   myCards: {
     download: string;
     downloadNamed: (name: string) => string;
@@ -418,6 +432,19 @@ export const incubatorFr: IncubatorTexts = {
   remove: (name: string) => `Supprimer ${name} de tes cartes`,
   removeConfirm: (name: string) =>
     `Supprimer « ${name} » ? Les decks qui l'utilisent n'auront plus son image.`,
+  arts: {
+    title: (name: string) => `Illustrations de ${name}`,
+    loading: "Recherche des illustrations",
+    count: (count: number) => `${count} ${count > 1 ? "illustrations" : "illustration"}`,
+    none: "Scryfall n'a aucune illustration de cette carte.",
+    search: "Artiste ou extension",
+    failed: "Scryfall ne répond pas.",
+    retry: "Réessayer",
+    lost: "Cette illustration n'est pas arrivée. Réessaie, ou choisis-en une autre.",
+    unknownArtist: "Artiste inconnu",
+    lowRes: "Petite image",
+    close: "Fermer",
+  },
   myCards: {
     download: "Télécharger l'image",
     downloadNamed: (name: string) => `Télécharger l'image de ${name}`,
