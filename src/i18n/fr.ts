@@ -313,6 +313,7 @@ export type Texts = {
   incubator: {
     newCard: string;
     modes: { draw: string; image: string };
+    from: { label: string; placeholder: string; start: string };
     open: string;
     layers: Record<
       | "title"
@@ -441,7 +442,15 @@ export type Texts = {
     remove: (name: string) => string;
     removeConfirm: (name: string) => string;
     errors: Record<
-      "name" | "nameFormat" | "image" | "quantity" | "storage" | "file" | "card",
+      | "name"
+      | "nameFormat"
+      | "image"
+      | "quantity"
+      | "storage"
+      | "file"
+      | "card"
+      | "unknown"
+      | "network",
       string
     >;
   };
@@ -904,6 +913,11 @@ export const fr = {
       },
       channels: { red: "Rouge", green: "Vert", blue: "Bleu" },
     },
+    from: {
+      label: "Partir d'une carte existante",
+      placeholder: "Nom français ou anglais",
+      start: "Reprendre",
+    },
     modes: { draw: "Dessiner la carte", image: "Partir d'une image" },
     open: "Ouvrir un fichier",
     edit: (name: string) => `Modifier ${name}`,
@@ -1033,6 +1047,8 @@ export const fr = {
       `Supprimer « ${name} » ? Les decks qui l'utilisent n'auront plus son image.`,
     errors: {
       name: "Donne un nom à la carte.",
+      unknown: "Aucune carte ne porte ce nom. Vérifie l'orthographe.",
+      network: "Scryfall ne répond pas. Réessaie dans un instant.",
       card: "Ce fichier ne contient pas de carte exportée depuis Incubator.",
       nameFormat:
         "Ce nom ne peut pas s'écrire dans une liste : retire les crochets ou parenthèses de la fin.",

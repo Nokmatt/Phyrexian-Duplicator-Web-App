@@ -64,8 +64,8 @@ async function mock(page: Page, { french = true } = {}) {
     }
     const { identifiers } = request.postDataJSON() as { identifiers: Record<string, string>[] };
     return list(
-      identifiers.map(({ name = "", id = "" }) =>
-        /^(Man|loup)/.test(name + id) ? DOUBLE : ENGLISH,
+      identifiers.flatMap(({ name = "", id = "" }) =>
+        name.startsWith("Zz") ? [] : /^(Man|loup)/.test(name + id) ? DOUBLE : ENGLISH,
       ),
     );
   });
@@ -110,7 +110,6 @@ test("56 E1+E2 : une carte du deck se refait avec son texte français, puis repr
 
   // Un détour par un autre onglet ne perd ni le travail, ni la carte visée.
   await field(page, "Texte d'ambiance").fill("Il brille.");
-  await page.waitForTimeout(600);
   await page.getByRole("link", { name: "Vault" }).click();
   await page.getByRole("link", { name: "Incubator" }).click();
   await expect(field(page, "Texte d'ambiance")).toHaveValue("Il brille.");
@@ -122,6 +121,11 @@ test("56 E1+E2 : une carte du deck se refait avec son texte français, puis repr
   await expect(page.getByText("12 DPI")).toBeVisible();
   await expect.poll(() => source(page, "Anneau solaire")).toMatch(/^blob:/);
   await expect(page.getByLabel(/Quantité/).first()).toHaveValue("2");
+
+  // La carte finie ne revient pas comme un brouillon.
+  await page.getByRole("link", { name: "Incubator" }).click();
+  await expect(field(page, "Nom")).toHaveValue("");
+  await page.getByRole("link", { name: "Duplicator", exact: true }).click();
 
   // La carte garde ses éditions : on peut revenir au visuel d'origine.
   await page.getByRole("button", { name: "Agrandir Anneau solaire" }).click();
@@ -178,4 +182,34 @@ test("56 E6 : si la liste a changé, le visuel va dans tes cartes et rien d'autr
   await page.getByRole("button", { name: "Mettre dans le deck" }).click();
   await expect(page.getByText("Cette carte n'est plus à sa place")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Anneau solaire" })).toBeVisible();
+});
+
+test("62 E1+E2 : une carte existante sert de départ sans deck, avec ses deux faces", async ({
+  page,
+}) => {
+  await mock(page);
+  await page.goto("/incubator");
+  const from = field(page, "Partir d'une carte existante");
+  await from.fill("Zzz inconnue");
+  await page.getByRole("button", { name: "Reprendre" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Aucune carte ne porte ce nom. Vérifie l'orthographe.",
+  );
+
+  await from.fill("Sol Ring");
+  await from.press("Enter");
+  await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
+  await expect(field(page, "Texte de règles")).toHaveValue("{T} : Ajoutez {C}{C}.");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await from.fill("Man // Wolf");
+  await from.press("Enter");
+  await expect(field(page, "Nom")).toHaveValue("Man");
+  await page.getByText("Verso", { exact: true }).click();
+  await expect(field(page, "Nom")).toHaveValue("Wolf");
+  await expect(field(page, "Force et endurance")).toHaveValue("3/3");
+  // Le deck n'a pas bougé : rien ne remplace une de ses cartes.
+  await expect(page.getByRole("button", { name: "Ajouter au deck", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
 });

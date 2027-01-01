@@ -407,6 +407,18 @@
   align-items: start;
 }
 
+/* Le nom d'une carte qui existe, et son bouton. */
+.from {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  max-width: 36rem;
+  margin-bottom: var(--space-4);
+}
+
+.from > .hint {
+  grid-column: 1 / -1;
+}
+
 /* Ce que l'éditeur refait, et la sortie. */
 .target {
   display: flex;

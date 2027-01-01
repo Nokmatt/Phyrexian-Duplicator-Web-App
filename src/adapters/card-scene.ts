@@ -1,0 +1,54 @@
+import type { Card } from "../domain/card.ts";
+import { cardGroup } from "../domain/card-type.ts";
+import { CREATION_TYPES, type CreationType } from "../domain/creation.ts";
+import { isDoubleFaced } from "../domain/faces.ts";
+import { EMPTY_SCENE, SCENE_LIMITS, type Scene } from "../domain/scene.ts";
+import { readCardDetails } from "./card-details.ts";
+import type { LookupOptions } from "./scryfall.ts";
+
+type Side = { scene: Scene; art: Blob | null };
+export type CardWork = Side & { type: CreationType; back: Side | null };
+/** « english » : aucun texte français imprimé. « failed » : il ne reste que le nom et le coût. */
+export type CardNotice = "english" | "failed" | null;
+
+async function readSide(
+  card: Card,
+  face: number,
+  options: LookupOptions,
+): Promise<{ side: Side; notice: CardNotice }> {
+  const details = await readCardDetails(card, face, options).catch(() => null);
+  options.signal?.throwIfAborted();
+  const shown = card.faces[face];
+  const written = details ?? { name: shown?.name ?? card.name, cost: shown?.parts?.[0]?.manaCost };
+  const scene: Scene = { ...EMPTY_SCENE, color: details?.color ?? "auto" };
+  for (const key of ["name", "cost", "typeText", "rules", "flavor", "stats", "artist"] as const) {
+    const text = (written as Partial<Record<typeof key, string | undefined>>)[key];
+    if (text) scene[key] = text.slice(0, SCENE_LIMITS[key]);
+  }
+  if (cardGroup(card.typeLine) === "lands") scene.color = "land";
+  scene.hasCrown = details?.isLegendary ?? false;
+  return {
+    side: { scene, art: details?.art ?? null },
+    notice: details ? (details.isFrench ? null : "english") : "failed",
+  };
+}
+
+/** Une carte imprimée, prête pour l'éditeur. `face` absent : la carte entière, verso compris. */
+export async function readCardWork(
+  card: Card,
+  face: number | undefined,
+  options: LookupOptions = {},
+): Promise<{ work: CardWork; notice: CardNotice }> {
+  const front = await readSide(card, face ?? 0, options);
+  const back =
+    face === undefined && isDoubleFaced(card) ? await readSide(card, 1, options) : undefined;
+  const group = cardGroup(card.typeLine);
+  return {
+    work: {
+      ...front.side,
+      type: group in CREATION_TYPES ? (group as CreationType) : "creatures",
+      back: back?.side ?? null,
+    },
+    notice: front.notice ?? back?.notice ?? null,
+  };
+}

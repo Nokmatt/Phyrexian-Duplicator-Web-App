@@ -47,6 +47,7 @@ export type CardDetails = {
   color: Scene["color"];
   /** L'illustration seule, sans le cadre. */
   art: Blob | null;
+  isLegendary: boolean;
   /** Faux : aucun texte français imprimé n'existe, le texte est anglais. */
   isFrench: boolean;
 };
@@ -133,6 +134,7 @@ export async function readCardDetails(
     artist: face.artist ?? "",
     art: await readArt(face.image_uris?.art_crop, options),
     color: cost || !face.colors ? "auto" : frameColor(face.colors),
+    isLegendary: /\blegendary\b/i.test(face.type_line ?? ""),
     isFrench,
   };
 }

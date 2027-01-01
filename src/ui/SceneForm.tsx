@@ -107,6 +107,7 @@ export function SceneForm({
   const [draftState, setDraftState] = useState<"saved" | "failed" | "conflict">("saved");
   const revision = useRef<string | undefined>(undefined);
   const writing = useRef(Promise.resolve());
+  const pending = useRef<(() => void) | null>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
   const { type, back } = history.present;
@@ -142,7 +143,8 @@ export function SceneForm({
     const isEmpty = present.scene === EMPTY_SCENE && !present.art && !present.back;
     if (draftState === "conflict") return;
     const draft = { scene: present.scene, type: present.type, ...sidesOf(present) };
-    const timer = setTimeout(() => {
+    const write = () => {
+      pending.current = null;
       // L'une après l'autre : chaque écriture part de la version de la précédente.
       writing.current = writing.current.then(async () => {
         const written = await writeDraft(isEmpty ? null : draft, revision.current).catch(
@@ -152,9 +154,14 @@ export function SceneForm({
         revision.current = written.revision;
         setDraftState("saved");
       });
-    }, DRAFT_DELAY_MS);
+    };
+    pending.current = write;
+    const timer = setTimeout(write, DRAFT_DELAY_MS);
     return () => clearTimeout(timer);
   }, [history, isReading, draftState]);
+
+  // Quitter l'écran juste après une saisie ne la perd pas.
+  useEffect(() => () => pending.current?.(), []);
 
   /** Deux onglets ont modifié la même carte : la personne choisit, et « Annuler » rend l'autre choix. */
   const settleConflict = async (takeOther: boolean) => {
@@ -293,6 +300,12 @@ export function SceneForm({
       render,
     });
     if (!isSaved) return;
+    // La page a pu changer entre-temps : le brouillon fini ne doit pas revenir.
+    pending.current = null;
+    writing.current = writing.current.then(async () => {
+      const cleared = await writeDraft(null, revision.current).catch(() => null);
+      if (cleared && cleared !== "conflict") revision.current = cleared.revision;
+    });
     setHistory(startHistory(EMPTY));
     setFace(0);
     setQuantity("1");

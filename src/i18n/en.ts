@@ -390,6 +390,11 @@ export const en: Texts = {
       },
       channels: { red: "Red", green: "Green", blue: "Blue" },
     },
+    from: {
+      label: "Start from an existing card",
+      placeholder: "French or English name",
+      start: "Use it",
+    },
     modes: { draw: "Draw the card", image: "Start from an image" },
     open: "Open a file",
     edit: (name) => `Edit ${name}`,
@@ -517,6 +522,8 @@ export const en: Texts = {
     removeConfirm: (name) => `Delete “${name}”? Decks that use it will lose its image.`,
     errors: {
       name: "Give the card a name.",
+      unknown: "No card has this name. Check the spelling.",
+      network: "Scryfall is not answering. Try again in a moment.",
       card: "This file holds no card exported from Incubator.",
       nameFormat: "This name cannot be written in a list: remove the brackets at the end.",
       image: "Choose the image of each face.",

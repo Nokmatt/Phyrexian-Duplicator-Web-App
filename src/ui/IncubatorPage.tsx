@@ -1,14 +1,14 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
-import { readCardDetails } from "../adapters/card-details.ts";
+import { type CardNotice, readCardWork } from "../adapters/card-scene.ts";
 import { type Arts, importCreations, readArts } from "../adapters/creations.ts";
+import { findCards } from "../adapters/scryfall.ts";
 import { useCreationsStore, useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { type RemakeRequest, useWorkshopStore } from "../app/workshop-store.ts";
 import { cardGroup } from "../domain/card-type.ts";
 import { cardOfCopy } from "../domain/copies.ts";
 import {
-  CREATION_TYPES,
   type Creation,
   type CreationType,
   creationUrl,
@@ -26,7 +26,16 @@ import { RemoveCard } from "./RemoveCard.tsx";
 import { SceneForm } from "./SceneForm.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 
-type Reason = "name" | "nameFormat" | "image" | "quantity" | "storage" | "file" | "card";
+type Reason =
+  | "name"
+  | "nameFormat"
+  | "image"
+  | "quantity"
+  | "storage"
+  | "file"
+  | "card"
+  | "unknown"
+  | "network";
 type Message =
   | { kind: "error"; reason: Reason }
   | { kind: "added"; name: string; quantity: number }
@@ -64,7 +73,7 @@ export function IncubatorPage() {
   const [isReading, setReading] = useState(
     () => request !== null && !useWorkshopStore.getState().isOpen,
   );
-  const [notice, setNotice] = useState<"english" | "failed" | null>(null);
+  const [notice, setNotice] = useState<CardNotice>(null);
 
   useEffect(() => {
     if (!request || useWorkshopStore.getState().isOpen) return;
@@ -82,42 +91,17 @@ export function IncubatorPage() {
       return;
     }
     setReading(true);
-    readCardDetails(card, face, { signal })
-      .catch(() => null)
-      .then((details) => {
+    readCardWork(card, face, { signal })
+      .then(({ work, notice }) => {
         if (signal.aborted) return;
-        setNotice(details ? (details.isFrench ? null : "english") : "failed");
-        const {
-          art,
-          color,
-          isFrench: _isFrench,
-          ...written
-        } = details ?? {
-          name: card.faces[face]?.name ?? card.name,
-          cost: card.faces[face]?.parts?.[0]?.manaCost ?? "",
-          art: null,
-          color: "auto" as const,
-          isFrench: false,
-        };
-        const scene: Scene = { ...EMPTY_SCENE, color };
-        for (const key of Object.keys(written) as (keyof typeof written)[])
-          scene[key] = (written[key] ?? "").slice(0, SCENE_LIMITS[key]);
-        const group = cardGroup(card.typeLine);
-        if (group === "lands") scene.color = "land";
-        scene.hasCrown = /\blegendary\b/i.test(card.typeLine ?? "");
-        setEdited({
-          key: `remake ${card.id} ${Date.now()}`,
-          work: {
-            scene,
-            type: group in CREATION_TYPES ? (group as CreationType) : "creatures",
-            art,
-            back: null,
-          },
-        });
+        setNotice(notice);
+        setEdited({ key: `remake ${card.id} ${Date.now()}`, work });
         setMode("draw");
         setReading(false);
         useWorkshopStore.setState({ isOpen: true });
-      });
+      })
+      // Seul un départ de la page arrête la lecture : il n'y a plus rien à montrer.
+      .catch(() => {});
     return () => controller.abort();
   }, [request]);
 
@@ -229,6 +213,36 @@ export function IncubatorPage() {
     }
   };
 
+  const [wanted, setWanted] = useState("");
+  const search = useRef<AbortController | null>(null);
+  useEffect(() => () => search.current?.abort(), []);
+
+  /** Une carte qui existe, sans passer par un deck : son texte et son illustration servent de départ. */
+  const startFrom = async () => {
+    const name = wanted.trim();
+    if (!name) return;
+    search.current?.abort();
+    const controller = new AbortController();
+    search.current = controller;
+    const { signal } = controller;
+    setMessage(null);
+    setNotice(null);
+    setReading(true);
+    try {
+      const { results } = await findCards([{ name }], { signal });
+      const card = results[0]?.card;
+      if (!card) return setMessage({ kind: "error", reason: "unknown" });
+      const { work, notice } = await readCardWork(card, undefined, { signal });
+      setNotice(notice);
+      setEdited({ key: `from ${card.id} ${Date.now()}`, work });
+      setWanted("");
+    } catch {
+      if (!signal.aborted) setMessage({ kind: "error", reason: "network" });
+    } finally {
+      if (!signal.aborted) setReading(false);
+    }
+  };
+
   const onFileError = (failed: boolean) =>
     setMessage(failed ? { kind: "error", reason: "file" } : null);
   const outcome = (
@@ -303,6 +317,32 @@ export function IncubatorPage() {
             type="file"
           />
         </div>
+      )}
+      {!request && mode === "draw" && (
+        <form
+          className={`${styles.fields} ${styles.from}`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void startFrom();
+          }}
+        >
+          <label>
+            <span>{texts.from.label}</span>
+            <input
+              autoComplete="off"
+              maxLength={200}
+              onChange={(event) => setWanted(event.target.value)}
+              placeholder={texts.from.placeholder}
+              spellCheck={false}
+              value={wanted}
+            />
+          </label>
+          <button disabled={isReading} type="submit">
+            <ActionIcon action="open" />
+            {texts.from.start}
+          </button>
+          {notice && <p className={styles.hint}>{texts.remake[notice]}</p>}
+        </form>
       )}
       {isReading ? (
         <LoadingBar label={texts.remake.reading} detail={texts.remake.reading} />
