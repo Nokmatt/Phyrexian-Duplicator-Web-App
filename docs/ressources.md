@@ -5,6 +5,7 @@ Une ligne par fichier ou famille. « À confirmer » : l'origine ou l'usage n'es
 | Fichier                                             | Origine                                                                                     | Licence ou usage                           |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | `public/fonts/newsreader*.woff2`                    | Newsreader, pour les règles                                                                 | OFL 1.1, texte dans `public/fonts/OFL.txt` |
+| `public/fonts/almendra.woff2`                       | Almendra, pour les titres des premiers cadres                                               | OFL 1.1, texte dans `public/fonts/OFL.txt` |
 | `public/fonts/philosopher.woff2`                    | Philosopher, pour les titres                                                                | OFL 1.1, texte dans `public/fonts/OFL.txt` |
 | `public/mana/*.svg`                                 | Dessins des symboles de mana, servis par le site                                            | À confirmer                                |
 | `public/logos/*.webp`                               | Logos de Phyrexian Foundry, fournis par la personne                                         | Propres au projet                          |

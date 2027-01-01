@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { newCreationId } from "../adapters/creations.ts";
+import { dressPart } from "../domain/dress.ts";
+import type { FrameSet } from "../domain/frame-era.ts";
 import {
   changeLayer,
   copyLayer,
@@ -26,6 +28,7 @@ import {
 import { SCENE_SIZE, type Scene } from "../domain/scene.ts";
 import { useIncubatorTexts } from "../i18n/incubator.ts";
 import { ColorField } from "./ColorField.tsx";
+import { EditionPicker } from "./EditionPicker.tsx";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
 import { layerName } from "./LayerList.tsx";
@@ -49,6 +52,8 @@ const WITH_CONTENT: ReadonlySet<Part> = new Set([
   "stats",
   "artist",
 ]);
+/** Ceux-là se dessinent pareil à toute époque. */
+const WITHOUT_ERA: ReadonlySet<Part> = new Set(["art", "cost", "symbol", "crown", "stamp"]);
 const WITHOUT_COLOR: ReadonlySet<Part> = new Set(["art", "cost"]);
 
 type Props = {
@@ -161,6 +166,7 @@ export function ElementFields(props: Props) {
             }
             onContent={onContent}
             onFinish={onFinish}
+            onStyle={(edition) => onAction((side) => dressPart(side, part, edition))}
             part={part}
             scene={scene}
           >
@@ -179,6 +185,7 @@ function PartFields({
   onChange,
   onFinish,
   onContent,
+  onStyle,
   children,
 }: {
   part: Part;
@@ -186,9 +193,10 @@ function PartFields({
   onChange: (next: Partial<PartStyle>, gesture: string) => void;
   onFinish: () => void;
   onContent: (part: Part) => void;
+  onStyle: (edition: FrameSet | null) => void;
   children: ReactNode;
 }) {
-  const t = useIncubatorTexts().layers;
+  const { layers: t, editions } = useIncubatorTexts();
   const style = partStyle(scene, part);
   const range = (
     key: "opacity" | "scale" | "x" | "y" | "angle",
@@ -234,6 +242,14 @@ function PartFields({
           </Toggle>
         )}
       </div>
+      {!WITHOUT_ERA.has(part) && (
+        <EditionPicker
+          label={editions.part}
+          none={editions.follow}
+          onChoose={onStyle}
+          value={style.set}
+        />
+      )}
       {style.color !== null && (
         <ColorField
           color={style.color}

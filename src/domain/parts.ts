@@ -1,4 +1,4 @@
-import { type Box, hasText, SCENE_SIZE, type Scene, sceneBoxes } from "./scene.ts";
+import { type Box, type Era, hasText, SCENE_SIZE, type Scene, sceneBoxes } from "./scene.ts";
 
 /** Les éléments d'une carte, du fond vers le dessus. Chacun est un calque. */
 export const PARTS = [
@@ -38,6 +38,9 @@ export type PartStyle = {
   isRemoved: boolean;
   /** Absente : la couleur du cadre. */
   color: string | null;
+  /** Absent : le dessin du cadre entier. `set` retient l'édition choisie. */
+  era: Era | null;
+  set: string | null;
 };
 export const PLAIN_PART: PartStyle = {
   x: 0,
@@ -49,6 +52,8 @@ export const PLAIN_PART: PartStyle = {
   isLocked: false,
   isRemoved: false,
   color: null,
+  era: null,
+  set: null,
 };
 /** Les champs absents gardent leur valeur d'origine. */
 type Changes = { [Key in keyof PartStyle]?: PartStyle[Key] | undefined };
@@ -66,9 +71,17 @@ export const PART_LIMITS = {
 export const partStyle = ({ parts }: Pick<Scene, "parts">, part: Part): PartStyle =>
   ({ ...PLAIN_PART, ...parts[part] }) as PartStyle;
 
-/** La pastille accompagne les rares et les mythiques, sauf choix contraire. */
-export const hasStamp = ({ hasStamp, rarity }: Pick<Scene, "hasStamp" | "rarity">): boolean =>
-  hasStamp ?? (rarity === "rare" || rarity === "mythic");
+/** Le dessin que suit cet élément. */
+export const partEra = (scene: Pick<Scene, "parts" | "era">, part: Part): Era =>
+  partStyle(scene, part).era ?? scene.era;
+
+/** La pastille, née avec le cadre de 2015, accompagne les rares et les mythiques, sauf choix contraire. */
+export const hasStamp = ({
+  hasStamp,
+  rarity,
+  era,
+}: Pick<Scene, "hasStamp" | "rarity" | "era">): boolean =>
+  hasStamp ?? (era === "2015" && (rarity === "rare" || rarity === "mythic"));
 
 /** Cet élément a-t-il un sens sur cette carte ? Un texte vide reste dans la liste : on l'y remplit. */
 export function isUsed(scene: Scene, part: Part): boolean {

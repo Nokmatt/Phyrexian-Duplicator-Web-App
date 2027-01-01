@@ -6,14 +6,17 @@ import { findCards } from "../adapters/scryfall.ts";
 import { useCreationsStore, useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { type RemakeRequest, useWorkshopStore } from "../app/workshop-store.ts";
+import type { Card } from "../domain/card.ts";
 import { cardGroup } from "../domain/card-type.ts";
 import { cardOfCopy } from "../domain/copies.ts";
 import {
   type Creation,
   type CreationType,
+  isCreation,
   isWritableName,
   remakeFace,
 } from "../domain/creation.ts";
+import { faceOrigin } from "../domain/faces.ts";
 import { parseQuantity } from "../domain/quantity.ts";
 import { EMPTY_SCENE, SCENE_LIMITS, type Scene } from "../domain/scene.ts";
 import { useIncubatorTexts } from "../i18n/incubator.ts";
@@ -65,6 +68,7 @@ export function IncubatorPage() {
     work: ComponentProps<typeof SceneForm>["initial"];
     /** La carte qui existe, dont celle-ci est un nouveau visuel. */
     of?: Creation["of"];
+    source?: Card;
   }>({ key: "draft", work: null });
   const top = useRef<HTMLDivElement>(null);
   const cardInput = useRef<HTMLInputElement>(null);
@@ -92,7 +96,21 @@ export function IncubatorPage() {
       return;
     }
     setReading(true);
-    readCardWork(card, face, { signal })
+    /** Un visuel fait ici se rouvre tel qu'il est, calques compris. */
+    const readOwn = async () => {
+      const { id, set } = faceOrigin(card, face);
+      if (!isCreation({ set })) return null;
+      await useCreationsStore.getState().load();
+      const own = useCreationsStore.getState().creations?.find((each) => each.id === id);
+      const isVerso = face === 1 && own?.back !== undefined;
+      const scene = isVerso ? own?.back : own?.scene;
+      if (!own || !scene) return null;
+      const { art = null, backArt = null } = await readArts(id).catch((): Arts => ({}));
+      const type = cardGroup(own.typeLine) as CreationType;
+      return { work: { scene, type, art: isVerso ? backArt : art, back: null }, notice: null };
+    };
+    readOwn()
+      .then((own) => own ?? readCardWork(card, face, { signal }))
       .then(({ work, notice }) => {
         if (signal.aborted) return;
         setNotice(notice);
@@ -253,7 +271,7 @@ export function IncubatorPage() {
       const { work, notice } = await readCardWork(card, undefined, { signal, isEnglish });
       setNotice(notice);
       const of = card.oracleId ? { oracleId: card.oracleId, face: 0 as const } : undefined;
-      setEdited({ key: `from ${card.id} ${Date.now()}`, work, of });
+      setEdited({ key: `from ${card.id} ${Date.now()}`, work, of, source: card });
       setWanted("");
     } catch {
       if (!signal.aborted) setMessage({ kind: "error", reason: "network" });
@@ -376,6 +394,8 @@ export function IncubatorPage() {
           initial={edited.work}
           key={edited.key}
           onEmpty={forget}
+          source={request?.card ?? edited.source ?? null}
+          sourceFace={request?.face ?? 0}
           oneFace={Boolean(request?.card)}
           target={request?.name}
         >

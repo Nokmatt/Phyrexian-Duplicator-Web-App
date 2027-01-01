@@ -4,6 +4,34 @@ const plural = (count: number, one: string, many: string) => `${count} ${count !
 
 export const incubatorEn: IncubatorTexts = {
   newCard: "Create your own card",
+  source: {
+    arts: "Official artworks",
+    french: "French text",
+    frenchHint: "Writes the French text of this card",
+    english: "English text",
+    englishHint: "Writes the English text of this card",
+    reading: "Reading the card…",
+    unknown: "No real card has this name.",
+    network: "Scryfall does not answer. Try again in a moment.",
+    onlyEnglish: "No French text was printed for this card: the text is in English.",
+  },
+  editions: {
+    card: "Style of the card, by edition",
+    part: "Style of this part, by edition",
+    today: "Today's frame",
+    follow: "Same as the card",
+    loading: "Reading the editions…",
+    failed: "The list of editions could not load.",
+    retry: "Try again",
+    detail: (code: string, year: string, era: string) => `${code} · ${year} · ${era}`,
+    eras: {
+      "1993": "first frame",
+      "1997": "classic frame",
+      "2003": "2003 frame",
+      "2015": "recent frame",
+      future: "future frame",
+    },
+  },
   layers: {
     parts: {
       border: "Border",

@@ -96,6 +96,22 @@ export const MATERIALS: Record<SceneColor, Material> = {
   },
 };
 
+/** Les matières des premiers cadres : plus sourdes, et le fond du texte en garde la teinte. */
+const OLD: Record<SceneColor, Omit<Material, "line" | "bar">> = {
+  white: { low: "#9a8d6f", base: "#c6bda5", high: "#e9e2cf", paper: "#f2f0ea", grain: "marble" },
+  blue: { low: "#14608f", base: "#2a98bf", high: "#8cd6ea", paper: "#d3e9f1", grain: "water" },
+  black: { low: "#0e1413", base: "#232c2a", high: "#4a5854", paper: "#d3a888", grain: "slate" },
+  red: { low: "#5f2418", base: "#9c432e", high: "#b9644b", paper: "#c48a80", grain: "stone" },
+  green: { low: "#16352c", base: "#2c5a49", high: "#557f69", paper: "#bd9b70", grain: "stone" },
+  gold: { low: "#43330f", base: "#8f701f", high: "#dcc05a", paper: "#dcc9be", grain: "foil" },
+  artifact: { low: "#4b3422", base: "#7b5c46", high: "#a88a6b", paper: "#cfbca4", grain: "stone" },
+  land: { low: "#5b5043", base: "#8f8375", high: "#b8ad9d", paper: "#cdc2b1", grain: "stone" },
+};
+export const oldMaterial = (color: SceneColor): Material => {
+  const { base, paper } = OLD[color];
+  return { ...OLD[color], line: base, bar: paper };
+};
+
 export const mixed = (one: string, other: string, part: number) => {
   const end = hexToRgb(other);
   return rgbToHex(

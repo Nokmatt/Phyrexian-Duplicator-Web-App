@@ -15,6 +15,7 @@ import {
   type Part,
   PLAIN_PART,
   type Placed,
+  partEra,
   partStyle,
   STAMP_BOX,
   stackOf,
@@ -23,7 +24,9 @@ import {
 import {
   artCrop,
   type Box,
+  type Era,
   hasLoyalty,
+  isOldEra,
   isWalker,
   type Rarity,
   SCENE_SIZE,
@@ -36,6 +39,8 @@ import { sitePath } from "./site-path.ts";
 /** Newsreader pour les règles, Philosopher pour les titres : libres (OFL), chargées avec l'éditeur. */
 const FONT = "Foundry Card";
 const TITLE = "Foundry Title";
+/** Les titres des premiers cadres : une plume du Moyen Âge. */
+const OLD_TITLE = "Foundry Old Title";
 const FACES = [
   [FONT, "fonts/newsreader.woff2", "normal"],
   [FONT, "fonts/newsreader-italic.woff2", "italic"],
@@ -45,20 +50,27 @@ const FACES = [
 const NARROW = 0.93;
 /** Du bord du fond de texte à la première lettre. */
 const MARGIN = 30;
-let fonts: Promise<unknown> | null = null;
-function loadFonts(): Promise<unknown> {
-  fonts ??= Promise.all(
-    FACES.map(async ([family, file, style]) => {
-      const face = new FontFace(family, `url("${sitePath(file)}")`, { style });
-      document.fonts.add(await face.load());
-    }),
-  );
-  // Une police manquante changerait la carte en silence : l'échec remonte, et se retente.
-  fonts.catch(() => {
-    fonts = null;
-  });
-  return fonts;
+async function loadFace(family: string, file: string, style: string) {
+  const face = new FontFace(family, `url("${sitePath(file)}")`, { style });
+  document.fonts.add(await face.load());
 }
+/** Charge une fois. Une police manquante changerait la carte en silence : l'échec remonte, et se retente. */
+function once(load: () => Promise<unknown>): () => Promise<unknown> {
+  let loading: Promise<unknown> | null = null;
+  return () => {
+    if (loading) return loading;
+    const started = load();
+    loading = started;
+    started.catch(() => {
+      loading = null;
+    });
+    return started;
+  };
+}
+const loadFonts = once(() =>
+  Promise.all(FACES.map(([family, file, style]) => loadFace(family, file, style))),
+);
+const loadOldTitle = once(() => loadFace(OLD_TITLE, "fonts/almendra.woff2", "normal"));
 
 /** Notre dessin de « engager » : une flèche qui tourne dans un rond. */
 const TAP = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#cac5c0"/><path d="M25 64a26 26 0 0 1 43-22" fill="none" stroke="#16120f" stroke-width="15"/><path d="M84 36 80 70 50 52z" fill="#16120f"/></svg>`;
@@ -104,6 +116,7 @@ function loadLogo(): Promise<HTMLImageElement> {
 /** Tout ce qu'il faut pour dessiner cette scène : polices, symboles et images posées. */
 export async function loadSceneAssets(scene: Scene): Promise<SceneAssets> {
   await loadFonts();
+  if (isOldEra(partEra(scene, "name"))) await loadOldTitle();
   const text = `${readCost(scene.cost) ?? ""}${scene.rules}${scene.flavor}`.toUpperCase();
   const codes = [...new Set(text.match(/\{[^{}\s]{1,8}\}/g) ?? [])];
   const placed = scene.layers.flatMap((layer) => (layer.kind === "image" ? [layer.image] : []));
@@ -290,7 +303,10 @@ export function paintScene(
   ctx.imageSmoothingQuality = "high";
   const material = frameMaterial(scene);
   const isFull = scene.layout === "fullArt";
-  const inkOf = (part: Part) => partStyle(scene, part).color ?? (isFull ? "#ffffff" : INK);
+  /** Claire sur une grande illustration et sur les premiers cadres, sauf dans le fond du texte. */
+  const inkOf = (part: Part) =>
+    partStyle(scene, part).color ??
+    (isFull || (part !== "text" && isOldEra(partEra(scene, part))) ? "#ffffff" : INK);
   const isShown = (part: Part) => isPresent(scene, part) && !partStyle(scene, part).isHidden;
 
   const font = (size: number, { title = false, italic = false } = {}) => {
@@ -357,23 +373,41 @@ export function paintScene(
     const ratio = (Math.max(behind, written) + 0.05) / (Math.min(behind, written) + 0.05);
     if (ratio < 3) isReadable = false;
   };
+  /** Les lettres claires des premiers cadres portent leur ombre, comme gravées. */
+  const engrave = (isLight: boolean) => {
+    const scale = ctx.canvas.width / SCENE_SIZE.width;
+    ctx.shadowColor = isLight ? "rgb(0 0 0 / 85%)" : "transparent";
+    ctx.shadowBlur = isLight ? 2 * scale : 0;
+    ctx.shadowOffsetX = isLight ? -3 * scale : 0;
+    ctx.shadowOffsetY = isLight ? 4 * scale : 0;
+  };
+  /** La plume d'un titre selon l'époque de l'élément. */
+  const penOf = (part: "name" | "type" | "stats" | "artist") => {
+    const isOld = !isFull && isOldEra(partEra(scene, part));
+    const face = !isOld ? TITLE : part === "name" ? OLD_TITLE : FONT;
+    return { face, isOld, narrow: isOld ? 1 : NARROW };
+  };
   /** Un texte sur une ligne, réduit pour tenir. */
   const line = (
     text: string,
     box: Box,
     sizes: { max: number; min: number },
     color: string,
+    { face, isOld, narrow }: ReturnType<typeof penOf>,
     align: "left" | "center" = "left",
   ) => {
+    const write = (size: number) => {
+      ctx.font = `${size}px "${face}"`;
+    };
     const fitted = fitText(
       (size) => {
-        font(size, { title: true });
-        return { height: size, overflows: ctx.measureText(text).width * NARROW > box.width };
+        write(size);
+        return { height: size, overflows: ctx.measureText(text).width * narrow > box.width };
       },
       Number.POSITIVE_INFINITY,
       { ...sizes, step: 2 },
     );
-    font(fitted.size, { title: true });
+    write(fitted.size);
     ctx.fillStyle = color;
     ctx.textAlign = align;
     ctx.textBaseline = "alphabetic";
@@ -383,13 +417,15 @@ export function paintScene(
       align === "center" ? box.x + box.width / 2 : box.x,
       box.y + box.height / 2 + fitted.size * 0.33,
     );
-    ctx.scale(NARROW, 1);
+    ctx.scale(narrow, 1);
+    engrave(isOld);
     ctx.fillText(text, 0, 0);
+    engrave(false);
     // Un trait de la même encre épaissit la lettre, comme à l'impression.
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = isOld ? 0.8 : 1.6;
     ctx.strokeStyle = color;
     ctx.strokeText(text, 0, 0);
-    const width = ctx.measureText(text).width * NARROW;
+    const width = ctx.measureText(text).width * narrow;
     ctx.restore();
     ctx.textAlign = "left";
     return {
@@ -403,7 +439,7 @@ export function paintScene(
     };
   };
 
-  const { art: window, name, type, text, stats, credits } = sceneBoxes(scene);
+  const { art: window, name, type, text, stats, credits, notice } = sceneBoxes(scene);
   const placed: Placed[] = [];
   /** Dessine un élément à sa place, puis retient où il est. `paint` peut préciser sa boîte. */
   const put = (
@@ -597,10 +633,18 @@ export function paintScene(
   const rules = readCardText(scene.rules, { loyalty: hasLoyalty(scene) });
   const flavor = readCardText(scene.flavor, { italic: true });
   /** Les lignes d'un texte, à partir de ce coin. */
-  const lines = (placed: TextLine[], left: number, from: number, size: number) => {
-    for (const { pieces, y } of placed)
+  const lines = (
+    placed: TextLine[],
+    left: number,
+    from: number,
+    size: number,
+    /** La largeur où chaque ligne se centre. 0 : à gauche. */
+    width = 0,
+  ) => {
+    for (const { pieces, y, width: wide } of placed) {
+      const shift = width && (width - wide) / 2;
       for (const piece of pieces) {
-        const x = left + piece.x;
+        const x = left + shift + piece.x;
         const baseline = from + y + size * 0.82;
         if (piece.loyalty) {
           shield(piece.text, x, baseline, size);
@@ -614,6 +658,7 @@ export function paintScene(
         ctx.fillStyle = inkOf("text");
         ctx.fillText(piece.text, x, baseline);
       }
+    }
   };
   const paintText = () => {
     if (isWalker(scene)) {
@@ -637,14 +682,17 @@ export function paintScene(
         };
       },
       room,
-      { max: 74, min: 46, step: 2 },
+      { max: 74, min: 42, step: 2 },
     );
     fits.text = fitted.fits;
     const { size, top, bottom } = fitted;
+    // Avant 1997, un texte court se centrait.
+    const isCentered =
+      !isFull && partEra(scene, "text") === "1993" && top.lines.length + bottom.lines.length < 6;
     const start = text.y + 38 + Math.max(0, (room - fitted.height) / 2);
-    lines(top.lines, text.x + MARGIN, start, size);
-    if (gap) {
-      // Un trait gravé, qui se perd aux deux bouts.
+    lines(top.lines, text.x + MARGIN, start, size, isCentered ? width : 0);
+    // Un trait gravé, qui se perd aux deux bouts : il date des cartes récentes.
+    if (gap && (isFull || partEra(scene, "text") === "2015")) {
       const middle = Math.round(start + top.height + gap / 2);
       const fade = (color: string) => {
         const fill = ctx.createLinearGradient(text.x + 40, 0, text.x + text.width - 40, 0);
@@ -659,15 +707,34 @@ export function paintScene(
       ctx.fillStyle = fade(isFull ? "rgb(0 0 0 / 55%)" : "rgb(255 255 255 / 80%)");
       ctx.fillRect(text.x + 40, middle + 3, text.width - 80, 3);
     }
-    lines(bottom.lines, text.x + MARGIN, start + top.height + gap, size);
+    lines(bottom.lines, text.x + MARGIN, start + top.height + gap, size, isCentered ? width : 0);
     return { ...text, y: start - 10, height: fitted.height + 20 };
   };
 
   const baseline = credits.y + credits.height - 8;
+  /** L'encre des mentions, selon ce qu'elles ont derrière : le bord récent, ou la matière du cadre. */
+  const creditInk = (era: Era) => {
+    if (!isFull && isOldEra(era)) return "#ffffff";
+    const isOnPlate = scene.era !== "2015" && !isFull && isShown("frame");
+    const behind = isOnPlate ? material.base : (partStyle(scene, "border").color ?? "#16120f");
+    return luminance(...hexToRgb(behind)) > 0.16 ? INK : "#f1ece6";
+  };
   const artistBox = { ...credits, width: 640 };
   const paintArtist = () => {
-    const color = partStyle(scene, "artist").color ?? "#f1ece6";
-    ctx.fillStyle = color;
+    const { isOld } = penOf("artist");
+    const era = partEra(scene, "artist");
+    ctx.fillStyle = partStyle(scene, "artist").color ?? creditInk(era);
+    if (isOld) {
+      const text = `Illus. ${scene.artist}`;
+      font(50);
+      const { width } = ctx.measureText(text);
+      // Centré à partir de 1997, à gauche avant.
+      const x = credits.x + (era === "1997" ? Math.max(0, (credits.width - width) / 2) : 0);
+      engrave(true);
+      ctx.fillText(text, x, baseline);
+      engrave(false);
+      return { x, y: baseline - 42, width, height: 58 };
+    }
     brush(ctx, credits.x, baseline);
     font(38, { title: true });
     ctx.fontVariantCaps = "small-caps";
@@ -730,20 +797,33 @@ export function paintScene(
         const box = inside(name);
         const room = { ...box, width: box.width - (costWidth ? costWidth + 24 : 0) };
         return scene.name
-          ? [name, () => written(part, line(scene.name, room, { max: 85, min: 44 }, inkOf(part)))]
+          ? [
+              name,
+              () =>
+                written(
+                  part,
+                  line(scene.name, room, { max: 85, min: 44 }, inkOf(part), penOf(part)),
+                ),
+            ]
           : null;
       }
       case "type": {
         const room = { ...type, x: type.x + 40, width: type.width - 190 };
         const words = scene.typeText || labels.type;
-        return [type, () => written(part, line(words, room, { max: 72, min: 40 }, inkOf(part)))];
+        return [
+          type,
+          () => written(part, line(words, room, { max: 72, min: 40 }, inkOf(part), penOf(part))),
+        ];
       }
       case "stats": {
         const room = { ...stats, x: stats.x + 16, width: stats.width - 32 };
         const color = partStyle(scene, part).color ?? (isWalker(scene) ? "#ffffff" : inkOf(part));
         const sizes = { max: 88, min: 44 };
         return scene.stats
-          ? [stats, () => written(part, line(scene.stats, room, sizes, color, "center"))]
+          ? [
+              stats,
+              () => written(part, line(scene.stats, room, sizes, color, penOf(part), "center")),
+            ]
           : null;
       }
     }
@@ -790,7 +870,9 @@ export function paintScene(
     if (isPart(id)) {
       const piece = isShown(id) ? pieces(id) : null;
       if (!piece) continue;
-      if (id === "name" || id === "type" || id === "text") checkContrast(id, piece[0]);
+      // Des lettres claires et ombrées se lisent sur toute matière.
+      const isPlain = id === "text" || ((id === "name" || id === "type") && !penOf(id).isOld);
+      if (isPlain) checkContrast(id, piece[0]);
       put(id, partStyle(scene, id), ...piece);
     } else {
       const layer = scene.layers.find((each) => each.id === id);
@@ -803,10 +885,13 @@ export function paintScene(
   }
 
   // La mention reste au-dessus de tout : rien ne la déplace ni ne la cache.
-  ctx.fillStyle = "#f1ece6";
-  font(36);
+  const isGraven = !isFull && isOldEra(scene.era);
+  ctx.fillStyle = creditInk(scene.era);
+  font(scene.era === "2015" || isFull ? 36 : 32);
   ctx.textAlign = "right";
-  ctx.fillText(labels.notice, credits.x + credits.width, baseline);
+  engrave(isGraven);
+  ctx.fillText(labels.notice, notice.x + notice.width, notice.y + notice.height - 8);
+  engrave(false);
   ctx.textAlign = "left";
 
   return {
@@ -815,6 +900,19 @@ export function paintScene(
     placed,
     unknown: [...assets].flatMap(([code, image]) => (image ? [] : [code])),
   };
+}
+
+/** Le texte tient-il dans le cadre ordinaire ? Un brouillon invisible le mesure. */
+export async function fitsFrame(scene: Scene): Promise<boolean> {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = SCENE_SIZE.width / 10;
+    canvas.height = SCENE_SIZE.height / 10;
+    const assets = await loadSceneAssets(scene);
+    return paintScene(canvas, scene, null, assets, { type: "", notice: "" }).fits.text;
+  } catch {
+    return false;
+  }
 }
 
 /** L'image finale, à 600 DPI. */

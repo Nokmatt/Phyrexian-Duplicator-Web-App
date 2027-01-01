@@ -13,10 +13,19 @@ export const SCENE_LAYOUTS = ["framed", "longText", "shortText", "column", "full
 export const RARITIES = ["common", "uncommon", "rare", "mythic"] as const;
 export type Rarity = (typeof RARITIES)[number];
 
+/** Les dessins du cadre au fil des éditions, par l'année où chacun commence. */
+export const ERAS = ["1993", "1997", "2003", "2015", "future"] as const;
+export type Era = (typeof ERAS)[number];
+/** Les deux premiers cadres : ni bandeau ni filet, des lettres claires gravées dans la matière. */
+export const isOldEra = (era: Era): boolean => era === "1993" || era === "1997";
+
 /** Une carte dessinée par la personne, décrite sans aucun pixel : l'écran et le PDF la dessinent pareil. */
 export type Scene = {
   version: 1;
   layout: (typeof SCENE_LAYOUTS)[number];
+  /** Le dessin du cadre, et le code de l'édition choisie pour l'obtenir. */
+  era: Era;
+  set: string | null;
   /** « auto » suit le coût de mana. */
   color: "auto" | "custom" | SceneColor;
   /** La couleur choisie par la personne, pour « custom ». */
@@ -61,6 +70,8 @@ export type SceneColor = (typeof SCENE_COLORS)[number];
 
 export const EMPTY_SCENE: Scene = {
   version: 1,
+  era: "2015",
+  set: null,
   layout: "framed",
   color: "auto",
   tint: "#7a5ac8",
@@ -100,13 +111,28 @@ export const SCENE_LIMITS = {
 /** La présentation d'une autre carte sur celle-ci : les textes et l'illustration restent. */
 export const withStyle = (
   scene: Scene,
-  { layout, color, tint, secondTint, hasCrown, hasStamp, veil, layers, parts, order }: Scene,
+  {
+    layout,
+    era,
+    set,
+    color,
+    tint,
+    secondTint,
+    hasCrown,
+    hasStamp,
+    veil,
+    layers,
+    parts,
+    order,
+  }: Scene,
   newId: () => string,
 ): Scene => {
   const ids = new Map(layers.map(({ id }) => [id, newId()]));
   return {
     ...scene,
     layout,
+    era,
+    set,
     color,
     tint,
     secondTint,
@@ -122,29 +148,51 @@ export const withStyle = (
 /** La carte entière, en pixels à 600 DPI. Tous les repères ci-dessous sont dans cette unité. */
 export const SCENE_SIZE = { width: 1500, height: 2100 } as const;
 export type Box = { x: number; y: number; width: number; height: number };
-/** Les proportions d'une carte imprimée récente, relevées à la règle. */
-const FRAME: Box = { x: 60, y: 57, width: 1380, height: 1823 };
+/** Les proportions de cartes imprimées, relevées à la règle. `frame` : la plaque de matière. */
 export const SCENE_BOXES = {
-  frame: FRAME,
+  frame: { x: 60, y: 57, width: 1380, height: 1823 },
   name: { x: 90, y: 96, width: 1320, height: 120 },
   art: { x: 112, y: 228, width: 1276, height: 936 },
   type: { x: 90, y: 1179, width: 1320, height: 116 },
   text: { x: 112, y: 1309, width: 1276, height: 623 },
   stats: { x: 1174, y: 1862, width: 245, height: 123 },
   credits: { x: 100, y: 1956, width: 1300, height: 76 },
+  /** « Carte personnelle » s'écrit à droite de cette boîte. */
+  notice: { x: 820, y: 1956, width: 580, height: 76 },
 } as const;
-const NO_TEXT: Box = { x: 112, y: 1801, width: 1276, height: 0 };
-/** Une grande illustration descend jusqu'aux mentions. */
-const FULL: Box = { ...FRAME, height: 1883 };
+type Boxes = Record<keyof typeof SCENE_BOXES, Box>;
+/** Les premiers cadres : la matière va jusqu'en bas, et le texte s'y creuse. */
+const OLD_BOXES: Boxes = {
+  frame: { x: 74, y: 82, width: 1352, height: 1932 },
+  name: { x: 122, y: 84, width: 1290, height: 108 },
+  art: { x: 164, y: 205, width: 1172, height: 936 },
+  type: { x: 122, y: 1147, width: 1262, height: 108 },
+  text: { x: 164, y: 1262, width: 1172, height: 595 },
+  stats: { x: 1080, y: 1846, width: 290, height: 110 },
+  credits: { x: 160, y: 1868, width: 1180, height: 66 },
+  notice: { x: 760, y: 1932, width: 576, height: 66 },
+};
+const MIDDLE_BOXES: Boxes = {
+  frame: { x: 74, y: 74, width: 1352, height: 1952 },
+  name: { x: 110, y: 118, width: 1280, height: 107 },
+  art: { x: 126, y: 243, width: 1248, height: 921 },
+  type: { x: 110, y: 1184, width: 1280, height: 107 },
+  text: { x: 126, y: 1312, width: 1248, height: 590 },
+  stats: { x: 1150, y: 1846, width: 245, height: 120 },
+  credits: { x: 122, y: 1905, width: 1000, height: 68 },
+  notice: { x: 820, y: 1944, width: 556, height: 68 },
+};
+/** Une grande illustration garde les repères récents, et descend jusqu'aux mentions. */
+const FULL: Box = { ...SCENE_BOXES.frame, height: 1883 };
 /** La hauteur que l'illustration cède au texte, ou qu'elle lui prend. */
 const GIVEN = { longText: 400, shortText: -323 } as const;
-type Placed = Pick<Scene, "layout"> & Partial<Pick<Scene, "stats" | "rules" | "flavor">>;
+type Placed = Pick<Scene, "layout"> & Partial<Pick<Scene, "era" | "stats" | "rules" | "flavor">>;
 export const hasText = ({ rules = "", flavor = "" }: Partial<Pick<Scene, "rules" | "flavor">>) =>
   rules.trim() !== "" || flavor.trim() !== "";
 /** Un planeswalker : ses coûts pendent à gauche du texte, et sa loyauté a son propre écusson. */
 export const isWalker = ({ layout, stats = "", rules = "" }: Placed): boolean =>
   layout !== "column" && !stats.includes("/") && hasLoyaltyCost(rules);
-export function sceneBoxes(scene: Placed): Record<keyof typeof SCENE_BOXES, Box> {
+export function sceneBoxes(scene: Placed): Boxes {
   const boxes = placedBoxes(scene);
   if (!isWalker(scene)) return boxes;
   const { text } = boxes;
@@ -154,26 +202,41 @@ export function sceneBoxes(scene: Placed): Record<keyof typeof SCENE_BOXES, Box>
     stats: { x: 1196, y: 1838, width: 236, height: 152 },
   };
 }
-function placedBoxes(scene: Placed): Record<keyof typeof SCENE_BOXES, Box> {
-  const { layout, stats } = scene;
-  const { art, type, text } = SCENE_BOXES;
-  // Un type posé tout en bas laisse sa place à la force et à l'endurance.
-  const low = { ...type, y: 1816, width: stats ? 1060 : type.width };
+function placedBoxes(scene: Placed): Boxes {
+  const { layout, stats, era = "2015" } = scene;
   if (layout === "fullArt") return { ...SCENE_BOXES, art: FULL };
-  if (layout === "framed") return SCENE_BOXES;
-  if (layout === "column")
+  const base = era === "2015" ? SCENE_BOXES : isOldEra(era) ? OLD_BOXES : MIDDLE_BOXES;
+  const { art, type, text } = base;
+  if (layout === "framed") return base;
+  // Un type posé tout en bas laisse sa place à la force et à l'endurance.
+  const bottom = text.y + text.height;
+  const low = {
+    ...type,
+    y: bottom - type.height,
+    width: stats ? base.stats.x - 24 - type.x : type.width,
+  };
+  const tall = low.y - 15 - art.y;
+  if (layout === "column") {
+    const width = Math.round(art.width * 0.48);
+    const x = art.x + width + 12;
     return {
-      ...SCENE_BOXES,
-      art: { ...art, width: 612, height: 1573 },
-      text: { ...text, x: 736, y: art.y, width: 652, height: 1573 },
+      ...base,
+      art: { ...art, width, height: tall },
+      text: { x, y: art.y, width: text.x + text.width - x, height: tall },
       type: low,
     };
+  }
   // Sans aucun texte, l'image descend jusqu'au type.
   if (layout === "shortText" && !hasText(scene))
-    return { ...SCENE_BOXES, art: { ...art, height: 1573 }, type: low, text: NO_TEXT };
+    return {
+      ...base,
+      art: { ...art, height: tall },
+      type: low,
+      text: { ...text, y: low.y - 15, height: 0 },
+    };
   const given = GIVEN[layout];
   return {
-    ...SCENE_BOXES,
+    ...base,
     art: { ...art, height: art.height - given },
     type: { ...type, y: type.y - given },
     text: { ...text, y: text.y - given, height: text.height + given },

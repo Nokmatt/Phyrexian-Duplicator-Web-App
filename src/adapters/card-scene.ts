@@ -1,6 +1,7 @@
 import type { Card } from "../domain/card.ts";
 import { cardGroup } from "../domain/card-type.ts";
 import { CREATION_TYPES, type CreationType } from "../domain/creation.ts";
+import { WHITE_BORDER } from "../domain/dress.ts";
 import { isDoubleFaced } from "../domain/faces.ts";
 import {
   EMPTY_SCENE,
@@ -11,6 +12,7 @@ import {
   type Scene,
 } from "../domain/scene.ts";
 import { type DetailsOptions, readCardDetails } from "./card-details.ts";
+import { fitsFrame } from "./scene-painter.ts";
 
 type Side = { scene: Scene; art: Blob | null };
 export type CardWork = Side & { type: CreationType; back: Side | null };
@@ -35,7 +37,8 @@ async function readSide(
   if (details?.isTall) scene.layout = "column";
   else if (!scene.rules && !scene.flavor && details) scene.layout = "shortText";
   else if (cardGroup(card.typeLine) === "tokens" && isShortText(scene)) scene.layout = "shortText";
-  else if (isLongText(scene)) {
+  // Une vraie carte garde son cadre et réduit son texte : il ne s'agrandit que si rien d'autre ne tient.
+  else if (isLongText(scene) && !(await fitsFrame(scene))) {
     scene.layout = "longText";
     // Une fenêtre basse couperait les têtes : on garde plutôt le haut de l'illustration.
     scene.art = { ...EMPTY_SCENE.art, y: -0.6 };
@@ -45,6 +48,14 @@ async function readSide(
   if (walker) scene.art = { ...scene.art, zoom: 1.1 };
   scene.hasCrown = !walker && (details?.isLegendary ?? false);
   scene.rarity = details?.rarity ?? "common";
+  const look = details?.look;
+  if (look) {
+    scene.era = look.era;
+    scene.set = look.set;
+    scene.hasStamp = look.hasStamp;
+    if (look.isWhite) scene.parts = { border: { color: WHITE_BORDER } };
+    if (look.isFull) scene.layout = "fullArt";
+  }
   return {
     side: { scene, art: details?.art ?? null },
     // Un texte anglais demandé n'étonne personne : rien à signaler.

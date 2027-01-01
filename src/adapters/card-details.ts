@@ -1,7 +1,8 @@
 import * as v from "valibot";
 import { CARD_IMAGE_ORIGIN, type Card } from "../domain/card.ts";
+import { isCreation } from "../domain/creation.ts";
 import { faceOrigin } from "../domain/faces.ts";
-import { frameColor, RARITIES, type Rarity, type Scene } from "../domain/scene.ts";
+import { ERAS, type Era, frameColor, RARITIES, type Rarity, type Scene } from "../domain/scene.ts";
 import { imageSource } from "../domain/source.ts";
 import { createClient, type LookupOptions } from "./scryfall.ts";
 
@@ -34,12 +35,19 @@ const Raw = v.object({
   /** Scryfall connaît aussi « special » et « bonus » : elles prennent l'or des rares. */
   rarity: v.optional(v.fallback(v.picklist(RARITIES), "rare"), "common"),
   set: Text,
+  illustration_id: Text,
   collector_number: Text,
   image_status: Text,
+  frame: v.optional(v.fallback(v.picklist(ERAS), "2015")),
+  border_color: Text,
+  full_art: v.optional(v.boolean()),
+  frame_effects: v.optional(v.array(v.string())),
+  security_stamp: Text,
   card_faces: v.optional(v.array(Face)),
 });
 
-export type DetailsOptions = LookupOptions & { isEnglish?: boolean };
+/** `withoutArt` : les textes seuls, sans attendre l'illustration. */
+export type DetailsOptions = LookupOptions & { isEnglish?: boolean; withoutArt?: boolean };
 
 /** Ce qui est imprimé sur une face, pour la redessiner. */
 export type CardDetails = {
@@ -55,6 +63,14 @@ export type CardDetails = {
   /** L'illustration seule, sans le cadre. */
   art: Blob | null;
   rarity: Rarity;
+  /** Le cadre de ce tirage, son édition et son bord. Absent : Scryfall ne le dit pas. */
+  look: {
+    era: Era;
+    set: string | null;
+    isWhite: boolean;
+    isFull: boolean;
+    hasStamp: boolean;
+  } | null;
   isLegendary: boolean;
   /** Saga, classe, enquête : l'illustration est haute, le texte à côté. */
   isTall: boolean;
@@ -114,7 +130,10 @@ function printedOf(face: Face, prints: Face[]) {
     name: french.find(isTranslated)?.printed_name ?? printed("printed_name") ?? face.name ?? "",
     typeText: printed("printed_type_line") ?? face.type_line ?? "",
     rules: withoutMarks(printed("printed_text") ?? face.oracle_text ?? ""),
-    flavor: withoutMarks((isFrench ? printed("flavor_text") : face.flavor_text) ?? "")
+    // Un tirage sans texte d'ambiance n'en emprunte pas à un autre.
+    flavor: withoutMarks(
+      (face.flavor_text && (isFrench ? printed("flavor_text") : face.flavor_text)) || "",
+    )
       // L'auteur d'une citation suit un tiret long.
       .replace(/^[-–](?=\p{L})/gmu, "—"),
     isFrench,
@@ -137,7 +156,7 @@ export function scryfallIdentifier(card: Card, index: number) {
 export async function readCardDetails(
   card: Card,
   index: number,
-  { isEnglish = false, ...options }: DetailsOptions = {},
+  { isEnglish = false, withoutArt = false, ...options }: DetailsOptions = {},
 ): Promise<CardDetails | null> {
   const request = createClient(options);
   const name = firstName(card);
@@ -149,7 +168,15 @@ export async function readCardDetails(
     });
     return parseCard(data[0]);
   };
-  const shown = await collect(scryfallIdentifier(card, index));
+  /** Un visuel de Gatherer garde son édition et son numéro : la même illustration se retrouve là. */
+  const samePrint = async () => {
+    const { set, number } = faceOrigin(card, index);
+    if (imageSource(card, index) === "scryfall" || isCreation({ set }) || !set || !number)
+      return null;
+    const found = await collect({ set: set.toLowerCase(), collector_number: number });
+    return found?.name?.split(" // ")[0] === name ? found : null;
+  };
+  const shown = (await samePrint()) ?? (await collect(scryfallIdentifier(card, index)));
   if (!shown) return null;
   const face = faceOf(shown, index);
   const second = index === 0 ? secondPart(shown) : undefined;
@@ -166,6 +193,10 @@ export async function readCardDetails(
     });
     const found = await request(`${API}/search?${query}`);
     prints = [...prints, ...found.data.map(parseCard).flatMap((raw) => raw ?? [])];
+    // Le même tirage d'abord, puis la même illustration : le texte d'ambiance change avec eux.
+    const nearness = (raw: Raw) =>
+      raw.set === shown.set ? 0 : raw.illustration_id === shown.illustration_id ? 1 : 2;
+    prints = prints.toSorted((one, other) => nearness(one) - nearness(other));
   }
   const main = printedOf(
     face,
@@ -199,10 +230,22 @@ export async function readCardDetails(
     flavor: main.flavor,
     stats: statsOf(face),
     artist: face.artist ?? "",
-    art: await readArt(await sharpArt(), options),
+    art: withoutArt ? null : await readArt(await sharpArt(), options),
     color: cost || !face.colors ? "auto" : frameColor(face.colors),
     rarity: shown.rarity,
-    isLegendary: /\blegendary\b/i.test(face.type_line ?? ""),
+    look: shown.frame
+      ? {
+          era: shown.frame,
+          set: shown.set ?? null,
+          isWhite: shown.border_color === "white",
+          isFull: shown.border_color === "borderless" || shown.full_art === true,
+          hasStamp: Boolean(shown.security_stamp),
+        }
+      : null,
+    // La couronne date de Dominaria : un tirage plus ancien n'en porte pas.
+    isLegendary:
+      /\blegendary\b/i.test(face.type_line ?? "") &&
+      (!shown.frame || (shown.frame_effects ?? []).includes("legendary")),
     // Une créature-saga garde une illustration large.
     isTall: /^(?!.*\bcreature\b).*\b(?:saga|class|case)\b/i.test(face.type_line ?? ""),
     isFrench: main.isFrench,

@@ -9,6 +9,25 @@ export type IncubatorTexts = {
     string
   > & { corners: readonly string[] };
   open: string;
+  source: Record<
+    | "arts"
+    | "french"
+    | "frenchHint"
+    | "english"
+    | "englishHint"
+    | "reading"
+    | "unknown"
+    | "network"
+    | "onlyEnglish",
+    string
+  >;
+  editions: Record<
+    "card" | "part" | "today" | "follow" | "loading" | "failed" | "retry",
+    string
+  > & {
+    detail: (code: string, year: string, era: string) => string;
+    eras: Record<"1993" | "1997" | "2003" | "2015" | "future", string>;
+  };
   layers: Record<
     | "title"
     | "drag"
@@ -218,6 +237,34 @@ export type IncubatorTexts = {
 
 export const incubatorFr: IncubatorTexts = {
   newCard: "Créer une carte à toi",
+  source: {
+    arts: "Illustrations officielles",
+    french: "Texte français",
+    frenchHint: "Écrit le texte français de cette carte",
+    english: "Texte anglais",
+    englishHint: "Écrit le texte anglais de cette carte",
+    reading: "Lecture de la carte…",
+    unknown: "Aucune vraie carte ne porte ce nom.",
+    network: "Scryfall ne répond pas. Réessaie dans un instant.",
+    onlyEnglish: "Aucun texte français imprimé pour cette carte : le texte est en anglais.",
+  },
+  editions: {
+    card: "Style de la carte, par édition",
+    part: "Style de cette partie, par édition",
+    today: "Cadre d'aujourd'hui",
+    follow: "Comme la carte",
+    loading: "Lecture des éditions…",
+    failed: "La liste des éditions n'a pas pu se charger.",
+    retry: "Réessayer",
+    detail: (code: string, year: string, era: string) => `${code} · ${year} · ${era}`,
+    eras: {
+      "1993": "premier cadre",
+      "1997": "cadre classique",
+      "2003": "cadre de 2003",
+      "2015": "cadre récent",
+      future: "cadre du futur",
+    },
+  },
   layers: {
     parts: {
       border: "Bord",

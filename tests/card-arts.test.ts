@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { listCardArts, readArtImage } from "../src/adapters/card-arts.ts";
-import { readCardFrame, readFrameSets } from "../src/adapters/frame-sets.ts";
+import { readFrameSets } from "../src/adapters/frame-sets.ts";
 import type { Card } from "../src/domain/card.ts";
 import { searchArts } from "../src/domain/card-art.ts";
-import { eraOf, searchFrameSets } from "../src/domain/frame-era.ts";
+import { eraOf } from "../src/domain/frame-era.ts";
 
 const crop = (id: string) => ({ art_crop: `https://cards.scryfall.io/art_crop/${id}.jpg` });
 const card = (more: Partial<Card> = {}): Card => ({
@@ -117,7 +117,17 @@ describe("91 : les époques de cadre", () => {
       "2014-06-06",
       "2014-07-18",
     ];
-    expect(days.map(eraOf)).toEqual(["1993", "1993", "1997", "1997", "2003", "2003", "2015"]);
+    expect(days.map((day) => eraOf(day))).toEqual([
+      "1993",
+      "1993",
+      "1997",
+      "1997",
+      "2003",
+      "2003",
+      "2015",
+    ]);
+    // Deux extensions portent le cadre d'une autre époque.
+    expect(eraOf("2006-10-06", "tsb")).toBe("1997");
   });
 
   it("la liste garde les extensions imprimées, la plus récente d'abord", async () => {
@@ -145,36 +155,5 @@ describe("91 : les époques de cadre", () => {
       ["NEW", "2015"],
       ["OLD", "1993"],
     ]);
-    expect(searchFrameSets(sets, "old").map(({ code }) => code)).toEqual(["OLD"]);
-    expect(searchFrameSets(sets, "extension")).toHaveLength(2);
-    expect(searchFrameSets(sets, "")).toEqual(sets);
-  });
-
-  it("le cadre d'une carte précise, avec des valeurs sûres si Scryfall en ajoute", async () => {
-    const frame = {
-      frame: "future",
-      border_color: "borderless",
-      frame_effects: ["showcase"],
-      full_art: true,
-    };
-    expect(await readCardFrame(card(), 0, site({ data: [frame] }).options)).toEqual({
-      era: "future",
-      border: "borderless",
-      effects: ["showcase"],
-      isFullArt: true,
-    });
-    expect(
-      await readCardFrame(
-        card(),
-        0,
-        site({ data: [{ frame: "2040", border_color: "pink" }] }).options,
-      ),
-    ).toEqual({
-      era: "2015",
-      border: "black",
-      effects: [],
-      isFullArt: false,
-    });
-    expect(await readCardFrame(card(), 0, site({ data: [] }).options)).toBeNull();
   });
 });

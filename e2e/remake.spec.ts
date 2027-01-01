@@ -59,6 +59,21 @@ const TOKEN = {
   oracle_text: "{T}, Sacrifice this token: Add one mana of any color.",
 };
 
+const set = (code: string, name: string, released_at: string) => ({
+  code,
+  name,
+  released_at,
+  set_type: "expansion",
+  digital: false,
+  card_count: 300,
+});
+const SETS = [
+  set("4ed", "Fourth Edition", "1995-04-01"),
+  set("usg", "Urza's Saga", "1998-10-12"),
+  set("8ed", "Eighth Edition", "2003-07-28"),
+  set("isd", "Innistrad", "2011-09-30"),
+];
+
 async function mock(page: Page, { french = true } = {}) {
   await page.route("**/aide/**", (route) => route.fulfill({ status: 404, json: {} }));
   await page.route("https://api.scryfall.com/**", (route) => {
@@ -67,9 +82,13 @@ async function mock(page: Page, { french = true } = {}) {
       data.length > 0
         ? route.fulfill({ json: { data, not_found: [] } })
         : route.fulfill({ status: 404, json: {} });
+    if (request.url().endsWith("/sets")) return route.fulfill({ json: { data: SETS } });
     if (request.url().includes("/search")) {
       const query = decodeURIComponent(request.url());
       if (query.includes("is:token")) return list(query.includes("reasure") ? [TOKEN] : []);
+      // Les illustrations se cherchent dans toutes les langues.
+      if (query.includes("unique=art"))
+        return list([ENGLISH, { ...OTHER, id: "sol-art", artist: "Une autre main" }]);
       if (!/lang(:|%3A)en/.test(query))
         return list(french && query.includes("sol") ? [FRENCH] : []);
       return list([ENGLISH, OTHER]);
@@ -265,4 +284,59 @@ test("83 E1 : « Texte anglais » reprend la carte en anglais, sans avertissemen
   await page.getByRole("button", { name: "Reprendre" }).click();
   await expect(field(page, "Nom")).toHaveValue("Sol Ring");
   await expect(page.getByText(/Aucun texte français/)).toHaveCount(0);
+});
+
+test("91 E1+E2 : une édition change le cadre de la carte, ou d'une seule partie, et s'annule", async ({
+  page,
+}) => {
+  await mock(page);
+  await page.goto("/incubator");
+  await field(page, "Nom").fill("Essai");
+  const canvas = page.getByRole("img", { name: /^Aperçu/ });
+  const drawn = () => canvas.evaluate((each) => (each as HTMLCanvasElement).toDataURL());
+  await page.waitForTimeout(300);
+  const recent = await drawn();
+
+  await page.getByRole("button", { name: /^Style de la carte/ }).click();
+  await page.getByRole("combobox", { name: "Nom, code ou numéro" }).fill("fourth");
+  await page.getByRole("option", { name: /Fourth Edition/ }).click();
+  await expect(page.getByRole("button", { name: /^Style de la carte/ })).toContainText(
+    "Fourth Edition",
+  );
+  await expect.poll(drawn).not.toBe(recent);
+  const old = await drawn();
+
+  // Le fond du texte seul prend le cadre de 2003.
+  await page.getByRole("button", { name: "Fond du texte", exact: true }).click();
+  await page.getByRole("button", { name: /^Style de cette partie/ }).click();
+  await page.getByRole("option", { name: /Eighth Edition/ }).click();
+  await expect.poll(drawn).not.toBe(old);
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect.poll(drawn).toBe(old);
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect.poll(drawn).toBe(recent);
+});
+
+test("92 E1+E2 : une carte prend une illustration officielle, et son texte change de langue", async ({
+  page,
+}) => {
+  await mock(page);
+  await page.goto("/incubator");
+  await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
+  await page.getByRole("button", { name: "Reprendre" }).click();
+  await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
+  await page.getByRole("button", { name: "Texte anglais", exact: true }).click();
+  await expect(field(page, "Nom")).toHaveValue("Sol Ring");
+  await page.getByRole("button", { name: "Texte français", exact: true }).click();
+  await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
+
+  await page.getByRole("button", { name: "Illustrations officielles" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading")).toContainText("Sol Ring");
+  await dialog
+    .getByRole("button", { name: /Une autre main/ })
+    .first()
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await expect(field(page, "Artiste")).toHaveValue("Une autre main");
 });

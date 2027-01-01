@@ -14,6 +14,7 @@ import {
   ART_LIMITS,
   artResolution,
   EMPTY_SCENE,
+  ERAS,
   RARITIES,
   SCENE_COLORS,
   SCENE_LAYOUTS,
@@ -67,6 +68,7 @@ const LayerSchema = v.variant("kind", [
     isFlipped: v.optional(v.boolean(), false),
   }),
 ]);
+const SetCode = v.pipe(v.string(), v.regex(/^[a-z0-9]{2,8}$/));
 const PartSchema = v.partial(
   v.object({
     x: between(...PART_LIMITS.x),
@@ -78,11 +80,15 @@ const PartSchema = v.partial(
     isLocked: v.boolean(),
     isRemoved: v.boolean(),
     color: v.nullable(v.pipe(v.string(), v.regex(HEX))),
+    era: v.nullable(v.picklist(ERAS)),
+    set: v.nullable(SetCode),
   }),
 );
 const SceneSchema = v.object({
   version: v.literal(1),
   layout: v.picklist(SCENE_LAYOUTS),
+  era: v.optional(v.picklist(ERAS), "2015"),
+  set: v.optional(v.nullable(SetCode), null),
   color: v.picklist(["auto", "custom", ...SCENE_COLORS]),
   /** Absents des premières cartes gardées. */
   tint: v.optional(v.pipe(v.string(), v.regex(HEX)), EMPTY_SCENE.tint),

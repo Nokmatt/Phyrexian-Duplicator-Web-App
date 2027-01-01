@@ -14,7 +14,10 @@ import {
   renderScene,
 } from "../adapters/scene-painter.ts";
 import { useCreationsStore } from "../app/creations-store.ts";
+import type { Card } from "../domain/card.ts";
 import { CREATION_TYPES, type CreationType } from "../domain/creation.ts";
+import { dressScene } from "../domain/dress.ts";
+import type { OnlyFace } from "../domain/faces.ts";
 import { change, redo, settle, startHistory, undo } from "../domain/history.ts";
 import { readCost } from "../domain/mana.ts";
 import { LOW_DPI, printDpi } from "../domain/resolution.ts";
@@ -33,8 +36,10 @@ import {
 } from "../domain/scene.ts";
 import { useIncubatorTexts } from "../i18n/incubator.ts";
 import { CardBoard } from "./CardBoard.tsx";
+import { CardSource } from "./CardSource.tsx";
 import { ColorField } from "./ColorField.tsx";
 import { downloadFile } from "./download.ts";
+import { EditionPicker } from "./EditionPicker.tsx";
 import { ElementFields } from "./ElementFields.tsx";
 import styles from "./IncubatorPage.module.css";
 import type { SaveCard } from "./IncubatorPage.tsx";
@@ -75,6 +80,10 @@ type Props = {
   isBusy: boolean;
   /** Une carte à reprendre. Absente : le brouillon laissé la dernière fois. */
   initial: Work | null;
+  /** La vraie carte reprise : elle prête ses illustrations et ses textes. */
+  source: Card | null;
+  /** Sa face, quand une seule se refait. */
+  sourceFace: OnlyFace;
   /** Une carte du deck se refait face par face. */
   oneFace: boolean;
   /** La carte du deck à remplacer. */
@@ -90,6 +99,8 @@ type Props = {
 export function SceneForm({
   isBusy,
   initial,
+  source,
+  sourceFace,
   oneFace,
   target,
   onSave,
@@ -224,13 +235,16 @@ export function SceneForm({
     updateSide((side) => ({ scene: { ...side.scene, [key]: value } }), key);
   const finish = () => setHistory(settle);
 
-  const chooseArt = async (chosen: Blob) => {
+  const chooseArt = async (chosen: Blob, artist?: string) => {
     try {
       if (chosen.size > MAX_ART_BYTES) throw new Error("Image trop lourde");
       (await createImageBitmap(chosen)).close();
       // Une nouvelle illustration repart centrée.
       updateSide(
-        (side) => ({ art: chosen, scene: { ...side.scene, art: EMPTY_SCENE.art } }),
+        (side) => ({
+          art: chosen,
+          scene: { ...side.scene, art: EMPTY_SCENE.art, ...(artist !== undefined && { artist }) },
+        }),
         "art-file",
       );
       finish();
@@ -591,6 +605,21 @@ export function SceneForm({
           {dpi !== null && <span className={styles.value}>{t.artDpi(dpi)}</span>}
           {!art && <span className={styles.hint}>{t.pasteHint}</span>}
         </div>
+        <CardSource
+          card={source}
+          face={isBack ? 1 : sourceFace}
+          name={scene.name}
+          onArt={(image, artist) => void chooseArt(image, artist.slice(0, SCENE_LIMITS.artist))}
+          onTexts={({ name, typeText, rules, flavor }) =>
+            act((side) => ({
+              ...side,
+              name: name.slice(0, SCENE_LIMITS.name),
+              typeText: typeText.slice(0, SCENE_LIMITS.typeText),
+              rules: rules.slice(0, SCENE_LIMITS.rules),
+              flavor: flavor.slice(0, SCENE_LIMITS.flavor),
+            }))
+          }
+        />
         {bitmap && (
           <>
             {range(
@@ -650,6 +679,12 @@ export function SceneForm({
             </select>
           </label>
         )}
+        <EditionPicker
+          label={texts.editions.card}
+          none={texts.editions.today}
+          onChoose={(edition) => act((side) => dressScene(side, edition))}
+          value={scene.set}
+        />
         <fieldset className={styles.choices}>
           <legend>{t.layout}</legend>
           {SCENE_LAYOUTS.map((each) => (

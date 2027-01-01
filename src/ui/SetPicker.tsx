@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { type CardSet, searchSets } from "../domain/card-set.ts";
 import { useTexts } from "../i18n/language.ts";
 import styles from "./SetPicker.module.css";
@@ -11,13 +11,36 @@ type Props = {
   onChoose: (code: string) => void;
   /** Quand il faut choisir : ce texte tant que rien ne l'est, et pas de ligne « Toutes ». */
   placeholder?: string;
+  /** Le nom de la liste, et de sa première ligne, quand elle ne filtre pas. */
+  label?: string;
+  all?: string;
+  /** La liste s'ouvre : c'est le moment de la lire, si elle manque encore. */
+  onOpen?: () => void;
+  /** Ce que dit la liste tant qu'elle n'est pas là. */
+  waiting?: ReactNode;
   /** La seconde ligne d'une extension, à la place de ses numéros. */
   detail?: (code: string) => string;
 };
 
 /** Une liste déroulante, avec une recherche dedans : la liste se réduit à chaque lettre. */
-export function SetPicker({ sets, value, onChoose, placeholder, detail }: Props) {
-  const texts = useTexts().duplicator.gallery.filters;
+export function SetPicker({
+  sets,
+  value,
+  onChoose,
+  placeholder,
+  detail,
+  label,
+  all,
+  onOpen,
+  waiting,
+}: Props) {
+  const shared = useTexts().duplicator.gallery.filters;
+  const texts = {
+    ...shared,
+    set: label ?? shared.set,
+    all: all ?? shared.all,
+    setClear: all ?? shared.setClear,
+  };
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -40,7 +63,9 @@ export function SetPicker({ sets, value, onChoose, placeholder, detail }: Props)
 
   const show = () => {
     const left = root.current?.getBoundingClientRect().left ?? 0;
-    const edge = root.current?.closest("details, dialog")?.getBoundingClientRect().right ?? 0;
+    const edge =
+      root.current?.closest("details, dialog, form > div")?.getBoundingClientRect().right ??
+      window.innerWidth;
     // La même largeur que dans la feuille de style : 19 rem, ou 80 % d'un petit écran.
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     const width = Math.min(19 * rem, 0.8 * window.innerWidth);
@@ -48,6 +73,7 @@ export function SetPicker({ sets, value, onChoose, placeholder, detail }: Props)
     setQuery("");
     setActive(chosen ? sets.indexOf(chosen) + (hasAll ? 1 : 0) : 0);
     setOpen(true);
+    onOpen?.();
   };
   const close = () => {
     setOpen(false);
@@ -182,7 +208,8 @@ export function SetPicker({ sets, value, onChoose, placeholder, detail }: Props)
               </div>
             ))}
           </div>
-          {options.length === 0 && (
+          {waiting}
+          {options.length === 0 && !waiting && (
             <p className={styles.none} role="status">
               {texts.setNone}
             </p>

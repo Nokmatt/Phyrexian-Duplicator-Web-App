@@ -1,7 +1,8 @@
-import { type Part, partStyle, STAMP_BOX } from "../domain/parts.ts";
+import { type Part, partEra, partStyle, STAMP_BOX } from "../domain/parts.ts";
 import {
   type Box,
   hasText,
+  isOldEra,
   isWalker,
   landColors,
   SCENE_SIZE,
@@ -11,7 +12,14 @@ import {
   sceneColor,
   splitColors,
 } from "../domain/scene.ts";
-import { MATERIALS, type Material, materialOf, mixed, tileOf } from "./card-material.ts";
+import {
+  MATERIALS,
+  type Material,
+  materialOf,
+  mixed,
+  oldMaterial,
+  tileOf,
+} from "./card-material.ts";
 
 /** Les éléments de matière. Les textes et l'illustration se dessinent à part. */
 export const FRAME_PARTS = [
@@ -37,6 +45,8 @@ function colorsOf(scene: Scene, part: FramePart): Colors {
   const own = partStyle(scene, part).color;
   if (own) return { main: materialOf(own), halves: null };
   const color = sceneColor(scene);
+  const era = partEra(scene, part);
+  const isOld = isOldEra(era);
   if (color !== "custom") {
     const land = landColors(scene);
     if (land) {
@@ -45,9 +55,14 @@ function colorsOf(scene: Scene, part: FramePart): Colors {
         const { paper, line } = MATERIALS[each];
         return { ...MATERIALS[each], paper: mixed(paper, line, 0.26) };
       };
-      return { main: MATERIALS.land, halves: [half(land[0]), half(land[1])] };
+      return {
+        main: isOld ? oldMaterial("land") : MATERIALS.land,
+        halves: [half(land[0]), half(land[1])],
+      };
     }
-    const split = splitColors(scene);
+    if (isOld) return { main: oldMaterial(color), halves: null };
+    // Avant 2015, deux couleurs donnaient un cadre tout doré.
+    const split = era === "2015" ? splitColors(scene) : null;
     return {
       main: MATERIALS[color],
       halves: split && [MATERIALS[split[0]], MATERIALS[split[1]]],
@@ -61,8 +76,6 @@ function colorsOf(scene: Scene, part: FramePart): Colors {
   };
 }
 
-/** Le corps de la carte : les bords communs à l'illustration et au texte. */
-const SCENE_BODY = { x: 112, width: 1276 } as const;
 /** De combien les côtés d'un bandeau se bombent. */
 const BULGE = 21;
 /** La largeur du filet de couleur. */
@@ -254,6 +267,47 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   };
 
   const { frame, name, art, type, text, stats } = boxes;
+  const isOld = isOldEra(partEra(scene, part));
+  /** Un creux taillé dans la matière, éclairé d'en haut à droite. */
+  const recess = ({ x, y, width, height }: Box, depth: number) => {
+    const [right, bottom] = [x + width, y + height];
+    const sides = [
+      [[x, y], [right, y], [right + depth, y - depth], [x - depth, y - depth], "rgb(0 0 0 / 52%)"],
+      [
+        [right, y],
+        [right, bottom],
+        [right + depth, bottom + depth],
+        [right + depth, y - depth],
+        "rgb(0 0 0 / 40%)",
+      ],
+      [
+        [x, bottom],
+        [right, bottom],
+        [right + depth, bottom + depth],
+        [x - depth, bottom + depth],
+        "rgb(255 214 196 / 52%)",
+      ],
+      [
+        [x, y],
+        [x, bottom],
+        [x - depth, bottom + depth],
+        [x - depth, y - depth],
+        "rgb(255 214 196 / 38%)",
+      ],
+    ] as const;
+    const around = rectangle({ x, y, width, height }, depth);
+    lay(above, around);
+    for (const [one, two, three, four, shade] of sides) {
+      above.beginPath();
+      above.moveTo(...one);
+      for (const corner of [two, three, four]) above.lineTo(...corner);
+      above.closePath();
+      above.fillStyle = shade;
+      above.fill();
+    }
+    outline(above, around, 3, "rgb(20 12 8 / 75%)");
+    outline(above, rectangle({ x, y, width, height }), 3, "rgb(20 12 8 / 65%)");
+  };
   if (part === "border") {
     below.fillStyle = partStyle(scene, part).color ?? "#16120f";
     below.fillRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
@@ -262,14 +316,16 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   const walker = isWalker(scene);
   /** Le filet : une seule forme, qui suit les bandeaux et descend autour du texte. */
   const bottom = Math.max(text.y + text.height, art.y + art.height);
+  const left = Math.min(art.x, text.x);
+  const body = Math.max(art.x + art.width, text.x + text.width) - left;
   const line = new Path2D();
   line.addPath(bar(name, LINE));
   if (type.y < bottom) line.addPath(bar(type, LINE));
   line.addPath(
     rectangle({
-      x: SCENE_BODY.x - LINE,
+      x: left - LINE,
       y: name.y + name.height / 2,
-      width: SCENE_BODY.width + 2 * LINE,
+      width: body + 2 * LINE,
       height: (walker ? type.y : bottom) - name.y - name.height / 2 + LINE + 1,
     }),
   );
@@ -278,12 +334,19 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
 
   if (part === "frame") {
     const plate = new Path2D();
-    plate.roundRect(frame.x, frame.y, frame.width, frame.height, [24, 24, 110, 110]);
+    // Seul le cadre de 2015 s'arrête, arrondi, au-dessus des mentions.
+    const corners = partEra(scene, part) === "2015" ? [24, 24, 110, 110] : 6;
+    const { x, y, width, height } = frame;
+    plate.roundRect(x, y, width, corners === 6 ? Math.max(height, 1932) : height, corners);
     lay(below, plate);
     inner(below, plate, { x: 3, y: 5, blur: 5, color: "rgb(255 255 255 / 55%)" });
     inner(below, plate, { x: -5, y: -6, blur: 12, color: "rgb(0 0 0 / 50%)" });
   }
-  if (part === "line") {
+  if (part === "line" && isOld) {
+    recess(art, 20);
+    below.fillStyle = "#0b0908";
+    below.fill(rectangle(art));
+  } else if (part === "line") {
     shadowed(below, 22, 6, () => {
       below.fillStyle = tone(below, "line");
       below.fill(line);
@@ -344,11 +407,27 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     inner(above, shape, { x: -5, y: -10, blur: 8, color: "rgb(30 24 22 / 72%)" });
     outline(above, shape, 4);
   };
+  // Les premiers cadres n'ont ni bandeau ni écusson : les lettres se posent sur la matière.
+  if (isOld && part !== "textBox" && part !== "crown" && part !== "stamp") return canvas;
   if (part === "nameBar") strip(name);
   if (part === "typeBar") strip(type);
 
   if (part === "textBox") {
     const shape = rectangle(text);
+    if (isOld && !isFull) {
+      recess(text, 20);
+      above.save();
+      above.globalAlpha = scene.veil / 100;
+      above.fillStyle = tone(above, "paper");
+      above.fill(shape);
+      above.restore();
+      above.save();
+      above.globalCompositeOperation = "soft-light";
+      above.globalAlpha = 0.5;
+      lay(above, shape);
+      above.restore();
+      return canvas;
+    }
     if (isFull) {
       above.lineWidth = 2 * LINE;
       above.strokeStyle = tone(above, "line");
@@ -491,6 +570,8 @@ export function framePart(
       ? logo !== null
       : [
           scene.layout,
+          scene.era,
+          partEra(scene, part),
           sceneColor(scene),
           splitColors(scene),
           landColors(scene),

@@ -1,4 +1,5 @@
 Philosopher : Copyright 2011 The Philosopher Project Authors (https://github.com/alexeiva/philosopher)
+Almendra : Copyright (c) 2011-2012, Ana Sanfelippo (anasanfe@gmail.com), with Reserved Font Name 'Almendra'
 Newsreader : Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
