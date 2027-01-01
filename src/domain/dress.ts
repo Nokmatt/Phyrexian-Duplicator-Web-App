@@ -1,6 +1,7 @@
 import type { FrameSet } from "./frame-era.ts";
 import { changePart, type Part } from "./parts.ts";
 import type { Scene } from "./scene.ts";
+import { hasMark } from "./set-mark.ts";
 
 /** Les éditions imprimées avec un bord blanc. */
 const WHITE = new Set(
@@ -27,15 +28,20 @@ export function dressScene(scene: Scene, edition: FrameSet | null): Scene {
     era: edition?.era ?? "2015",
     set: edition?.code.toLowerCase() ?? null,
   };
+  // Les premières éditions de base n'ont pas de symbole : il s'efface, et revient avec une autre.
+  const isMarked = hasMark(next.set);
+  const marked =
+    isMarked === hasMark(scene.set) ? next : changePart(next, "symbol", { isRemoved: !isMarked });
   return isOwn
-    ? next
-    : changePart(next, "border", { color: edition ? borderOf(edition.code) : null });
+    ? marked
+    : changePart(marked, "border", { color: edition ? borderOf(edition.code) : null });
 }
 
 /** Une seule partie prend le dessin de cette édition. `null` : elle suit la carte. */
 export const dressPart = (scene: Scene, part: Part, edition: FrameSet | null): Scene =>
   changePart(scene, part, {
-    era: edition?.era ?? null,
+    // Un symbole se dessine pareil à toute époque.
+    era: part === "symbol" ? null : (edition?.era ?? null),
     set: edition?.code.toLowerCase() ?? null,
     ...(part === "border" ? { color: edition ? (borderOf(edition.code) ?? "#16120f") : null } : {}),
   });

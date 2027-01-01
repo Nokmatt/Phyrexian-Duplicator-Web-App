@@ -24,7 +24,16 @@ export type IncubatorTexts = {
     string
   >;
   editions: Record<
-    "card" | "part" | "today" | "follow" | "loading" | "failed" | "retry",
+    | "card"
+    | "part"
+    | "symbol"
+    | "symbolOfCard"
+    | "anvil"
+    | "today"
+    | "follow"
+    | "loading"
+    | "failed"
+    | "retry",
     string
   > & {
     detail: (code: string, year: string, era: string) => string;
@@ -260,6 +269,9 @@ export const incubatorFr: IncubatorTexts = {
   editions: {
     card: "Style de la carte, par édition",
     part: "Style de cette partie, par édition",
+    symbol: "Symbole d'extension",
+    symbolOfCard: "Celui de la carte",
+    anvil: "Notre enclume",
     today: "Cadre d'aujourd'hui",
     follow: "Comme la carte",
     loading: "Lecture des éditions…",

@@ -1,5 +1,5 @@
 import { Link, useRouter } from "@tanstack/react-router";
-import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { type ComponentProps, useCallback, useEffect, useRef, useState } from "react";
 import { findPrinting } from "../adapters/card-photo.ts";
 import { type CardNotice, readCardWork } from "../adapters/card-scene.ts";
 import { type Arts, importCreations, readArts } from "../adapters/creations.ts";
@@ -82,6 +82,12 @@ export function IncubatorPage() {
   );
   /** Ce qui se passe pendant l'attente. */
   const [step, setStep] = useState<"reading" | "comparing" | "translating">("reading");
+  /** La part déjà comparée ou traduite. */
+  const [found, setFound] = useState(0);
+  const showTranslation = useCallback((progress: number) => {
+    setStep("translating");
+    setFound(progress);
+  }, []);
   const [notice, setNotice] = useState<CardNotice | "noMatch">(null);
 
   useEffect(() => {
@@ -114,10 +120,7 @@ export function IncubatorPage() {
       return { work: { scene, type, art: isVerso ? backArt : art, back: null }, notice: null };
     };
     readOwn()
-      .then(
-        (own) =>
-          own ?? readCardWork(card, face, { signal, onTranslate: () => setStep("translating") }),
-      )
+      .then((own) => own ?? readCardWork(card, face, { signal, onTranslate: showTranslation }))
       .then(({ work, notice }) => {
         if (signal.aborted) return;
         setNotice(notice);
@@ -258,8 +261,6 @@ export function IncubatorPage() {
   const [isEnglish, setEnglish] = useState(false);
   /** L'image d'une carte dont le nom manque encore. */
   const [photo, setPhoto] = useState<File | null>(null);
-  /** La part des tirages déjà comparés à l'image. */
-  const [found, setFound] = useState(0);
   const photoInput = useRef<HTMLInputElement>(null);
   const search = useRef<AbortController | null>(null);
   useEffect(() => () => search.current?.abort(), []);
@@ -292,7 +293,7 @@ export function IncubatorPage() {
       const { work, notice } = await readCardWork(card, undefined, {
         signal,
         isEnglish,
-        onTranslate: () => setStep("translating"),
+        onTranslate: showTranslation,
       });
       setNotice(image && !match?.isSure ? "noMatch" : notice);
       const of = card.oracleId ? { oracleId: card.oracleId, face: 0 as const } : undefined;
@@ -447,7 +448,7 @@ export function IncubatorPage() {
         <LoadingBar
           detail={steps[step]}
           label={steps[step]}
-          value={step === "comparing" ? found : undefined}
+          value={step === "reading" ? undefined : found || undefined}
         />
       ) : mode === "draw" ? (
         <SceneForm

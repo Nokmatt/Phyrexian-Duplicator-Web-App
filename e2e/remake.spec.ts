@@ -88,6 +88,10 @@ async function mock(page: Page, { french = true } = {}) {
         ? route.fulfill({ json: { data, not_found: [] } })
         : route.fulfill({ status: 404, json: {} });
     if (request.url().endsWith("/sets")) return route.fulfill({ json: { data: SETS } });
+    if (request.url().includes("/sets/"))
+      return route.fulfill({
+        json: { icon_svg_uri: `https://svgs.scryfall.io/sets/${request.url().slice(-3)}.svg` },
+      });
     if (request.url().includes("/search")) {
       const query = decodeURIComponent(request.url());
       if (query.includes("is:token")) return list(query.includes("reasure") ? [TOKEN] : []);
@@ -113,6 +117,13 @@ async function mock(page: Page, { french = true } = {}) {
       ),
     );
   });
+  await page.route("https://svgs.scryfall.io/**", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><path d="M10 10h20v20H10z"/></svg>',
+    }),
+  );
   await page.route("https://cards.scryfall.io/**", (route) =>
     route.fulfill({
       headers: { "access-control-allow-origin": "*" },
@@ -372,4 +383,59 @@ test("93 E1+E2 : l'image d'une carte retrouve son édition, et demande le nom si
   await page.getByRole("button", { name: "Reprendre" }).click();
   await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
   await art;
+});
+
+test("94 E1 : sans texte français imprimé, une traduction est proposée et signalée", async ({
+  page,
+}) => {
+  await mock(page, { french: false });
+  await page.route("https://api.mymemory.translated.net/**", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: {
+        responseStatus: 200,
+        responseData: {
+          translatedText: (new URL(route.request().url()).searchParams.get("q") ?? "").replace(
+            "Add",
+            "Ajoutez",
+          ),
+        },
+      },
+    }),
+  );
+  await page.goto("/incubator");
+  await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
+  await page.getByRole("button", { name: "Reprendre" }).click();
+  // Le navigateur d'essai annonce un traducteur qui ne répond pas : le site prend la suite.
+  await expect(page.getByText("voici une traduction proposée, à relire")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(field(page, "Texte de règles")).toHaveValue(/Ajoutez \{C\}\{C\}/);
+  await expect(field(page, "Ligne de type")).toHaveValue("Artefact");
+  await page.getByRole("button", { name: "Texte anglais", exact: true }).click();
+  await expect(field(page, "Texte de règles")).toHaveValue("{T}: Add {C}{C}.");
+});
+
+test("95 E1+E2 : le symbole d'extension suit la carte d'origine, et se change", async ({
+  page,
+}) => {
+  await mock(page);
+  await page.goto("/incubator");
+  await field(page, "Nom").fill("Essai");
+  const canvas = page.getByRole("img", { name: /^Aperçu/ });
+  const drawn = () => canvas.evaluate((each) => (each as HTMLCanvasElement).toDataURL());
+  await page.waitForTimeout(300);
+  const anvil = await drawn();
+
+  const symbol = (name: string) =>
+    page.getByRole("button", { name: `Symbole d'extension ${name}`, exact: true });
+  const asked = page.waitForRequest(/svgs\.scryfall\.io/);
+  await symbol("Notre enclume").click();
+  await page.getByRole("combobox", { name: "Nom, code ou numéro" }).fill("innistrad");
+  await page.getByRole("option", { name: /Innistrad/ }).click();
+  await asked;
+  await expect(symbol("Innistrad")).toBeVisible();
+  await expect.poll(drawn).not.toBe(anvil);
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect.poll(drawn).toBe(anvil);
 });

@@ -33,7 +33,9 @@ import {
   type Scene,
   sceneBoxes,
 } from "../domain/scene.ts";
+import { markOf, markRarity } from "../domain/set-mark.ts";
 import { costShield, type FramePart, frameMaterial, framePart, metal, WELL } from "./card-frame.ts";
+import { readSetSymbol } from "./set-symbol.ts";
 import { sitePath } from "./site-path.ts";
 
 /** Newsreader pour les règles, Philosopher pour les titres : libres (OFL), chargées avec l'éditeur. */
@@ -92,7 +94,7 @@ async function readSymbol(code: string): Promise<HTMLImageElement | null> {
   return image;
 }
 
-export type SceneAssets = ReadonlyMap<string, HTMLImageElement | null>;
+export type SceneAssets = ReadonlyMap<string, HTMLImageElement | HTMLCanvasElement | null>;
 
 const pictures = new Map<string, Promise<HTMLImageElement>>();
 async function readPicture(source: string): Promise<HTMLImageElement> {
@@ -102,6 +104,8 @@ async function readPicture(source: string): Promise<HTMLImageElement> {
   return image;
 }
 
+/** Le symbole de l'extension, parmi les images de la scène. */
+const SET_MARK = "set";
 /** Notre logo, gravé dans la pastille. */
 const LOGO = "logos/foundry.webp";
 let logo: Promise<HTMLImageElement> | null = null;
@@ -117,13 +121,17 @@ function loadLogo(): Promise<HTMLImageElement> {
 export async function loadSceneAssets(scene: Scene): Promise<SceneAssets> {
   await loadFonts();
   if (isOldEra(partEra(scene, "name"))) await loadOldTitle();
+  const setCode = markOf(scene);
   const text = `${readCost(scene.cost) ?? ""}${scene.rules}${scene.flavor}`.toUpperCase();
   const codes = [...new Set(text.match(/\{[^{}\s]{1,8}\}/g) ?? [])];
   const placed = scene.layers.flatMap((layer) => (layer.kind === "image" ? [layer.image] : []));
   // Une image retirée de la carte ne reste pas en mémoire.
   for (const source of pictures.keys()) if (!placed.includes(source)) pictures.delete(source);
-  return new Map(
+  return new Map<string, HTMLImageElement | HTMLCanvasElement | null>(
     await Promise.all([
+      ...(setCode && isPresent(scene, "symbol")
+        ? [readSetSymbol(setCode).then((image) => [SET_MARK, image] as const)]
+        : []),
       ...(isPresent(scene, "stamp") ? [loadLogo().then((image) => [LOGO, image] as const)] : []),
       ...placed.map(async (source) => {
         const loading = pictures.get(source) ?? readPicture(source);
@@ -221,7 +229,7 @@ function paintSmallArt(
 
 /** L'argent, l'or et l'orangé des raretés. Une commune reste noire. */
 const METALS: Partial<Record<Rarity, [string, string, string]>> = {
-  uncommon: ["#5c737d", "#d5e6ec", "#5c737d"],
+  uncommon: ["#56778b", "#c4dbe6", "#668799"],
   rare: ["#7a5514", "#f3d37a", "#7a5514"],
   mythic: ["#a8300e", "#fba32a", "#a8300e"],
 };
@@ -265,6 +273,48 @@ function mark(
   }
   ctx.fill();
   ctx.restore();
+}
+
+/** Le symbole d'une vraie extension : un liseré, et l'encre ou le métal de sa rareté. */
+function setMark(
+  ctx: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  { x, y, width, height }: Box,
+  rarity: Rarity,
+  isLight: boolean,
+  color: string | null,
+) {
+  const scale = ctx.canvas.width / SCENE_SIZE.width;
+  const inked = (fill: string | readonly string[]) => {
+    const sheet = document.createElement("canvas");
+    sheet.width = Math.max(1, Math.ceil(width * scale));
+    sheet.height = Math.max(1, Math.ceil(height * scale));
+    const pen = sheet.getContext("2d");
+    if (!pen) return sheet;
+    pen.drawImage(image, 0, 0, sheet.width, sheet.height);
+    pen.globalCompositeOperation = "source-in";
+    if (typeof fill === "string") pen.fillStyle = fill;
+    else {
+      const shine = pen.createLinearGradient(0, 0, sheet.width, sheet.height);
+      for (const [index, stop] of fill.entries()) shine.addColorStop(index / 2, stop);
+      pen.fillStyle = shine;
+    }
+    pen.fillRect(0, 0, sheet.width, sheet.height);
+    return sheet;
+  };
+  /** La silhouette, décalée tout autour : un contour régulier, même dans les creux. */
+  const around = (fill: string, size: number) => {
+    const sheet = inked(fill);
+    for (let step = 0; step < 24; step += 1) {
+      const angle = (step / 24) * 2 * Math.PI;
+      const [dx, dy] = [Math.cos(angle) * size, Math.sin(angle) * size];
+      ctx.drawImage(sheet, x + dx, y + dy, width, height);
+    }
+  };
+  const metal = color ? undefined : METALS[rarity];
+  around(isLight && !metal ? "#000000" : "#ffffff", metal ? 4.8 : 3.5);
+  if (metal) around(INK, 3.5);
+  ctx.drawImage(inked(metal ?? color ?? (isLight ? "#ffffff" : INK)), x, y, width, height);
 }
 
 /** Notre pinceau, devant le nom de l'artiste. */
@@ -622,12 +672,22 @@ export function paintScene(
     fits[key] = isIn;
     return box;
   };
+  const setImage = assets.get(SET_MARK) ?? null;
   const symbolBox = {
     x: type.x + type.width - 138,
     y: type.y + type.height / 2 - 34,
     width: 100,
     height: 68,
   };
+  if (setImage) {
+    // Aussi haut que sur une vraie carte ; un symbole très large rapetisse.
+    const size = Math.min(78 / setImage.height, 168 / setImage.width);
+    symbolBox.width = setImage.width * size;
+    symbolBox.height = setImage.height * size;
+    symbolBox.x =
+      type.x + type.width - (isOldEra(partEra(scene, "typeBar")) ? 50 : 30) - symbolBox.width;
+    symbolBox.y = type.y + (type.height - symbolBox.height) / 2;
+  }
 
   // Règles, filet, puis texte d'ambiance : un seul corps pour tous.
   const rules = readCardText(scene.rules, { loyalty: hasLoyalty(scene) });
@@ -785,7 +845,10 @@ export function paintScene(
           symbolBox,
           () => {
             const { color } = partStyle(scene, part);
-            mark(ctx, symbolBox.x + 50, type.y + type.height / 2, scene.rarity, isFull, color);
+            const set = markOf(scene);
+            if (setImage && set)
+              setMark(ctx, setImage, symbolBox, markRarity(set, scene.rarity), isFull, color);
+            else mark(ctx, symbolBox.x + 50, type.y + type.height / 2, scene.rarity, isFull, color);
             return undefined;
           },
         ];
@@ -808,7 +871,9 @@ export function paintScene(
           : null;
       }
       case "type": {
-        const room = { ...type, x: type.x + 40, width: type.width - 190 };
+        const x = type.x + 40;
+        const end = isPresent(scene, "symbol") ? symbolBox.x - 12 : type.x + type.width - 32;
+        const room = { ...type, x, width: end - x };
         const words = scene.typeText || labels.type;
         return [
           type,
@@ -833,7 +898,7 @@ export function paintScene(
     if (layer.kind === "image") {
       const image = assets.get(layer.image);
       if (!image) return undefined;
-      const height = (layer.size * image.naturalHeight) / image.naturalWidth;
+      const height = (layer.size * image.height) / image.width;
       if (layer.shape !== "whole") {
         ctx.beginPath();
         const side = Math.min(layer.size, height);

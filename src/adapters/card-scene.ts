@@ -11,6 +11,7 @@ import {
   SCENE_LIMITS,
   type Scene,
 } from "../domain/scene.ts";
+import { hasMark } from "../domain/set-mark.ts";
 import { type DetailsOptions, readCardDetails } from "./card-details.ts";
 import { fitsFrame } from "./scene-painter.ts";
 
@@ -54,6 +55,7 @@ async function readSide(
     scene.set = look.set;
     scene.hasStamp = look.hasStamp;
     if (look.isWhite) scene.parts = { border: { color: WHITE_BORDER } };
+    if (!hasMark(look.set)) scene.parts = { ...scene.parts, symbol: { isRemoved: true } };
     if (look.isFull) scene.layout = "fullArt";
   }
   return {

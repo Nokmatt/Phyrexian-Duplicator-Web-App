@@ -89,7 +89,9 @@ test("57 E5 : une image illisible dit ce qui se passe et ne télécharge rien", 
   });
   await page.reload();
   const downloads: string[] = [];
-  page.on("download", (download) => downloads.push(download.suggestedFilename().replaceAll("_", " ")));
+  page.on("download", (download) =>
+    downloads.push(download.suggestedFilename().replaceAll("_", " ")),
+  );
   await page.getByRole("button", { name: "Télécharger l'image de Cassée" }).click();
   await expect(page.getByRole("alert")).toContainText("ne se lit plus");
   await expect.poll(() => downloads).toEqual([]);

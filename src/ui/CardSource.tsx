@@ -23,7 +23,8 @@ type Props = {
 export function CardSource({ card, name, face, onArt, onTexts }: Props) {
   const t = useIncubatorTexts().source;
   const [isBusy, setBusy] = useState(false);
-  const [isTranslating, setTranslating] = useState(false);
+  /** L'avancée de la traduction. `null` : rien à traduire. */
+  const [translated, setTranslated] = useState<number | null>(null);
   const [message, setMessage] = useState<"unknown" | "network" | "onlyEnglish" | "proposed" | null>(
     null,
   );
@@ -38,7 +39,7 @@ export function CardSource({ card, name, face, onArt, onTexts }: Props) {
     const { signal } = controller;
     setMessage(null);
     setBusy(true);
-    setTranslating(false);
+    setTranslated(null);
     try {
       const found =
         card ?? (await findCards([{ name: name.trim() }], { signal })).results[0]?.card ?? null;
@@ -57,7 +58,7 @@ export function CardSource({ card, name, face, onArt, onTexts }: Props) {
         isEnglish,
         withoutArt: true,
         signal,
-        onTranslate: () => setTranslating(true),
+        onTranslate: setTranslated,
       });
       if (signal.aborted) return;
       if (!details) return setMessage("unknown");
@@ -94,7 +95,11 @@ export function CardSource({ card, name, face, onArt, onTexts }: Props) {
         </button>
       </div>
       {isBusy && (
-        <LoadingBar detail={t[isTranslating ? "translating" : "reading"]} label={t.reading} />
+        <LoadingBar
+          detail={t[translated === null ? "reading" : "translating"]}
+          label={t.reading}
+          value={translated || undefined}
+        />
       )}
       {message && (
         <p className={styles.hint} role="status">

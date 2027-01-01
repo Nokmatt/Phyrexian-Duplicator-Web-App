@@ -50,8 +50,8 @@ const Raw = v.object({
 export type DetailsOptions = LookupOptions & {
   isEnglish?: boolean;
   withoutArt?: boolean;
-  /** Aucun texte français n'est imprimé : une traduction commence. */
-  onTranslate?: () => void;
+  /** Aucun texte français n'est imprimé : une traduction avance, de 0 à 1. */
+  onTranslate?: (progress: number) => void;
 };
 
 /** Ce qui est imprimé sur une face, pour la redessiner. */
@@ -262,19 +262,23 @@ export async function readCardDetails(
     isProposed: false,
   };
   if (isEnglish || main.isFrench) return details;
-  options.onTranslate?.();
+  options.onTranslate?.(0);
+  const english = face.name || name;
+  // Un nom français imprimé reste celui de la carte, même si ses règles sont traduites.
+  const printedName = main.name && main.name !== english ? main.name : undefined;
   // Le traducteur ne se charge que pour ces cartes-là.
   const proposed = await import("./translate.ts")
-    .then(({ translateCardText }) => translateCardText(details, { to: "fr", ...options }))
+    .then(({ translateCardText }) =>
+      translateCardText(
+        { ...details, name: english },
+        { to: "fr", ...options, name: printedName, onProgress: options.onTranslate },
+      ),
+    )
     .catch(() => null);
   options.signal?.throwIfAborted();
   if (!proposed) return details;
-  const { typeText, rules, flavor } = proposed;
-  // Un nom français imprimé reste celui de la carte, même si ses règles sont traduites.
-  const shownName = isTranslated({ name: face.name, printed_name: main.name })
-    ? details.name
-    : proposed.name;
-  return { ...details, name: shownName, typeText, rules, flavor, isProposed: true };
+  const { source: _, ...texts } = proposed;
+  return { ...details, ...texts, isProposed: true };
 
   /** Un scan provisoire est petit et parfois mal découpé : le même numéro en anglais le remplace. */
   async function sharpArt() {

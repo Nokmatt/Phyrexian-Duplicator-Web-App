@@ -20,6 +20,9 @@ export const incubatorEn: IncubatorTexts = {
   editions: {
     card: "Style of the card, by edition",
     part: "Style of this part, by edition",
+    symbol: "Set symbol",
+    symbolOfCard: "Same as the card",
+    anvil: "Our anvil",
     today: "Today's frame",
     follow: "Same as the card",
     loading: "Reading the editions…",

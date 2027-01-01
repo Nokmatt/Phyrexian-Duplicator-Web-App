@@ -68,7 +68,9 @@ test("63 E1+E3+E4 : tout Vault revient sur un autre appareil, une seule fois", a
   await keepCard(page, "Loup");
   await page.goto("/library");
   const file = await download(page);
-  expect(file.suggestedFilename().replaceAll("_", " ")).toMatch(/^Phyrexian Foundry \d{4}-\d{2}-\d{2}\.json$/);
+  expect(file.suggestedFilename().replaceAll("_", " ")).toMatch(
+    /^Phyrexian Foundry \d{4}-\d{2}-\d{2}\.json$/,
+  );
   await expect(status(page)).toHaveText("Sauvegarde créée : 2 decks et 2 cartes.");
 
   const other = await browser.newContext({ locale: "fr-FR" });

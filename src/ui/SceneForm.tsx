@@ -20,6 +20,7 @@ import { dressScene } from "../domain/dress.ts";
 import type { OnlyFace } from "../domain/faces.ts";
 import { change, redo, settle, startHistory, undo } from "../domain/history.ts";
 import { readCost } from "../domain/mana.ts";
+import { changePart } from "../domain/parts.ts";
 import { LOW_DPI, printDpi } from "../domain/resolution.ts";
 import {
   ART_LIMITS,
@@ -49,6 +50,7 @@ import { LayerList } from "./LayerList.tsx";
 import { usePastedImage } from "./pasted-image.ts";
 import { Range } from "./Range.tsx";
 import { SaveBar } from "./SaveBar.tsx";
+import { SymbolPicker } from "./SymbolPicker.tsx";
 import { Toggle } from "./Toggle.tsx";
 import { TypeSelect } from "./TypeSelect.tsx";
 
@@ -780,6 +782,13 @@ export function SceneForm({
             </label>
           ))}
         </fieldset>
+        {/* Le symbole choisi sur la carte montre déjà cette liste dans ses réglages. */}
+        {selected !== "symbol" && (
+          <SymbolPicker
+            onChoose={(set) => act((side) => changePart(side, "symbol", { set, isRemoved: false }))}
+            scene={scene}
+          />
+        )}
         <div data-part="textBox">
           {range(
             t.veil,

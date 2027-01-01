@@ -33,6 +33,7 @@ import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
 import { layerName } from "./LayerList.tsx";
 import { Range } from "./Range.tsx";
+import { SymbolPicker } from "./SymbolPicker.tsx";
 import { Toggle } from "./Toggle.tsx";
 
 /** Leur contenu s'écrit ou se choisit dans les réglages de la carte. */
@@ -242,6 +243,15 @@ function PartFields({
           </Toggle>
         )}
       </div>
+      {part === "symbol" && (
+        <SymbolPicker
+          onChoose={(set) => {
+            onChange({ set, isRemoved: false }, "set");
+            onFinish();
+          }}
+          scene={scene}
+        />
+      )}
       {!WITHOUT_ERA.has(part) && (
         <EditionPicker
           label={editions.part}

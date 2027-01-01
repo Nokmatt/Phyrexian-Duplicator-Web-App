@@ -5,6 +5,8 @@ export type CardTexts = { name: string; typeText: string; rules: string; flavor:
 export type TranslationSource = "browser" | "site";
 export type TranslateOptions = {
   to: "fr";
+  /** Le nom français imprimé, quand il existe : il ne se traduit pas. */
+  name?: string | undefined;
   signal?: AbortSignal | undefined;
   /** De 0 à 1. */
   onProgress?: ((progress: number) => void) | undefined;
@@ -189,7 +191,7 @@ export async function translateCardText(
       onProgress?.(start + (1 - start) * (count / total));
       return translated;
     };
-    const name = await line(english);
+    const name = options.name ?? (await line(english));
     const unmask = (text: string) =>
       text.replaceAll("{CARD}", name).replaceAll("{SELF}", name.split(",")[0] ?? name);
     const written: string[] = [];
