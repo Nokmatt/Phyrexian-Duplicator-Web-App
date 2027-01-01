@@ -13,7 +13,9 @@ export const SCENE_LAYOUTS = [
   "shortText",
   "column",
   "token",
+  "extendedArt",
   "fullArt",
+  "battle",
 ] as const;
 
 /** La rareté donne sa couleur au symbole d'extension. */
@@ -203,6 +205,15 @@ const MIDDLE_BOXES: Boxes = {
   credits: { x: 122, y: 1905, width: 1000, height: 68 },
   notice: { x: 820, y: 1944, width: 556, height: 68 },
 };
+/** Relevés sur de vraies batailles couchées. Les mentions restent au bas de la carte tenue droite. */
+const BATTLE_BOXES: Boxes = {
+  ...SCENE_BOXES,
+  name: { x: 234, y: 70, width: 1740, height: 120 },
+  art: { x: 168, y: 58, width: 1872, height: 1378 },
+  type: { x: 234, y: 873, width: 1740, height: 112 },
+  text: { x: 252, y: 1000, width: 1704, height: 436 },
+  stats: { x: 1888, y: 1302, width: 168, height: 168 },
+};
 /** Une grande illustration garde les repères récents, et descend jusqu'aux mentions. */
 const FULL: Box = { ...SCENE_BOXES.frame, height: 1883 };
 /** Sans bord : d'un côté à l'autre de la carte, jusqu'aux mentions. */
@@ -217,10 +228,26 @@ export const hasText = ({ rules = "", flavor = "" }: Partial<Pick<Scene, "rules"
   rules.trim() !== "" || flavor.trim() !== "";
 /** Un planeswalker : ses coûts pendent à gauche du texte, et sa loyauté a son propre écusson. */
 export const isWalker = ({ layout, stats = "", rules = "" }: Placed): boolean =>
-  layout !== "column" && !stats.includes("/") && hasLoyaltyCost(rules);
+  layout !== "column" && layout !== "battle" && !stats.includes("/") && hasLoyaltyCost(rules);
 /** Une carte rebaptisée reste connue sous son vrai nom. */
 export const cardName = ({ name, secondName }: Pick<Scene, "name" | "secondName">): string =>
   secondName.trim() || name.trim();
+
+/** Une bataille se lit couchée : son haut est le côté gauche de la carte tenue droite. */
+export const isSideways = ({ layout }: Pick<Scene, "layout">): boolean => layout === "battle";
+/** La feuille où la carte se dessine : couchée pour une bataille. */
+export const sheetSize = (scene: Pick<Scene, "layout">): { width: number; height: number } =>
+  isSideways(scene) ? { width: SCENE_SIZE.height, height: SCENE_SIZE.width } : SCENE_SIZE;
+/** Un point de la feuille, sur la carte tenue droite. */
+export const uprightPoint = (
+  scene: Pick<Scene, "layout">,
+  { x, y }: { x: number; y: number },
+): { x: number; y: number } => (isSideways(scene) ? { x: y, y: SCENE_SIZE.height - x } : { x, y });
+/** La place d'une boîte de la feuille sur la carte tenue droite. */
+export function uprightBox(scene: Pick<Scene, "layout">, { x, y, width, height }: Box): Box {
+  if (!isSideways(scene)) return { x, y, width, height };
+  return { ...uprightPoint(scene, { x: x + width, y }), width: height, height: width };
+}
 
 /** Le petit bandeau du second nom, pendu sous celui du nom. */
 export function secondNameBox(scene: Placed): Box {
@@ -228,9 +255,12 @@ export function secondNameBox(scene: Placed): Box {
   return { x: name.x + 55, y: name.y + name.height, width: name.width - 110, height: 82 };
 }
 
+/** L'illustration touche les deux côtés de la carte ; le nom et le texte gardent leur cadre. */
+export const isExtended = ({ layout }: Pick<Scene, "layout">): boolean => layout === "extendedArt";
+
 /** L'illustration passe sous les bandeaux et les textes : ni plaque, ni filet autour d'elle. */
 export const isOverArt = ({ layout }: Pick<Scene, "layout">): boolean =>
-  layout === "fullArt" || layout === "token";
+  layout === "fullArt" || layout === "token" || layout === "battle";
 
 const CHAPTER = /^((?:I{1,3}|IV|VI{0,3})(?:, ?(?:I{1,3}|IV|VI{0,3}))*)\s+[—–-]\s+(.+)$/;
 /** Les paragraphes d'une saga, chacun avec les chapitres qui le déclenchent. Aucun chapitre : null. */
@@ -253,7 +283,7 @@ export function sagaChapters({
 const SPELL = /^(.+?)\s+((?:\{[^{}\s]{1,8}\})+)\s+[—–-]\s+(.*\b(?:adventure|aventure)\b.*)$/i;
 /** L'aventure d'une carte : la ligne « Nom {1}{R} — Éphémère : aventure », puis le texte de ce sort. */
 export function adventureOf({ layout, rules = "" }: Placed) {
-  if (layout !== "framed" && layout !== "longText" && layout !== "fullArt") return null;
+  if (["shortText", "column", "token", "battle"].includes(layout)) return null;
   const rows = rules.split("\n");
   const at = rows.findIndex((each) => SPELL.test(each.trim()));
   const [, name, cost, type] = SPELL.exec(rows[at]?.trim() ?? "") ?? [];
@@ -281,6 +311,7 @@ function placedBoxes(scene: Placed): Boxes {
   if (layout === "fullArt" && !isBorderless && !hasText(scene))
     return { ...SCENE_BOXES, art: FULL, type: { ...SCENE_BOXES.type, y: LOW_TYPE } };
   if (layout === "fullArt") return { ...SCENE_BOXES, art: isBorderless ? BORDERLESS : FULL };
+  if (layout === "battle") return BATTLE_BOXES;
   if (layout === "token") {
     const { frame: plate, type, text } = SCENE_BOXES;
     const { rules = "", flavor = "" } = scene;
@@ -299,6 +330,12 @@ function placedBoxes(scene: Placed): Boxes {
   const base = era === "2015" ? SCENE_BOXES : isOldEra(era) ? OLD_BOXES : MIDDLE_BOXES;
   const { art, type, text } = base;
   if (layout === "framed") return base;
+  if (layout === "extendedArt") {
+    // Elle commence sous le bandeau du nom et finit sous celui du type.
+    const y = art.y - 38;
+    const height = type.y + type.height - y;
+    return { ...base, art: { x: 0, y, width: SCENE_SIZE.width, height } };
+  }
   // Un type posé tout en bas laisse sa place à la force et à l'endurance.
   const bottom = text.y + text.height;
   const low = {
@@ -438,6 +475,7 @@ export const isDarkPart = (
 ): boolean =>
   scene.layout === "fullArt" ||
   hasDarkFrame(scene) ||
+  (isExtended(scene) && (part === "type" || part === "typeBar" || part === "symbol")) ||
   (scene.layout === "token" &&
     (part === "name" || part === "nameBar") &&
     sceneColor(scene) !== "white");
@@ -492,6 +530,8 @@ export function moveArt(
   dx: number,
   dy: number,
 ): Scene["art"] {
+  // Sur une bataille, le doigt qui descend va vers la gauche de l'illustration.
+  const [across, down] = isSideways(scene) ? [-dy, dx] : [dx, dy];
   const box = artBox(scene);
   const crop = artCrop(image, box, scene.art);
   const step = (delta: number, whole: number, part: number, size: number) => {
@@ -505,7 +545,7 @@ export function moveArt(
   };
   return {
     zoom: scene.art.zoom,
-    x: clamp(scene.art.x + step(dx, image.width, crop.width, box.width), scene.art.x),
-    y: clamp(scene.art.y + step(dy, image.height, crop.height, box.height), scene.art.y),
+    x: clamp(scene.art.x + step(across, image.width, crop.width, box.width), scene.art.x),
+    y: clamp(scene.art.y + step(down, image.height, crop.height, box.height), scene.art.y),
   };
 }

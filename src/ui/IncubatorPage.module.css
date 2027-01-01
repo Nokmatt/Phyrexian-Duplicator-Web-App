@@ -424,6 +424,41 @@
   border-style: dashed;
 }
 
+/* Des pastilles : la cible fait 44 px, la couleur un peu moins. */
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.swatches > button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+  height: var(--control);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+
+.swatches > button::before {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--text-muted);
+  border-radius: 50%;
+  background: var(--swatch);
+  content: "";
+}
+
+.swatches > button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
 .layerList {
   position: relative;
   flex: 1;

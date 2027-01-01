@@ -5,8 +5,10 @@ import {
   hasDarkFrame,
   hasText,
   isDarkPart,
+  isExtended,
   isOldEra,
   isOverArt,
+  isSideways,
   isWalker,
   landColors,
   SCENE_SIZE,
@@ -16,6 +18,7 @@ import {
   sceneBoxes,
   sceneColor,
   secondNameBox,
+  sheetSize,
   splitColors,
 } from "../domain/scene.ts";
 import {
@@ -205,6 +208,32 @@ function loyaltyShield({ x, y, width, height }: Box): Path2D {
   return path;
 }
 
+/** L'étoile de la défense : quatre grandes pointes aux coins, et de plus petites entre elles. */
+function burst({ x, y, width, height }: Box): Path2D {
+  const path = new Path2D();
+  const points = [
+    [0.02, 0.02],
+    [0.31, 0.12],
+    [0.5, 0.03],
+    [0.69, 0.12],
+    [0.98, 0.02],
+    [0.88, 0.31],
+    [0.99, 0.5],
+    [0.88, 0.69],
+    [0.98, 0.98],
+    [0.69, 0.88],
+    [0.5, 0.99],
+    [0.31, 0.88],
+    [0.02, 0.98],
+    [0.12, 0.69],
+    [0.01, 0.5],
+    [0.12, 0.31],
+  ] as const;
+  for (const [u, v] of points) path.lineTo(x + u * width, y + v * height);
+  path.closePath();
+  return path;
+}
+
 /** L'écusson d'un coût : sa pointe monte pour « + », descend pour « − ». */
 export function costShield({ x, y, width, height }: Box, cost: string): Path2D {
   const tip = height * 0.26;
@@ -224,10 +253,13 @@ export function costShield({ x, y, width, height }: Box, cost: string): Path2D {
   return path;
 }
 
-function sheet(width: number): [HTMLCanvasElement, CanvasRenderingContext2D, number] {
+function sheet(
+  width: number,
+  size: { width: number; height: number } = SCENE_SIZE,
+): [HTMLCanvasElement, CanvasRenderingContext2D, number] {
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = Math.round((width * SCENE_SIZE.height) / SCENE_SIZE.width);
+  canvas.width = Math.round((width * size.width) / SCENE_SIZE.width);
+  canvas.height = Math.round((width * size.height) / SCENE_SIZE.width);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Dessin impossible");
   const scale = width / SCENE_SIZE.width;
@@ -240,10 +272,13 @@ function sheet(width: number): [HTMLCanvasElement, CanvasRenderingContext2D, num
 function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSource | null) {
   const boxes = sceneBoxes(scene);
   const isFull = isOverArt(scene);
+  const isWide = isExtended(scene);
   const isDark = isDarkPart(scene, part);
   const isInverted = hasDarkFrame(scene);
   const { main, halves } = colorsOf(scene, part);
-  const [canvas, above, scale] = sheet(width);
+  // `size` : la feuille de cet élément, couchée pour une bataille.
+  const size = part === "border" || part === "stamp" ? SCENE_SIZE : sheetSize(scene);
+  const [canvas, above, scale] = sheet(width, size);
   const below = above;
 
   /** La matière, répétée. Un carreau vaut un peu plus que sa taille : le grain reste fin à l'impression. */
@@ -256,7 +291,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   const tone = (ctx: CanvasRenderingContext2D, key: "line" | "paper" | "bar" | "crown") => {
     const of = (each: Material) => (key === "crown" ? (each.crown ?? each.line) : each[key]);
     if (!halves) return of(main);
-    const fill = ctx.createLinearGradient(0, 0, SCENE_SIZE.width, 0);
+    const fill = ctx.createLinearGradient(0, 0, size.width, 0);
     fill.addColorStop(0.4, of(halves[0]));
     fill.addColorStop(0.6, of(halves[1]));
     return fill;
@@ -267,16 +302,16 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     ctx.fillStyle = textured(ctx, isCustomPair ? halves[0] : main);
     ctx.fill(path);
     if (!isCustomPair) return;
-    const [half, context] = sheet(width);
+    const [half, context] = sheet(width, size);
     context.fillStyle = textured(context, halves[1]);
     context.fill(path);
     context.globalCompositeOperation = "destination-in";
-    const fade = context.createLinearGradient(0, 0, SCENE_SIZE.width, 0);
+    const fade = context.createLinearGradient(0, 0, size.width, 0);
     fade.addColorStop(0.35, "transparent");
     fade.addColorStop(0.65, "#000000");
     context.fillStyle = fade;
-    context.fillRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
-    ctx.drawImage(half, 0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
+    context.fillRect(0, 0, size.width, size.height);
+    ctx.drawImage(half, 0, 0, size.width, size.height);
   };
   /** Une lumière ou une ombre à l'intérieur d'une forme, le long du bord opposé à `x` et `y`. */
   const inner = (
@@ -291,7 +326,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     ctx.shadowOffsetX = x * scale;
     ctx.shadowOffsetY = y * scale;
     const around = new Path2D();
-    around.rect(-400, -400, SCENE_SIZE.width + 800, SCENE_SIZE.height + 800);
+    around.rect(-400, -400, size.width + 800, size.height + 800);
     around.addPath(path);
     ctx.fillStyle = "#000000";
     ctx.fill(around, "evenodd");
@@ -362,17 +397,20 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   const walker = isWalker(scene);
   /** Le filet : une seule forme, qui suit les bandeaux et descend autour du texte. */
   const bottom = Math.max(text.y + text.height, art.y + art.height);
-  const left = Math.min(art.x, text.x);
-  const body = Math.max(art.x + art.width, text.x + text.width) - left;
+  const sides = isWide ? text : art;
+  const left = Math.min(sides.x, text.x);
+  const body = Math.max(sides.x + sides.width, text.x + text.width) - left;
   const line = new Path2D();
   line.addPath(bar(name, LINE));
   if (type.y < bottom) line.addPath(bar(type, LINE));
+  // Une illustration étendue n'a pas de filet à ses côtés : il reprend sous elle.
+  const from = (isWide ? type : name).y + name.height / 2;
   line.addPath(
     rectangle({
       x: left - LINE,
-      y: name.y + name.height / 2,
+      y: from,
       width: body + 2 * LINE,
-      height: (walker ? type.y : bottom) - name.y - name.height / 2 + LINE + 1,
+      height: (walker && !isWide ? type.y : bottom) - from + LINE + 1,
     }),
   );
   if (walker) line.addPath(rectangle(text, LINE));
@@ -411,6 +449,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     }
   }
   if (part === "line" && isOld) {
+    if (isWide) return canvas;
     recess(art, 20);
     below.fillStyle = "#0b0908";
     below.fill(rectangle(art));
@@ -421,6 +460,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     });
     below.fillStyle = tone(below, "line");
     below.fill(line);
+    if (isWide) return canvas;
     below.fillStyle = "#0b0908";
     below.fill(rectangle(art, 1));
   }
@@ -450,8 +490,8 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     return canvas;
   }
   if (part === "crown") {
-    const shape = crown(name, isFull ? name.y + name.height + LINE + 17 : CROWN_FOOT);
-    if (!isFull) {
+    const shape = crown(name, isFull || isWide ? name.y + name.height + LINE + 17 : CROWN_FOOT);
+    if (!isFull && !isWide) {
       const feet = crownFeet(name);
       above.fillStyle = tone(above, "line");
       // Rien ne souligne le bas du pied : il se fond dans le filet.
@@ -487,7 +527,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     inner(above, shape, { x: 1, y: 3, blur: 2, color: "rgb(255 255 255 / 50%)" });
     inner(above, shape, { x: 0, y: -4, blur: 8, color: "rgb(0 0 0 / 22%)" });
     // Sur une grande illustration, la couronne passe devant ; ailleurs, elle s'arrête au bord.
-    if (!isFull) {
+    if (!isFull && !isWide) {
       above.globalCompositeOperation = "destination-out";
       above.fill(rectangle(art, 1));
       above.globalCompositeOperation = "source-over";
@@ -540,6 +580,31 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   };
   const strip = (box: Box) => {
     const shape = bar(box);
+    if (isWide && part === "typeBar" && !isInverted) {
+      // Sur une illustration étendue, un voile noir : on la devine en haut du bandeau.
+      const fill = above.createLinearGradient(0, box.y, 0, box.y + box.height);
+      const color = partStyle(scene, part).color ?? "#0d0b0c";
+      for (const [stop, part] of [0.5, 0.82, 0.97, 1].entries())
+        fill.addColorStop(
+          stop / 3,
+          `${color}${Math.round(part * 255)
+            .toString(16)
+            .padStart(2, "0")}`,
+        );
+      above.save();
+      above.globalAlpha = Math.min(1, scene.veil / 85);
+      above.fillStyle = fill;
+      above.fill(shape);
+      above.restore();
+      inner(above, shape, { x: 2, y: 5, blur: 2, color: "rgb(255 255 255 / 34%)" });
+      outline(above, shape, 2, "rgb(0 0 0 / 55%)");
+      return;
+    }
+    if (isWide && part === "nameBar" && !isCrowned(scene)) {
+      // Son filet passe devant l'illustration, avec son ombre.
+      above.fillStyle = tone(above, "line");
+      shadowed(above, 16, 6, () => above.fill(bar(box, LINE)));
+    }
     if (isFull) {
       outline(above, shape, 2 * LINE - 2, EDGE);
       above.save();
@@ -595,7 +660,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
       above.lineWidth = 2 * LINE;
       above.strokeStyle = tone(above, "line");
       above.save();
-      const outside = rectangle({ x: 0, y: 0, ...SCENE_SIZE });
+      const outside = rectangle({ x: 0, y: 0, ...size });
       outside.addPath(shape);
       above.clip(outside, "evenodd");
       above.stroke(shape);
@@ -628,6 +693,20 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     });
     above.fillStyle = WELL;
     above.fill(well);
+  } else if (part === "statsBox" && isSideways(scene)) {
+    // La défense d'une bataille : une étoile noire à dix branches, bordée d'argent.
+    const star = burst(stats);
+    shadowed(above, 14, 4, () => metal(above, star, stats));
+    outline(above, star, 3);
+    above.fillStyle = partStyle(scene, part).color ?? WELL;
+    above.fill(
+      burst({
+        x: stats.x + 15,
+        y: stats.y + 15,
+        width: stats.width - 30,
+        height: stats.height - 30,
+      }),
+    );
   } else if (part === "statsBox") {
     const shape = bar(stats);
     shadowed(above, 20, 5, () => {

@@ -52,6 +52,7 @@ import { LayerList } from "./LayerList.tsx";
 import { usePastedImage } from "./pasted-image.ts";
 import { Range } from "./Range.tsx";
 import { SaveBar } from "./SaveBar.tsx";
+import { Swatches } from "./Swatches.tsx";
 import { SymbolPicker } from "./SymbolPicker.tsx";
 import { Toggle } from "./Toggle.tsx";
 import { TypeSelect } from "./TypeSelect.tsx";
@@ -758,6 +759,11 @@ export function SceneForm({
         </fieldset>
         {scene.color === "custom" && (
           <>
+            <Swatches
+              color={scene.tint}
+              onChange={(tint) => tint && set("tint", tint)}
+              onFinish={finish}
+            />
             <ColorField
               color={scene.tint}
               label={t.tint}
@@ -778,6 +784,13 @@ export function SceneForm({
                 {t.split}
               </Toggle>
             </div>
+            {scene.secondTint !== null && (
+              <Swatches
+                color={scene.secondTint}
+                onChange={(tint) => tint && set("secondTint", tint)}
+                onFinish={finish}
+              />
+            )}
             {scene.secondTint !== null && (
               <ColorField
                 color={scene.secondTint}

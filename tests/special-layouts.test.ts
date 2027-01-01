@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import { frenchToken } from "../src/domain/french.ts";
 import {
   adventureOf,
+  artBox,
   basicSymbol,
   isDarkPart,
+  moveArt,
   sagaChapters,
   sceneBoxes,
+  sheetSize,
+  uprightBox,
 } from "../src/domain/scene.ts";
 
 describe("97 E1 : les chapitres d'une saga", () => {
@@ -105,5 +109,34 @@ describe("101 E3 : un jeton courant se traduit sans service", () => {
     expect(token("Boo", "Token Legendary Creature — Hamster", "Trample, haste")).toBeNull();
     expect(token("Saproling", "Creature — Saproling")).toBeNull();
     expect(token("Angel", "Token Creature — Angel", "Draw a card.")).toBeNull();
+  });
+});
+
+describe("105 : l'art étendu", () => {
+  it("va d'un côté à l'autre, et la ligne de type devient sombre", () => {
+    expect(artBox({ layout: "extendedArt" })).toMatchObject({ x: 0, width: 1500 });
+    const scene = { layout: "extendedArt", color: "red", cost: "" } as const;
+    expect(isDarkPart(scene, "type")).toBe(true);
+    expect(isDarkPart(scene, "name")).toBe(false);
+    expect(isDarkPart(scene, "text")).toBe(false);
+  });
+});
+
+describe("108 : une bataille couchée", () => {
+  const scene = { layout: "battle" } as const;
+  it("tient sur une feuille couchée, son nom le long du bord gauche de la carte", () => {
+    expect(sheetSize(scene)).toEqual({ width: 2100, height: 1500 });
+    const { name } = sceneBoxes(scene);
+    const upright = uprightBox(scene, name);
+    expect(upright.height).toBe(name.width);
+    expect(upright.x + upright.width).toBeLessThan(300);
+    expect(upright.y + upright.height).toBeLessThan(2100);
+  });
+  it("suit le doigt : descendre sur la carte va vers la gauche de l'illustration", () => {
+    const art = { zoom: 2, x: 0, y: 0 };
+    const image = { width: 2000, height: 1500 };
+    const right = moveArt(image, { ...scene, art }, 0, -100);
+    expect(right.x).toBeLessThan(0);
+    expect(right.y).toBeCloseTo(0);
   });
 });

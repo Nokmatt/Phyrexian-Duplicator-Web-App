@@ -29,8 +29,10 @@ import {
   type Era,
   hasLoyalty,
   isDarkPart,
+  isExtended,
   isOldEra,
   isOverArt,
+  isSideways,
   isWalker,
   type Rarity,
   SCENE_SIZE,
@@ -38,6 +40,9 @@ import {
   sagaChapters,
   sceneBoxes,
   secondNameBox,
+  sheetSize,
+  uprightBox,
+  uprightPoint,
 } from "../domain/scene.ts";
 import { markOf, markRarity } from "../domain/set-mark.ts";
 import { costShield, type FramePart, frameMaterial, framePart, metal, WELL } from "./card-frame.ts";
@@ -264,10 +269,14 @@ function paintSmallArt(
 
 /** L'argent, l'or et l'orangé des raretés. Une commune reste noire. */
 const METALS: Partial<Record<Rarity, [string, string, string]>> = {
-  uncommon: ["#56778b", "#c4dbe6", "#668799"],
-  rare: ["#7a5514", "#f3d37a", "#7a5514"],
-  mythic: ["#a8300e", "#fba32a", "#a8300e"],
+  uncommon: ["#4b6878", "#cfe3ee", "#56717f"],
+  rare: ["#82622c", "#ecca80", "#82622c"],
+  mythic: ["#b23a17", "#f7a03c", "#b23a17"],
 };
+
+/** Sur les vraies cartes, seul un symbole noir a un bord blanc. Un métal n'a que du noir autour. */
+const markEdge = (rarity: Rarity, color: string | null): string =>
+  (color ? luminance(...hexToRgb(color)) < 0.05 : !METALS[rarity]) ? "#ffffff" : INK;
 
 /** Notre symbole d'extension : une enclume, et non celui d'une édition qui existe. */
 function mark(
@@ -275,7 +284,6 @@ function mark(
   x: number,
   y: number,
   rarity: Rarity,
-  isLight: boolean,
   color: string | null,
 ) {
   ctx.save();
@@ -292,16 +300,13 @@ function mark(
   ctx.quadraticCurveTo(-34, -2, -44, -25);
   ctx.closePath();
   ctx.lineJoin = "round";
-  ctx.lineWidth = METALS[rarity] ? 13 : 7;
   const metal = METALS[rarity];
-  ctx.strokeStyle = isLight && !metal ? "#000000" : "#ffffff";
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = markEdge(rarity, color);
   ctx.stroke();
-  ctx.fillStyle = color ?? (isLight ? "#ffffff" : INK);
+  ctx.fillStyle = color ?? INK;
   if (metal && !color) {
-    // Un liseré noir, puis un métal qui brille en son milieu.
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
+    // Un métal qui brille en son milieu.
     const shine = ctx.createLinearGradient(-44, -25, 44, 29);
     for (const [index, color] of metal.entries()) shine.addColorStop(index / 2, color);
     ctx.fillStyle = shine;
@@ -316,7 +321,6 @@ function setMark(
   image: CanvasImageSource,
   { x, y, width, height }: Box,
   rarity: Rarity,
-  isLight: boolean,
   color: string | null,
 ) {
   const scale = ctx.canvas.width / SCENE_SIZE.width;
@@ -347,9 +351,46 @@ function setMark(
     }
   };
   const metal = color ? undefined : METALS[rarity];
-  around(isLight && !metal ? "#000000" : "#ffffff", metal ? 4.8 : 3.5);
-  if (metal) around(INK, 3.5);
-  ctx.drawImage(inked(metal ?? color ?? (isLight ? "#ffffff" : INK)), x, y, width, height);
+  around(markEdge(rarity, color), 4);
+  ctx.drawImage(inked(metal ?? color ?? INK), x, y, width, height);
+}
+
+/** Une image posée, d'une seule teinte. Ce qui est transparent le reste. */
+function recolored(image: HTMLImageElement | HTMLCanvasElement, color: string): HTMLCanvasElement {
+  const sheet = document.createElement("canvas");
+  sheet.width = image.width;
+  sheet.height = image.height;
+  const pen = sheet.getContext("2d");
+  if (!pen) return sheet;
+  pen.drawImage(image, 0, 0);
+  pen.globalCompositeOperation = "color";
+  pen.fillStyle = color;
+  pen.fillRect(0, 0, sheet.width, sheet.height);
+  pen.globalCompositeOperation = "destination-in";
+  pen.drawImage(image, 0, 0);
+  return sheet;
+}
+
+/** Un symbole de mana d'une autre couleur : son dessin noir reste noir. */
+function tinted(image: HTMLImageElement | HTMLCanvasElement, color: string): HTMLCanvasElement {
+  const sheet = document.createElement("canvas");
+  sheet.width = 200;
+  sheet.height = 200;
+  const pen = sheet.getContext("2d");
+  if (!pen) return sheet;
+  pen.drawImage(image, 0, 0, 200, 200);
+  for (const [mode, fill] of [
+    ["saturation", "#808080"],
+    ["color-dodge", "#333333"],
+    ["multiply", color],
+  ] as const) {
+    pen.globalCompositeOperation = mode;
+    pen.fillStyle = fill;
+    pen.fillRect(0, 0, 200, 200);
+  }
+  pen.globalCompositeOperation = "destination-in";
+  pen.drawImage(image, 0, 0, 200, 200);
+  return sheet;
 }
 
 /** Notre pinceau, devant le nom de l'artiste. */
@@ -406,9 +447,13 @@ export function paintScene(
     font(size, { italic });
     return ctx.measureText(text).width * WIDE;
   };
-  const symbol = (code: string, x: number, y: number, size: number) => {
+  const symbol = (code: string, x: number, y: number, size: number, tint: string | null = null) => {
     const image = assets.get(code.toUpperCase());
     if (!image) return;
+    if (tint) {
+      ctx.drawImage(tinted(image, tint), x, y, size, size);
+      return;
+    }
     ctx.drawImage(image, x, y, size, size);
   };
   /** Notre écusson de loyauté : un pavé sombre, pointu du côté où la loyauté va. */
@@ -439,7 +484,8 @@ export function paintScene(
   };
   /** La clarté moyenne sous un texte, comparée à celle de l'encre (règle WCAG, grand texte : 3). */
   let isReadable = true;
-  const checkContrast = (part: Part, { x, y, width, height }: Box) => {
+  const checkContrast = (part: Part, box: Box) => {
+    const { x, y, width, height } = uprightBox(scene, box);
     // Un fond d'origine assez opaque suffit toujours : rien à mesurer.
     if (scene.veil >= 70 && Object.keys(scene.parts).length === 0) return;
     const scale = canvas.width / SCENE_SIZE.width;
@@ -535,10 +581,13 @@ export function paintScene(
   /** Dessine un élément à sa place, puis retient où il est. `paint` peut préciser sa boîte. */
   const put = (
     id: string,
-    { x, y, scale, angle, opacity }: Omit<Placed, "id" | "box"> & { opacity: number },
+    { x, y, scale, angle: own, opacity }: Omit<Placed, "id" | "box"> & { opacity: number },
     box: Box,
     paint: () => Box | undefined,
+    /** Un élément d'une bataille : sa boîte est sur la feuille couchée. */
+    isTurned = false,
   ) => {
+    const angle = isTurned ? own - 90 : own;
     const card = ctx;
     if (opacity < 100) {
       const apart = document.createElement("canvas");
@@ -551,8 +600,9 @@ export function paintScene(
       ctx = other;
     }
     const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const spot = isTurned ? uprightPoint(scene, middle) : middle;
     ctx.save();
-    ctx.translate(middle.x + x, middle.y + y);
+    ctx.translate(spot.x + x, spot.y + y);
     ctx.rotate((angle * Math.PI) / 180);
     ctx.scale(scale / 100, scale / 100);
     ctx.translate(-middle.x, -middle.y);
@@ -569,8 +619,8 @@ export function paintScene(
     const offX = ((drawn.x + drawn.width / 2 - middle.x) * scale) / 100;
     const offY = ((drawn.y + drawn.height / 2 - middle.y) * scale) / 100;
     const turn = (angle * Math.PI) / 180;
-    const atX = middle.x + x + offX * Math.cos(turn) - offY * Math.sin(turn);
-    const atY = middle.y + y + offX * Math.sin(turn) + offY * Math.cos(turn);
+    const atX = spot.x + x + offX * Math.cos(turn) - offY * Math.sin(turn);
+    const atY = spot.y + y + offX * Math.sin(turn) + offY * Math.cos(turn);
     placed.push({
       id,
       box: drawn,
@@ -653,8 +703,10 @@ export function paintScene(
     ctx.fillText(":", badge.x + badge.width + 14, middle + 17);
   }
 
-  const inset = isFull ? 0 : 4;
-  const paintArt = () => {
+  const isWide = isExtended(scene);
+  const inset = isFull || isWide ? 0 : 4;
+  const paintArt = (): Box | undefined => {
+    if (isWide && !isFading) return fadeArt();
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(
@@ -662,7 +714,15 @@ export function paintScene(
       window.y + inset,
       window.width - 2 * inset,
       window.height - 2 * inset,
-      isToken ? [24, 24, 110, 110] : isFull ? (scene.isBorderless ? [0, 0, 120, 120] : 24) : 0,
+      isToken
+        ? [24, 24, 110, 110]
+        : isSideways(scene)
+          ? [24, 24, 24, 150]
+          : isFull
+            ? scene.isBorderless
+              ? [0, 0, 120, 120]
+              : 24
+            : 0,
     );
     ctx.clip();
     const place = [window.x, window.y, window.width, window.height] as const;
@@ -682,9 +742,49 @@ export function paintScene(
       ctx.fillStyle = fill;
       ctx.fillRect(...place);
     }
+    const { color } = partStyle(scene, "art");
+    if (color) {
+      // Une seule teinte : les ombres et les lumières restent celles de l'image.
+      ctx.globalCompositeOperation = "color";
+      ctx.fillStyle = color;
+      ctx.fillRect(...place);
+    }
     ctx.restore();
     return undefined;
   };
+  let isFading = false;
+  /** Une illustration étendue se fond, en haut et en bas, dans la matière du cadre et dans le bord. */
+  function fadeArt(): undefined {
+    const card = ctx;
+    const apart = document.createElement("canvas");
+    apart.width = canvas.width;
+    apart.height = canvas.height;
+    const other = apart.getContext("2d");
+    if (!other) throw new Error("Dessin impossible");
+    const scale = canvas.width / SCENE_SIZE.width;
+    other.scale(scale, scale);
+    other.imageSmoothingQuality = "high";
+    ctx = other;
+    isFading = true;
+    paintArt();
+    isFading = false;
+    ctx = card;
+    const end = window.y + window.height;
+    const fade = other.createLinearGradient(0, window.y, 0, end);
+    const at = (size: number) => size / window.height;
+    for (const [stop, alpha] of [
+      [0, 0],
+      [at(50), 1],
+      [1 - at(95), 1],
+      [1 - at(10), 0],
+    ] as const)
+      fade.addColorStop(stop, `rgb(0 0 0 / ${alpha * 100}%)`);
+    other.globalCompositeOperation = "destination-in";
+    other.fillStyle = fade;
+    other.fillRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
+    ctx.drawImage(apart, 0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
+    return undefined;
+  }
 
   // En-tête : le coût à droite, le nom dans la place qui reste.
   const cost = parseManaCost(readCost(scene.cost) ?? "") ?? [];
@@ -704,7 +804,7 @@ export function paintScene(
       ctx.beginPath();
       ctx.arc(x + symbolSize / 2 - 3, y + symbolSize / 2 + 6, symbolSize / 2, 0, 7);
       ctx.fill();
-      symbol(`{${code}}`, x, y, symbolSize);
+      symbol(`{${code}}`, x, y, symbolSize, partStyle(scene, "cost").color);
     }
     return undefined;
   };
@@ -1019,7 +1119,8 @@ export function paintScene(
   /** Un élément de matière, sur sa propre feuille. */
   const frame = (part: FramePart, box: Box) => () => {
     const sheet = framePart(part, scene, canvas.width, assets.get(LOGO) ?? null);
-    ctx.drawImage(sheet, 0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
+    const size = part === "border" || part === "stamp" ? SCENE_SIZE : sheetSize(scene);
+    ctx.drawImage(sheet, 0, 0, size.width, size.height);
     // En pleine taille, neuf feuilles pèsent lourd : chacune rend sa mémoire aussitôt.
     if (canvas.width >= SCENE_SIZE.width) sheet.width = 0;
     return box;
@@ -1067,23 +1168,8 @@ export function paintScene(
             const { color } = partStyle(scene, part);
             const set = markOf(scene);
             if (setImage && set)
-              setMark(
-                ctx,
-                setImage,
-                symbolBox,
-                markRarity(set, scene.rarity),
-                isDarkPart(scene, part),
-                color,
-              );
-            else
-              mark(
-                ctx,
-                symbolBox.x + 50,
-                type.y + type.height / 2,
-                scene.rarity,
-                isDarkPart(scene, part),
-                color,
-              );
+              setMark(ctx, setImage, symbolBox, markRarity(set, scene.rarity), color);
+            else mark(ctx, symbolBox.x + 50, type.y + type.height / 2, scene.rarity, color);
             return undefined;
           },
         ];
@@ -1153,7 +1239,9 @@ export function paintScene(
       }
       case "stats": {
         const room = { ...stats, x: stats.x + 16, width: stats.width - 32 };
-        const color = partStyle(scene, part).color ?? (isWalker(scene) ? "#ffffff" : inkOf(part));
+        const color =
+          partStyle(scene, part).color ??
+          (isWalker(scene) || isSideways(scene) ? "#ffffff" : inkOf(part));
         const sizes = { max: 88, min: 44 };
         return scene.stats
           ? [
@@ -1178,7 +1266,8 @@ export function paintScene(
         ctx.clip();
       }
       if (layer.isFlipped) ctx.scale(-1, 1);
-      ctx.drawImage(image, -layer.size / 2, -height / 2, layer.size, height);
+      const place = [-layer.size / 2, -height / 2, layer.size, height] as const;
+      ctx.drawImage(layer.tint ? recolored(image, layer.tint) : image, ...place);
       return { x: -layer.size / 2, y: -height / 2, width: layer.size, height };
     }
     const rows = printedText(layer.text).split("\n");
@@ -1209,7 +1298,8 @@ export function paintScene(
       // Des lettres claires et ombrées se lisent sur toute matière.
       const isPlain = id === "text" || ((id === "name" || id === "type") && !penOf(id).isOld);
       if (isPlain) checkContrast(id, piece[0]);
-      put(id, partStyle(scene, id), ...piece);
+      const isUpright = id === "border" || id === "stamp" || id === "artist";
+      put(id, partStyle(scene, id), ...piece, isSideways(scene) && !isUpright);
     } else {
       const layer = scene.layers.find((each) => each.id === id);
       if (!layer || layer.isHidden) continue;

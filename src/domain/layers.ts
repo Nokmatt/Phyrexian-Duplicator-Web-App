@@ -1,3 +1,20 @@
+/** Les couleurs à prendre d'un clic. Toute autre se règle à la main. */
+export const SWATCHES = {
+  white: "#ffffff",
+  silver: "#b9c2cc",
+  black: "#16110f",
+  brown: "#6b4423",
+  gold: "#d4a93c",
+  orange: "#f0801f",
+  red: "#d3202a",
+  pink: "#e667a3",
+  violet: "#7d4bc0",
+  blue: "#1f74c4",
+  cyan: "#54bfe0",
+  green: "#0b7a45",
+} as const;
+export type Swatch = keyof typeof SWATCHES;
+
 /** Un élément posé par la personne au-dessus de la carte. Positions et tailles en pixels à 600 DPI. */
 export type Layer = {
   id: string;
@@ -22,6 +39,8 @@ export type Layer = {
       /** La découpe : entière, coins ronds, ou un rond pris au centre. */
       shape: LayerShape;
       isFlipped: boolean;
+      /** Une seule teinte pour toute l'image. `null` : ses couleurs. */
+      tint: string | null;
     }
 );
 export const LAYER_SHAPES = ["whole", "rounded", "circle"] as const;
@@ -53,6 +72,7 @@ export const imageLayer = (id: string, name: string, image: string): Layer => ({
   size: 600,
   shape: "whole",
   isFlipped: false,
+  tint: null,
 });
 
 /** Les réglages de départ. Le contenu reste. */

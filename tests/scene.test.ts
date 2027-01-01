@@ -124,7 +124,7 @@ test("55 : un texte long rétrécit, puis se signale au lieu d'être coupé", ()
   expect(fit("m".repeat(100)).fits).toBe(false);
 });
 
-test("55 : un geste compte pour une action, vingt s'annulent, un changement oublie la suite", () => {
+test("55 : un geste compte pour une action, quarante s'annulent, un changement oublie la suite", () => {
   let history = startHistory(0);
   for (const value of [1, 2, 3]) history = change(history, value, "zoom");
   history = change(settle(history), 4, "zoom");
@@ -133,8 +133,9 @@ test("55 : un geste compte pour une action, vingt s'annulent, un changement oubl
   expect(undo(undo(undo(history))).present).toBe(0);
   expect(redo(undo(history)).present).toBe(4);
   expect(change(undo(history), 9, "nom").future).toEqual([]);
-  for (let value = 0; value < 50; value += 1) history = change(settle(history), value, "zoom");
-  expect(history.past).toHaveLength(MAX_HISTORY);
+  for (let value = 0; value < 60; value += 1) history = change(settle(history), value, "zoom");
+  expect(history.past).toHaveLength(40);
+  expect(MAX_HISTORY).toBe(40);
 });
 
 test("l'apostrophe du clavier devient celle d'une carte", () => {

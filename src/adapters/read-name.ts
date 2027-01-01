@@ -2,10 +2,36 @@ const CARD_RATIO = 63.5 / 88.9;
 /** La hauteur donnée au bandeau. Plus petite pour les lettres claires : le grain du fond s'y perd. */
 const DARK_HEIGHT = 96;
 const LIGHT_HEIGHT = 48;
+/** Un bandeau de quelques points se lit mieux agrandi davantage, puis moins : deux essais. */
+const SMALL = 24;
+const SMALL_HEIGHTS = [60, 36] as const;
 /** Au-delà, sur 100, les autres lectures n'apprendraient rien. */
 const SURE = 88;
 const LEAST = 30;
 const MAX_NAMES = 3;
+
+/** Le cadre des anciennes cartes, en parts de la carte : gauche, haut, largeur, hauteur. */
+export const BARE = [74 / 1500, 82 / 2100, 1352 / 1500, 1932 / 2100] as const;
+
+/** Le bord noir ou blanc manque : le tour de l'image a la couleur du cadre. */
+export function isBare(image: ImageBitmap): boolean {
+  const canvas = document.createElement("canvas");
+  canvas.width = 40;
+  canvas.height = 56;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return false;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image, 0, 0, 40, 56);
+  // Loin des coins, ronds et parfois vides.
+  return [0, 39].every((side) => {
+    const { data } = context.getImageData(side, 12, 1, 32);
+    const sums = [0, 0, 0];
+    for (const [index, value] of data.entries())
+      if (index % 4 < 3) sums[index % 4] = (sums[index % 4] ?? 0) + (value * 4) / data.length;
+    const [low, high] = [Math.min(...sums), Math.max(...sums)];
+    return high > 70 && !(low > 190 && high - low < 22);
+  });
+}
 
 /** Le bandeau du nom, en parts de la carte. Les premiers cadres l'écrivent plus haut, en clair. */
 const BANDS = [
@@ -19,10 +45,22 @@ const BANDS = [
   // Nom clair sur une grande illustration.
   { left: 0.06, right: 0.75, top: 0.045, bottom: 0.105, isLight: true },
 ] as const;
-type Band = (typeof BANDS)[number];
+type Band = { left: number; right: number; top: number; bottom: number; isLight: boolean };
+
+/** Une image rognée au ras du cadre : les mêmes bandeaux, une fois le bord de la carte enlevé. */
+const BARE_BANDS = [BANDS[3], BANDS[2], BANDS[0], BANDS[1]].map((band): Band => {
+  const [side, top, width, height] = BARE;
+  return {
+    left: Math.max(0, (band.left - side) / width),
+    right: (band.right - side) / width,
+    top: Math.max(0, (band.top - top) / height),
+    bottom: (band.bottom - top) / height,
+    isLight: band.isLight,
+  };
+});
 
 /** Le bandeau en gris, contrasté, lettres sombres sur fond clair. */
-function drawBand(image: ImageBitmap, band: Band): HTMLCanvasElement {
+function drawBand(image: ImageBitmap, band: Band, tall: number): HTMLCanvasElement {
   // Une image plus large ou plus haute qu'une carte se lit en son milieu.
   const width = Math.min(image.width, image.height * CARD_RATIO);
   const height = width / CARD_RATIO;
@@ -33,7 +71,7 @@ function drawBand(image: ImageBitmap, band: Band): HTMLCanvasElement {
     height: (band.bottom - band.top) * height,
   };
   const canvas = document.createElement("canvas");
-  canvas.height = band.isLight ? LIGHT_HEIGHT : DARK_HEIGHT;
+  canvas.height = tall;
   canvas.width = Math.round((source.width / source.height) * canvas.height);
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) throw new Error("Dessin impossible");
@@ -138,9 +176,15 @@ export async function readCardName(
     onProgress?.(0.5);
     await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
     const found = new Map<string, number>();
-    for (const [index, band] of BANDS.entries()) {
+    const bands: readonly Band[] = isBare(bitmap) ? [...BARE_BANDS, ...BANDS] : BANDS;
+    const tries = bands.flatMap((band) => {
+      const isSmall = (band.bottom - band.top) * bitmap.height < SMALL;
+      const heights = !band.isLight ? [DARK_HEIGHT] : isSmall ? SMALL_HEIGHTS : [LIGHT_HEIGHT];
+      return heights.map((height) => ({ band, height }));
+    });
+    for (const [index, { band, height }] of tries.entries()) {
       const { data } = await Promise.race([
-        worker.recognize(drawBand(bitmap, band), {}, { text: true, blocks: true }),
+        worker.recognize(drawBand(bitmap, band, height), {}, { text: true, blocks: true }),
         aborted,
       ]);
       const words = (data.blocks ?? []).flatMap((block) =>
@@ -148,7 +192,7 @@ export async function readCardName(
       );
       const name = nameOf(words);
       if (name) found.set(name.text, Math.max(name.confidence, found.get(name.text) ?? 0));
-      onProgress?.(0.5 + (0.5 * (index + 1)) / BANDS.length);
+      onProgress?.(0.5 + (0.5 * (index + 1)) / tries.length);
       if (name && name.confidence >= SURE) break;
     }
     onProgress?.(1);

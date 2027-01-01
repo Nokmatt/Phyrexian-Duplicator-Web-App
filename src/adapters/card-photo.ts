@@ -1,15 +1,22 @@
 import * as v from "valibot";
 import type { Card } from "../domain/card.ts";
+import { closestNames } from "../domain/closest-name.ts";
 import { distance, SIGNATURE, SURE_DISTANCE, signatureOf } from "../domain/likeness.ts";
 import { listPrintings, type PrintingOptions } from "./printings.ts";
+import { BARE, isBare } from "./read-name.ts";
 import { findCards, type LookupOptions } from "./scryfall.ts";
 import { flatten } from "./straighten.ts";
 
 const CARD_RATIO = 63.5 / 88.9;
 /** Assez pour aller vite, sans noyer le site d'images. */
 const AT_ONCE = 8;
+/** Les noms approchés essayés avant de demander à la personne. */
+const MOST_TRIES = 4;
 
-async function readSignature(image: Blob): Promise<number[]> {
+/** `isTrimmed` : l'image s'arrête au cadre, le bord de la carte lui est rendu. `null` : elle a déjà le sien. */
+async function readSignature(image: Blob): Promise<number[]>;
+async function readSignature(image: Blob, isTrimmed: true): Promise<number[] | null>;
+async function readSignature(image: Blob, isTrimmed = false): Promise<number[] | null> {
   const bitmap = await createImageBitmap(image);
   const canvas = document.createElement("canvas");
   canvas.width = SIGNATURE.width;
@@ -17,6 +24,21 @@ async function readSignature(image: Blob): Promise<number[]> {
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) throw new Error("Dessin impossible");
   context.imageSmoothingQuality = "high";
+  if (isTrimmed) {
+    const isCut = isBare(bitmap);
+    const [x, y, width, height] = BARE;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const place = [
+      x * canvas.width,
+      y * canvas.height,
+      width * canvas.width,
+      height * canvas.height,
+    ];
+    const [left = 0, top = 0, across = 0, down = 0] = place;
+    context.drawImage(bitmap, left, top, across, down);
+    bitmap.close();
+    return isCut ? signatureOf(context.getImageData(0, 0, canvas.width, canvas.height).data) : null;
+  }
   // Une image plus large ou plus haute qu'une carte se lit en son milieu.
   const width = Math.min(bitmap.width, bitmap.height * CARD_RATIO);
   const height = width / CARD_RATIO;
@@ -46,7 +68,11 @@ export async function findPrinting(
 ): Promise<{ card: Card; isSure: boolean } | null> {
   // Une photo prise de travail se compare aussi une fois la carte remise à plat.
   const flat = await flatten(image).catch(() => null);
-  const wanted = await Promise.all([image, ...(flat ? [flat] : [])].map(readSignature));
+  const bordered = await readSignature(image, true);
+  const wanted = [
+    ...(await Promise.all([image, ...(flat ? [flat] : [])].map((each) => readSignature(each)))),
+    ...(bordered ? [bordered] : []),
+  ];
   const waiting = await listPrintings(card, options);
   const { length: total } = waiting;
   let best: { card: Card; away: number } | null = null;
@@ -91,6 +117,22 @@ async function nearestName(name: string, options: LookupOptions): Promise<string
   if (!response.ok) return null;
   const parsed = v.safeParse(Named, await response.json());
   return parsed.success ? parsed.output.name : null;
+}
+
+const Catalog = v.object({ data: v.array(v.string()) });
+let catalog: Promise<string[]> | null = null;
+/** Tous les noms de cartes, environ 250 Ko, pour les images difficiles seulement. */
+function allNames(options: LookupOptions): Promise<string[]> {
+  const load = async () => {
+    const response = await (options.fetch ?? fetch)("https://api.scryfall.com/catalog/card-names");
+    if (!response.ok) throw new Error(`Noms introuvables : ${response.status}`);
+    return v.parse(Catalog, await response.json()).data;
+  };
+  catalog ??= load();
+  catalog.catch(() => {
+    catalog = null;
+  });
+  return catalog;
 }
 
 /** La carte qui porte ce nom. */
@@ -143,13 +185,25 @@ export async function recogniseCard(
     )
     .catch(() => []);
   options.signal?.throwIfAborted();
+  const seen = new Set(guess ? [guess.card.oracleId] : []);
+  const tryCard = async (card: Card | null | "", isClose = true) => {
+    if (!card || seen.has(card.oracleId)) return null;
+    seen.add(card.oracleId);
+    const other = await compared(card);
+    // Un nom trop loin de ce qui est lu ne compte que si l'image le confirme.
+    if (isClose) guess ??= other;
+    return other.isSure ? other : null;
+  };
   for (const name of read) {
     const nearest = (await find(name)) ? name : await nearestName(name, options);
-    const card = nearest && (await find(nearest));
-    if (!card || (guess && card.oracleId === guess.card.oracleId)) continue;
-    const other = await compared(card);
-    if (other.isSure) return other;
-    guess ??= other;
+    const sure = await tryCard(nearest && (await find(nearest)));
+    if (sure) return sure;
+  }
+  // Une petite image se lit de travers : les noms les plus proches, départagés par leur ressemblance.
+  const known = read.length > 0 ? await allNames(options).catch(() => []) : [];
+  for (const name of read.flatMap((each) => closestNames(each, known, 2)).slice(0, MOST_TRIES)) {
+    const sure = await tryCard(await find(name), false);
+    if (sure) return sure;
   }
   return guess;
 }

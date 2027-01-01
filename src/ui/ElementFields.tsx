@@ -33,6 +33,7 @@ import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
 import { layerName } from "./LayerList.tsx";
 import { Range } from "./Range.tsx";
+import { Swatches } from "./Swatches.tsx";
 import { SymbolPicker } from "./SymbolPicker.tsx";
 import { Toggle } from "./Toggle.tsx";
 
@@ -64,7 +65,6 @@ const WITHOUT_ERA: ReadonlySet<Part> = new Set([
   "secondBar",
   "secondName",
 ]);
-const WITHOUT_COLOR: ReadonlySet<Part> = new Set(["art", "cost"]);
 
 type Props = {
   scene: Scene;
@@ -238,19 +238,6 @@ function PartFields({
             {t.content}
           </button>
         )}
-        {!WITHOUT_COLOR.has(part) && (
-          <Toggle
-            checked={style.color !== null}
-            disabled={style.isLocked}
-            icon="foil"
-            onChange={(isOwn) => {
-              onChange({ color: isOwn ? scene.tint : null }, "color");
-              onFinish();
-            }}
-          >
-            {t.ownColor}
-          </Toggle>
-        )}
       </div>
       {part === "symbol" && (
         <SymbolPicker
@@ -269,15 +256,13 @@ function PartFields({
           value={style.set}
         />
       )}
-      {style.color !== null && (
-        <ColorField
-          color={style.color}
-          disabled={style.isLocked}
-          label={t.partColor}
-          onChange={(color) => onChange({ color }, "color")}
-          onFinish={onFinish}
-        />
-      )}
+      <Swatches
+        color={style.color}
+        disabled={style.isLocked}
+        first={scene.tint}
+        onChange={(color) => onChange({ color }, "color")}
+        onFinish={onFinish}
+      />
       {range("opacity", [0, 100, 1], `${style.opacity} %`)}
       {range("scale", [10, 300, 1], `${style.scale} %`)}
       <div className={styles.pair}>
@@ -339,6 +324,12 @@ function LayerFields({
               value={layer.text}
             />
           </label>
+          <Swatches
+            color={layer.color}
+            disabled={layer.isLocked}
+            onChange={(color) => color && onChange({ color }, "color")}
+            onFinish={onFinish}
+          />
           <ColorField
             color={layer.color}
             label={t.fields.color}
@@ -394,6 +385,13 @@ function LayerFields({
               {t.flip}
             </Toggle>
           </div>
+          <Swatches
+            color={layer.tint}
+            disabled={layer.isLocked}
+            first="#d4a93c"
+            onChange={(tint) => onChange({ tint }, "color")}
+            onFinish={onFinish}
+          />
         </>
       )}
       {range("opacity", [0, 100, 1], `${layer.opacity} %`)}

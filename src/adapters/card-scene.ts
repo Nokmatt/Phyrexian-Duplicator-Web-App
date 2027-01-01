@@ -69,7 +69,9 @@ async function readSide(
     if (look.isWhite) scene.parts = { border: { color: WHITE_BORDER } };
     if (!hasMark(look.set)) scene.parts = { ...scene.parts, symbol: { isRemoved: true } };
     // Les jetons récents sont déjà à pleine illustration.
-    if (look.isFull && scene.layout !== "token") scene.layout = "fullArt";
+    if (face === 0 && cardGroup(card.typeLine) === "battles") scene.layout = "battle";
+    else if (look.isFull && scene.layout !== "token") scene.layout = "fullArt";
+    else if (look.isExtended && scene.layout !== "column") scene.layout = "extendedArt";
     scene.isBorderless = look.isBorderless;
     scene.isInverted = look.isInverted;
   }

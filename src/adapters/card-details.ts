@@ -97,6 +97,8 @@ export type CardDetails = {
     isWhite: boolean;
     isFull: boolean;
     isBorderless: boolean;
+    /** L'illustration touche les deux côtés, le reste du cadre demeure. */
+    isExtended: boolean;
     isInverted: boolean;
     hasStamp: boolean;
   } | null;
@@ -249,6 +251,11 @@ export async function readCardDetails(
     shown.lang !== "en" && set && collector_number && !withoutArt
       ? await collect({ set, collector_number }).catch(() => null)
       : null;
+  // Sur certains tirages français, la phrase d'ambiance du verso est rangée au recto.
+  const hasFlavor = englishPrint && Boolean(faceOf(englishPrint, index).flavor_text);
+  if (hasFlavor === false) main.flavor = "";
+  else if (hasFlavor && !main.flavor)
+    main.flavor = withoutMarks(faceOf(shown, 1 - index).flavor_text ?? "");
   const effects = (englishPrint ?? shown).frame_effects ?? [];
   // Le dessin courant des cartes sans bord. Les présentations à part placent leurs textes ailleurs.
   const isBorderless =
@@ -259,6 +266,7 @@ export async function readCardDetails(
     shown.frame === "2015" &&
     /\btoken\b/i.test(face.type_line ?? "") &&
     (shown.released_at ?? "") > WIDE_TOKENS;
+  const isExtended = shown.frame === "2015" && !isToken && effects.includes("extendedart");
   const details: CardDetails = {
     name: main.name || name,
     title: (englishPrint ?? shown).flavor_name ?? undefined,
@@ -281,7 +289,9 @@ export async function readCardDetails(
     flavor: main.flavor,
     stats: statsOf(face),
     artist: face.artist ?? "",
-    art: withoutArt ? null : ((await wideArt()) ?? (await readArt(await sharpArt(), options))),
+    art: withoutArt
+      ? null
+      : ((await wideArt()) ?? (await readArt(await sharpImage("art_crop"), options))),
     color: cost || !face.colors ? "auto" : frameColor(face.colors),
     rarity: shown.rarity,
     look: shown.frame
@@ -290,6 +300,7 @@ export async function readCardDetails(
           set: shown.set ?? null,
           isWhite: shown.border_color === "white",
           isBorderless,
+          isExtended,
           isInverted: effects.includes("inverted"),
           isFull: shown.border_color === "borderless" || shown.full_art === true,
           hasStamp: Boolean(shown.security_stamp),
@@ -327,21 +338,28 @@ export async function readCardDetails(
 
   /** L'illustration entière, sur l'image de la carte elle-même. */
   async function wideArt() {
-    if (!isBorderless && !isToken) return null;
-    const whole = await readArt(face.image_uris?.png, options);
-    const layout = isBorderless ? "fullArt" : "token";
+    const isBattle = /^battle\b/i.test(face.type_line ?? "");
+    if (!isBorderless && !isToken && !isExtended && !isBattle) return null;
+    const whole = await readArt(await sharpImage("png"), options);
+    const layout = isBattle
+      ? "battle"
+      : isBorderless
+        ? "fullArt"
+        : isToken
+          ? "token"
+          : "extendedArt";
     const boxes = sceneBoxes({ layout, isBorderless, rules: main.rules, flavor: main.flavor });
     // Un nom de série se double du vrai nom, juste dessous.
     const second = (englishPrint ?? shown)?.flavor_name ? SECOND_NAME : null;
-    return whole && wholeArt(whole, boxes, second).catch(() => null);
+    return whole && wholeArt(whole, boxes, second, { layout }).catch(() => null);
   }
   /** Un scan provisoire est petit et parfois mal découpé : le même numéro en anglais le remplace. */
-  async function sharpArt() {
-    const own = face.image_uris?.art_crop;
+  async function sharpImage(kind: "art_crop" | "png") {
+    const own = face.image_uris?.[kind];
     const { lang, image_status } = shown as Raw;
     if (lang === "en" || !englishPrint || !image_status) return own;
     if (image_status === "highres_scan") return own;
     const isSharper = englishPrint.image_status === "highres_scan";
-    return (isSharper && faceOf(englishPrint, index).image_uris?.art_crop) || own;
+    return (isSharper && faceOf(englishPrint, index).image_uris?.[kind]) || own;
   }
 }

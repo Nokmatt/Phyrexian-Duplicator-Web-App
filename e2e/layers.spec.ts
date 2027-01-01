@@ -325,12 +325,55 @@ test("90 E1 : un clic choisit un élément de la carte, un glissement le déplac
   await expect(field(page, "Nom")).toBeFocused();
 });
 
+test("106 : une pastille colore un élément d'un clic, et sa couleur d'origine revient", async ({
+  page,
+}) => {
+  await start(page);
+  const border = () => pixel(page, 750, 20);
+  const before = await border();
+  await row(page, "Bord").click();
+  await button(page, "Rouge").click();
+  await expect.poll(border).toBe("211,32,42");
+  await expect(button(page, "Rouge")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Couleur d'origine").click();
+  await expect.poll(border).toBe(before);
+
+  // L'illustration et le coût aussi : toute partie a ses couleurs.
+  const art = () => pixel(page, 750, 500);
+  const plain = await art();
+  await row(page, "Illustration").click();
+  await button(page, "Vert").click();
+  await expect.poll(art).not.toBe(plain);
+});
+
+test("105 + 108 : une illustration étendue touche les côtés, une bataille se dessine couchée", async ({
+  page,
+}) => {
+  await start(page);
+  const side = () => pixel(page, 20, 800);
+  const before = await side();
+  await page.getByRole("radio", { name: "Art étendu" }).check();
+  await expect.poll(side).not.toBe(before);
+  await page.getByRole("radio", { name: "Bataille couchée" }).check();
+  await expect.poll(side).toBe(before);
+  await field(page, "Nom").fill("Invasion");
+  const box = (await page.locator("canvas").first().boundingBox()) ?? {
+    x: 0,
+    y: 0,
+    width: 1,
+    height: 1,
+  };
+  // Le nom se lit de bas en haut, le long du bord gauche.
+  await page.mouse.click(box.x + (130 / 1500) * box.width, box.y + (1750 / 2100) * box.height);
+  await expect(row(page, "Nom")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("90 E2 : chaque élément change de couleur, se masque, se retire et revient", async ({
   page,
 }) => {
   await start(page);
   await row(page, "Bord").click();
-  await page.getByText("Sa propre couleur").click();
+  await page.getByText("Couleur personnalisée").click();
   await field(page, "HEX").fill("#00ff00");
   await expect.poll(() => pixel(page, 750, 20)).toBe("0,255,0");
   await button(page, "Masquer Bord").click();

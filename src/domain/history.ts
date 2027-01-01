@@ -1,5 +1,5 @@
-/** Les vingt dernières actions, à annuler ou à rétablir. */
-export const MAX_HISTORY = 20;
+/** Les quarante dernières actions, à annuler ou à rétablir. */
+export const MAX_HISTORY = 40;
 export type History<T> = {
   past: T[];
   present: T;

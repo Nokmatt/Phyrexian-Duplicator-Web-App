@@ -66,6 +66,7 @@ const LayerSchema = v.variant("kind", [
     /** Absents des images posées avant la découpe. */
     shape: v.optional(v.picklist(LAYER_SHAPES), "whole"),
     isFlipped: v.optional(v.boolean(), false),
+    tint: v.optional(v.nullable(v.pipe(v.string(), v.regex(HEX))), null),
   }),
 ]);
 const SetCode = v.pipe(v.string(), v.regex(/^[a-z0-9]{2,8}$/));

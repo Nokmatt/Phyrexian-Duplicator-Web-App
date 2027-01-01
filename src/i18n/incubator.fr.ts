@@ -50,6 +50,8 @@ export type IncubatorTexts = {
     | "content"
     | "ownColor"
     | "partColor"
+    | "swatches"
+    | "firstColor"
     | "addText"
     | "addImage"
     | "sample"
@@ -69,6 +71,21 @@ export type IncubatorTexts = {
     string
   > & {
     shapes: { whole: string; rounded: string; circle: string };
+    colors: Record<
+      | "white"
+      | "silver"
+      | "black"
+      | "brown"
+      | "gold"
+      | "orange"
+      | "red"
+      | "pink"
+      | "violet"
+      | "blue"
+      | "cyan"
+      | "green",
+      string
+    >;
     full: (count: number) => string;
     parts: Record<
       | "border"
@@ -141,7 +158,9 @@ export type IncubatorTexts = {
       shortText: string;
       column: string;
       token: string;
+      extendedArt: string;
       fullArt: string;
+      battle: string;
     };
     color: string;
     colors: Record<
@@ -324,8 +343,24 @@ export const incubatorFr: IncubatorTexts = {
     pick: "Clique sur une partie de la carte ou sur un calque : ses réglages s'ouvrent ici.",
     chosen: "Élément choisi",
     content: "Modifier le contenu",
-    ownColor: "Sa propre couleur",
-    partColor: "Couleur de l'élément",
+    ownColor: "Couleur personnalisée",
+    partColor: "Couleur à la main",
+    swatches: "Couleur",
+    firstColor: "Couleur d'origine",
+    colors: {
+      white: "Blanc",
+      silver: "Argent",
+      black: "Noir",
+      brown: "Brun",
+      gold: "Or",
+      orange: "Orange",
+      red: "Rouge",
+      pink: "Rose",
+      violet: "Violet",
+      blue: "Bleu",
+      cyan: "Bleu clair",
+      green: "Vert",
+    },
     title: "Calques",
     addText: "Ajouter un texte",
     addImage: "Poser une image",
@@ -439,7 +474,9 @@ export const incubatorFr: IncubatorTexts = {
       shortText: "Peu de texte",
       column: "En colonne",
       token: "Jeton",
+      extendedArt: "Art étendu",
       fullArt: "Grande illustration",
+      battle: "Bataille couchée",
     },
     color: "Couleur",
     colors: {
