@@ -209,6 +209,7 @@ function LayerFields({
     key: "opacity" | "size" | "x" | "y" | "angle",
     [from, to, step]: [number, number, number],
     shown: string,
+    scale = 1,
   ) => (
     <Range
       disabled={layer.isLocked}
@@ -216,6 +217,7 @@ function LayerFields({
       onChange={(value) => onChange({ [key]: value }, key)}
       onFinish={onFinish}
       range={[from, to, step]}
+      scale={scale}
       shown={shown}
       value={layer[key]}
     />
@@ -294,10 +296,10 @@ function LayerFields({
         </>
       )}
       {range("opacity", [0, 100, 1], `${layer.opacity} %`)}
-      {range("size", [min, max, 10], `${percent(layer.size, 1500)} %`)}
+      {range("size", [min, max, 10], `${percent(layer.size, 1500)} %`, 100 / 1500)}
       <div className={styles.pair}>
-        {range("x", [0, 1500, 5], `${percent(layer.x, 1500)} %`)}
-        {range("y", [0, 2100, 5], `${percent(layer.y, 2100)} %`)}
+        {range("x", [0, 1500, 5], `${percent(layer.x, 1500)} %`, 100 / 1500)}
+        {range("y", [0, 2100, 5], `${percent(layer.y, 2100)} %`, 100 / 2100)}
       </div>
       {range("angle", [-180, 180, 1], `${layer.angle}°`)}
       {children}

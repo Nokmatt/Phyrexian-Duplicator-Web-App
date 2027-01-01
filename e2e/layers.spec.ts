@@ -253,3 +253,31 @@ test("67 E1 : une image collée ou déposée devient l'illustration, un texte co
   await page.waitForTimeout(300);
   expect(await pixel(page, 750, 690)).toBe("0,0,255");
 });
+
+test("89 : la valeur d'un curseur s'écrit à la main, et compte pour une action", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await start(page);
+  await button(page, "Ajouter un texte").click();
+  const angle = slider(page, "Angle");
+  const typed = field(page, "Angle °");
+  await typed.fill("-45");
+  await expect(angle).toHaveValue("-45");
+  // Trop loin : la valeur la plus proche, une fois la saisie finie.
+  await typed.fill("400");
+  await expect(angle).toHaveValue("-45");
+  await typed.press("Enter");
+  await expect(angle).toHaveValue("180");
+  await expect(typed).toHaveValue("180");
+  await typed.press("ArrowDown");
+  await expect(angle).toHaveValue("179");
+  await typed.fill("abc");
+  await typed.blur();
+  await expect(typed).toHaveValue("179");
+  await field(page, "Position horizontale %").fill("12,5");
+  await field(page, "Position horizontale %").blur();
+  await expect(slider(page, "Position horizontale")).toHaveValue(/^18[5-9]|190$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.screenshot({ path: "test-results/valeurs-320.png", fullPage: true });
+});
