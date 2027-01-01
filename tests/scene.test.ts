@@ -14,6 +14,7 @@ import {
   artResolution,
   EMPTY_SCENE,
   isLongText,
+  MIN_ZOOM,
   moveArt,
   readCost,
   SCENE_BOXES,
@@ -58,7 +59,7 @@ test("55 : l'illustration remplit toujours sa fenêtre, et se déplace sans la q
       expect(crop.x + crop.width).toBeLessThanOrEqual(image.width + 1e-6);
       expect(crop.y + crop.height).toBeLessThanOrEqual(image.height + 1e-6);
     }
-  const image = { width: 3000, height: 918 };
+  const image = { width: 3000, height: 936 };
   const moved = moveArt(image, EMPTY_SCENE, 100, 50);
   // 100 unités vers la droite montrent 100 unités de plus à gauche, et rien ne bouge en hauteur.
   expect(artCrop(image, box, EMPTY_SCENE.art).x - artCrop(image, box, moved).x).toBeCloseTo(100);
@@ -67,10 +68,29 @@ test("55 : l'illustration remplit toujours sa fenêtre, et se déplace sans la q
 });
 
 test("55 : la netteté annoncée est celle de l'illustration, pas du dessin", () => {
-  expect(artResolution({ width: 1260, height: 918 }, EMPTY_SCENE).width).toBe(1500);
-  expect(artResolution({ width: 630, height: 459 }, EMPTY_SCENE).width).toBe(750);
+  expect(artResolution({ width: 1276, height: 936 }, EMPTY_SCENE).width).toBe(1500);
+  expect(artResolution({ width: 638, height: 468 }, EMPTY_SCENE).width).toBe(750);
   const zoomed = { ...EMPTY_SCENE, art: { zoom: 2, x: 0, y: 0 } };
-  expect(artResolution({ width: 1260, height: 918 }, zoomed).width).toBe(750);
+  expect(artResolution({ width: 1276, height: 936 }, zoomed).width).toBe(750);
+});
+
+test("73 : sous 100 %, l'illustration entière se pose dans sa fenêtre et suit toujours le doigt", () => {
+  const scene = { ...EMPTY_SCENE, art: { zoom: MIN_ZOOM, x: 0, y: 0 } };
+  const box = artBox(scene);
+  const image = { width: 1276, height: 936 };
+  const crop = artCrop(image, box, scene.art);
+  expect(crop.x).toBeLessThan(0);
+  expect(crop.x + crop.width).toBeGreaterThan(image.width);
+  const scale = box.width / crop.width;
+  const moved = artCrop(image, box, moveArt(image, scene, 100, -50));
+  // 100 unités vers la droite : le bord gauche de l'image avance d'autant dans la fenêtre.
+  expect((crop.x - moved.x) * scale).toBeCloseTo(100);
+  expect((crop.y - moved.y) * scale).toBeCloseTo(-50);
+  // Poussée à fond, elle touche le bord sans sortir.
+  const pushed = artCrop(image, box, moveArt(image, scene, 1e6, 0));
+  expect(pushed.x + pushed.width).toBeCloseTo(image.width);
+  // Plus petite sur la carte, elle y est plus fine.
+  expect(artResolution(image, scene).width).toBe(5000);
 });
 
 test("55 : le texte garde ses paragraphes, ses symboles et ses italiques", () => {
@@ -116,6 +136,7 @@ test("55 : un geste compte pour une action, vingt s'annulent, un changement oubl
 
 test("l'apostrophe du clavier devient celle d'une carte", () => {
   expect(printedText("Jusqu'à la fin, qu'elle attaque.")).toBe("Jusqu’à la fin, qu’elle attaque.");
+  expect(printedText('"Non", dit-il ("oui").')).toBe("“Non”, dit-il (“oui”).");
 });
 
 test("58 : « +1 : » en début de ligne devient un écusson, seulement si la carte a une loyauté", () => {

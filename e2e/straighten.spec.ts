@@ -82,8 +82,6 @@ test("64 E3 : des coins croisés ne s'appliquent pas, et on peut renoncer", asyn
     .setInputFiles(file);
   await page.getByRole("button", { name: "Redresser la photo" }).click();
   const handle = page.getByRole("button", { name: "Coin haut gauche" });
-  const target = await page.getByRole("button", { name: "Coin bas droit" }).boundingBox();
-  if (!target) throw new Error("coin absent");
   const loupe = page.locator('[class*="loupe"]');
   // Un autre coin que celui qui a le focus : le quitter ne cache pas la loupe du nouveau.
   await page.getByRole("button", { name: "Coin bas droit" }).hover();
@@ -92,6 +90,9 @@ test("64 E3 : des coins croisés ne s'appliquent pas, et on peut renoncer", asyn
   await page.mouse.up();
   await handle.hover();
   await page.mouse.down();
+  // Mesuré ici : `hover` a pu faire défiler la page.
+  const target = await page.getByRole("button", { name: "Coin bas droit" }).boundingBox();
+  if (!target) throw new Error("coin absent");
   await page.mouse.move(target.x + 60, target.y + 60, { steps: 5 });
   // 71 : pendant le geste, une loupe montre le coin que le doigt cache.
   await expect(loupe).toBeVisible();

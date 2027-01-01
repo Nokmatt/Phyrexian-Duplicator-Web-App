@@ -17,7 +17,7 @@ Dessiner une carte entière dans le site, la reprendre plus tard, et l'imprimer 
 ## Décisions
 
 - Les cadres sont les nôtres, dessinés par le code (`src/adapters/scene-painter.ts`). Rien ne vient d'une carte officielle, et la carte porte « Carte personnelle, non officielle ».
-- Police : EB Garamond, licence libre OFL 1.1 (`public/fonts/OFL.txt`), chargée avec l'éditeur seulement.
+- Polices : Newsreader et Philosopher (ticket 73), licence libre OFL 1.1 (`public/fonts/OFL.txt`), chargée avec l'éditeur seulement.
 - La scène (`src/domain/scene.ts`) ne contient aucun pixel. L'illustration d'origine est gardée telle quelle.
 
 ## Pas encore là

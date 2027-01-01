@@ -13,7 +13,11 @@ export type TextLine = { pieces: PlacedPiece[]; y: number; width: number };
 export type Measure = (piece: TextPiece, size: number) => number;
 
 /** L'apostrophe du clavier est droite ; une carte porte la courbe. */
-export const printedText = (text: string) => text.replaceAll("'", "’");
+export const printedText = (text: string) =>
+  text
+    .replaceAll("'", "’")
+    .replace(/(^|[\s([—])"/g, "$1“")
+    .replaceAll('"', "”");
 
 /** En français, guillemets et ponctuation double ne quittent jamais leur mot en fin de ligne. */
 const glued = (text: string) => text.replace(/« +/g, "«\u00a0").replace(/ +(?=[»:;!?])/g, "\u00a0");

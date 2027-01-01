@@ -13,6 +13,7 @@ import {
   artResolution,
   EMPTY_SCENE,
   MAX_ZOOM,
+  MIN_ZOOM,
   SCENE_COLORS,
   SCENE_LAYOUTS,
   SCENE_LIMITS,
@@ -79,7 +80,7 @@ const SceneSchema = v.object({
   stats: text(SCENE_LIMITS.stats),
   artist: text(SCENE_LIMITS.artist),
   veil: between(0, 100),
-  art: v.object({ zoom: between(1, MAX_ZOOM), x: between(-1, 1), y: between(-1, 1) }),
+  art: v.object({ zoom: between(MIN_ZOOM, MAX_ZOOM), x: between(-1, 1), y: between(-1, 1) }),
   /** Absents des cartes gardées avant les calques. */
   layers: v.optional(v.pipe(v.array(LayerSchema), v.maxLength(MAX_LAYERS)), []),
 });

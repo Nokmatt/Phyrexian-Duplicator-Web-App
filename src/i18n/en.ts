@@ -482,7 +482,6 @@ export const en: Texts = {
       secondTint: "Right color",
       crown: "Legendary crown",
       veil: "Opacity of text backgrounds",
-      credit: "Illustration:",
       notice: "Personal card, not official",
       warnings: {
         title: "To check",

@@ -62,6 +62,8 @@ export const EMPTY_SCENE: Scene = {
   layers: [],
 };
 export const MAX_ZOOM = 4;
+/** Sous 1, l'illustration ne couvre plus sa fenêtre : un fond flou, tiré d'elle, remplit le reste. */
+export const MIN_ZOOM = 0.3;
 /** Longueurs admises, pour l'écran comme pour un fichier importé. */
 export const SCENE_LIMITS = {
   name: 100,
@@ -92,30 +94,33 @@ export const withStyle = (
 /** La carte entière, en pixels à 600 DPI. Tous les repères ci-dessous sont dans cette unité. */
 export const SCENE_SIZE = { width: 1500, height: 2100 } as const;
 export type Box = { x: number; y: number; width: number; height: number };
-const FRAME: Box = { x: 60, y: 60, width: 1380, height: 1930 };
+/** Les proportions d'une carte imprimée récente, relevées à la règle. */
+const FRAME: Box = { x: 60, y: 57, width: 1380, height: 1823 };
 export const SCENE_BOXES = {
   frame: FRAME,
-  name: { x: 96, y: 96, width: 1308, height: 120 },
-  art: { x: 120, y: 228, width: 1260, height: 918 },
-  type: { x: 96, y: 1158, width: 1308, height: 108 },
-  text: { x: 120, y: 1278, width: 1260, height: 660 },
-  stats: { x: 1120, y: 1858, width: 284, height: 116 },
-  credits: { x: 96, y: 2008, width: 1308, height: 50 },
+  name: { x: 90, y: 96, width: 1320, height: 120 },
+  art: { x: 112, y: 228, width: 1276, height: 936 },
+  type: { x: 90, y: 1179, width: 1320, height: 116 },
+  text: { x: 112, y: 1309, width: 1276, height: 623 },
+  stats: { x: 1174, y: 1862, width: 245, height: 123 },
+  credits: { x: 100, y: 1956, width: 1300, height: 76 },
 } as const;
+/** Une grande illustration descend jusqu'aux mentions. */
+const FULL: Box = { ...FRAME, height: 1883 };
 /** La hauteur que l'illustration cède au texte. */
 const GIVEN = 400;
 type Placed = Pick<Scene, "layout"> & Partial<Pick<Scene, "stats">>;
 export function sceneBoxes({ layout, stats }: Placed): Record<keyof typeof SCENE_BOXES, Box> {
   const { art, type, text } = SCENE_BOXES;
-  if (layout === "fullArt") return { ...SCENE_BOXES, art: FRAME };
+  if (layout === "fullArt") return { ...SCENE_BOXES, art: FULL };
   if (layout === "framed") return SCENE_BOXES;
   if (layout === "column")
     return {
       ...SCENE_BOXES,
-      art: { ...art, width: 600, height: 1610 },
-      text: { ...text, x: 732, y: art.y, width: 648, height: 1610 },
+      art: { ...art, width: 612, height: 1573 },
+      text: { ...text, x: 736, y: art.y, width: 652, height: 1573 },
       // Le type descend en bas, et laisse sa place à la force et à l'endurance.
-      type: { ...type, y: 1858, width: stats ? 1000 : type.width },
+      type: { ...type, y: 1816, width: stats ? 1060 : type.width },
     };
   return {
     ...SCENE_BOXES,
@@ -182,7 +187,7 @@ export function frameColor(letters: readonly string[]): SceneColor {
   return COLOR_OF[colors[0] ?? ""] ?? "artifact";
 }
 
-/** La partie de l'illustration qui remplit sa fenêtre, sans jamais laisser de vide. */
+/** La partie de l'illustration que montre sa fenêtre. Dézoomée, elle déborde de l'image. */
 export function artCrop(
   image: { width: number; height: number },
   box: Pick<Box, "width" | "height">,
@@ -223,7 +228,7 @@ export function moveArt(
   const crop = artCrop(image, box, scene.art);
   const step = (delta: number, whole: number, part: number, size: number) => {
     const room = whole - part;
-    return room < 1 ? 0 : (-2 * delta * (part / size)) / room;
+    return Math.abs(room) < 1 ? 0 : (-2 * delta * (part / size)) / room;
   };
   const clamp = (value: number) => Math.min(1, Math.max(-1, value));
   return {

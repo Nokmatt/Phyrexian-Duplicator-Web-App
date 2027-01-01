@@ -398,7 +398,6 @@ export type Texts = {
       crown: string;
       veil: string;
       /** Écrits sur la carte. */
-      credit: string;
       notice: string;
       warnings: {
         title: string;
@@ -1029,7 +1028,6 @@ export const fr = {
       secondTint: "Couleur de droite",
       crown: "Couronne de légende",
       veil: "Opacité des fonds de texte",
-      credit: "Illustration :",
       notice: "Carte personnelle, non officielle",
       warnings: {
         title: "À vérifier",

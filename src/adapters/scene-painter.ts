@@ -6,34 +6,37 @@ import {
   readCardText,
   type TextLine,
 } from "../domain/card-text.ts";
-import { hexToRgb, type Layer, rgbToHex } from "../domain/layers.ts";
+import { hexToRgb, type Layer } from "../domain/layers.ts";
 import { parseManaCost } from "../domain/mana.ts";
 import {
-  artBox,
   artCrop,
   type Box,
   hasLoyalty,
   readCost,
   SCENE_SIZE,
   type Scene,
-  type SceneColor,
   sceneBoxes,
-  sceneColor,
-  splitColors,
 } from "../domain/scene.ts";
+import { frameOf } from "./card-frame.ts";
 import { sitePath } from "./site-path.ts";
 
-/** EB Garamond, libre (OFL). Chargée à l'ouverture de l'éditeur, jamais avant. */
+/** Newsreader pour les règles, Philosopher pour les titres : libres (OFL), chargées avec l'éditeur. */
 const FONT = "Foundry Card";
+const TITLE = "Foundry Title";
 const FACES = [
-  ["fonts/eb-garamond.woff2", "normal"],
-  ["fonts/eb-garamond-italic.woff2", "italic"],
+  [FONT, "fonts/newsreader.woff2", "normal"],
+  [FONT, "fonts/newsreader-italic.woff2", "italic"],
+  [TITLE, "fonts/philosopher.woff2", "normal"],
 ] as const;
+/** Les titres d'une carte sont un peu plus étroits que la police. */
+const NARROW = 0.93;
+/** Du bord du fond de texte à la première lettre. */
+const MARGIN = 30;
 let fonts: Promise<unknown> | null = null;
 function loadFonts(): Promise<unknown> {
   fonts ??= Promise.all(
-    FACES.map(async ([file, style]) => {
-      const face = new FontFace(FONT, `url("${sitePath(file)}")`, { style, weight: "400 800" });
+    FACES.map(async ([family, file, style]) => {
+      const face = new FontFace(family, `url("${sitePath(file)}")`, { style });
       document.fonts.add(await face.load());
     }),
   );
@@ -45,7 +48,7 @@ function loadFonts(): Promise<unknown> {
 }
 
 /** Notre dessin de « engager » : une flèche qui tourne dans un rond. */
-const TAP = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#cac5c0"/><path d="M28 62a24 24 0 1 1 40 8" fill="none" stroke="#16120f" stroke-width="10"/><path d="M78 56 74 84 52 68z" fill="#16120f"/></svg>`;
+const TAP = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#cac5c0"/><path d="M25 64a26 26 0 0 1 43-22" fill="none" stroke="#16120f" stroke-width="15"/><path d="M84 36 80 70 50 52z" fill="#16120f"/></svg>`;
 
 const symbols = new Map<string, Promise<HTMLImageElement | null>>();
 
@@ -99,30 +102,7 @@ export async function loadSceneAssets(scene: Scene): Promise<SceneAssets> {
   );
 }
 
-type Palette = { light: string; dark: string; paper: string };
-/** Nos propres cadres : aucune texture, aucun tracé d'une carte officielle. */
-const PALETTES: Record<SceneColor, Palette> = {
-  white: { light: "#efe8cf", dark: "#b3a67d", paper: "#f8f4e6" },
-  blue: { light: "#5b9bd0", dark: "#1b4a74", paper: "#e6eff6" },
-  black: { light: "#625a68", dark: "#211c26", paper: "#e4dfe2" },
-  red: { light: "#d9653f", dark: "#7a2114", paper: "#f7e7de" },
-  green: { light: "#63a368", dark: "#204c2b", paper: "#e7f0e3" },
-  gold: { light: "#e2c15c", dark: "#86641b", paper: "#f6eed5" },
-  artifact: { light: "#b3bdc4", dark: "#566169", paper: "#edf0f1" },
-  land: { light: "#b0987b", dark: "#574432", paper: "#f0e9df" },
-};
-/** Les trois tons d'un cadre, tirés d'une seule couleur : éclaircie, foncée, puis presque blanche. */
-function paletteOf(tint: string): Palette {
-  const mix = (towards: number, part: number) =>
-    rgbToHex(hexToRgb(tint).map((value) => Math.round(value + (towards - value) * part)));
-  return { light: mix(255, 0.3), dark: mix(0, 0.5), paper: mix(255, 0.86) };
-}
-/** La couleur à mi-chemin, pour ce qui ne se partage pas : couronne, écussons. */
-const between = (one: string, other: string) => {
-  const end = hexToRgb(other);
-  return rgbToHex(hexToRgb(one).map((value, index) => Math.round((value + (end[index] ?? 0)) / 2)));
-};
-const INK = "#19151c";
+const INK = "#16110f";
 const linear = (value: number) => ((value / 255 + 0.055) / 1.055) ** 2.4;
 const luminance = (red: number, green: number, blue: number) =>
   0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
@@ -136,13 +116,115 @@ export type PaintReport = {
   unknown: string[];
 };
 
+/**
+ * Une illustration dézoomée ne remplit plus sa fenêtre : elle s'y prolonge en miroir, très floue,
+ * et ses bords se fondent dans ce prolongement au lieu de s'arrêter net.
+ */
+function paintSmallArt(
+  ctx: CanvasRenderingContext2D,
+  art: ImageBitmap,
+  window: Box,
+  crop: { x: number; y: number; width: number; height: number },
+) {
+  const scale = window.width / crop.width;
+  const placed = {
+    x: -crop.x * scale,
+    y: -crop.y * scale,
+    width: art.width * scale,
+    height: art.height * scale,
+  };
+  const sheet = (width: number, height: number) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width));
+    canvas.height = Math.max(1, Math.round(height));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Dessin impossible");
+    context.imageSmoothingQuality = "high";
+    return context;
+  };
+  const tiny = 24 / window.width;
+  const small = sheet(placed.width * tiny, placed.height * tiny);
+  small.drawImage(art, 0, 0, small.canvas.width, small.canvas.height);
+  const around = sheet(24, window.height * tiny);
+  for (let row = -4; row <= 4; row += 1)
+    for (let column = -4; column <= 4; column += 1) {
+      around.save();
+      around.translate(
+        (placed.x + (column + 0.5) * placed.width) * tiny,
+        (placed.y + (row + 0.5) * placed.height) * tiny,
+      );
+      around.scale(column % 2 ? -1 : 1, row % 2 ? -1 : 1);
+      const [width, height] = [placed.width * tiny, placed.height * tiny];
+      around.drawImage(small.canvas, -width / 2, -height / 2, width, height);
+      around.restore();
+    }
+  ctx.drawImage(around.canvas, window.x, window.y, window.width, window.height);
+
+  const front = sheet(placed.width, placed.height);
+  front.drawImage(art, 0, 0, placed.width, placed.height);
+  front.globalCompositeOperation = "destination-out";
+  const soft = Math.min(90, placed.width / 4, placed.height / 4);
+  const fade = (x: number, y: number, toX: number, toY: number) => {
+    const fill = front.createLinearGradient(x, y, toX, toY);
+    fill.addColorStop(0, "#000000");
+    fill.addColorStop(1, "transparent");
+    front.fillStyle = fill;
+    front.fillRect(0, 0, placed.width, placed.height);
+  };
+  // Un bord hors de la fenêtre n'a rien à fondre.
+  if (placed.x > 1) fade(0, 0, soft, 0);
+  if (placed.y > 1) fade(0, 0, 0, soft);
+  if (placed.x + placed.width < window.width - 1) fade(placed.width, 0, placed.width - soft, 0);
+  if (placed.y + placed.height < window.height - 1) fade(0, placed.height, 0, placed.height - soft);
+  ctx.drawImage(front.canvas, window.x + placed.x, window.y + placed.y);
+}
+
+/** Notre symbole d'extension : une enclume, et non celui d'une édition qui existe. */
+function mark(ctx: CanvasRenderingContext2D, x: number, y: number, isLight: boolean) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.moveTo(-44, -25);
+  ctx.lineTo(40, -25);
+  ctx.quadraticCurveTo(36, -3, 12, 1);
+  ctx.quadraticCurveTo(10, 14, 26, 18);
+  ctx.lineTo(26, 29);
+  ctx.lineTo(-26, 29);
+  ctx.lineTo(-26, 18);
+  ctx.quadraticCurveTo(-10, 14, -12, 1);
+  ctx.quadraticCurveTo(-34, -2, -44, -25);
+  ctx.closePath();
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = isLight ? "#000000" : "#ffffff";
+  ctx.stroke();
+  ctx.fillStyle = isLight ? "#ffffff" : INK;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Notre pinceau, devant le nom de l'artiste. */
+function brush(ctx: CanvasRenderingContext2D, x: number, baseline: number) {
+  ctx.save();
+  ctx.translate(x, baseline - 12);
+  ctx.beginPath();
+  ctx.moveTo(0, -9);
+  ctx.lineTo(17, -7);
+  ctx.quadraticCurveTo(33, -16, 48, 0);
+  ctx.quadraticCurveTo(33, 15, 17, 7);
+  ctx.lineTo(0, 9);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Dessine la carte. La taille du canevas ne change que la finesse, jamais la mise en page. */
 export function paintScene(
   canvas: HTMLCanvasElement,
   typed: Scene,
   art: ImageBitmap | null,
   assets: SceneAssets,
-  labels: { type: string; credit: string; notice: string },
+  labels: { type: string; notice: string },
 ): PaintReport {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Dessin impossible");
@@ -152,29 +234,12 @@ export function paintScene(
     scene[key] = printedText(typed[key]);
   ctx.setTransform(canvas.width / SCENE_SIZE.width, 0, 0, canvas.height / SCENE_SIZE.height, 0, 0);
   ctx.imageSmoothingQuality = "high";
-  const color = sceneColor(scene);
-  const split = splitColors(scene);
-  const halves: [Palette, Palette] | null =
-    color === "custom" && scene.secondTint
-      ? [paletteOf(scene.tint), paletteOf(scene.secondTint)]
-      : split && [PALETTES[split[0]], PALETTES[split[1]]];
-  const palette =
-    color !== "custom"
-      ? PALETTES[color]
-      : paletteOf(scene.secondTint ? between(scene.tint, scene.secondTint) : scene.tint);
-  /** Un ton du cadre ; à deux couleurs, il passe de l'une à l'autre au milieu de la carte. */
-  const tone = (key: keyof Palette): string | CanvasGradient => {
-    if (!halves) return palette[key];
-    const fill = ctx.createLinearGradient(0, 0, SCENE_SIZE.width, 0);
-    fill.addColorStop(0.35, halves[0][key]);
-    fill.addColorStop(0.65, halves[1][key]);
-    return fill;
-  };
+  const { under, over, material } = frameOf(scene, canvas.width);
   const isFull = scene.layout === "fullArt";
   const ink = isFull ? "#ffffff" : INK;
 
-  const font = (size: number, { weight = 500, italic = false } = {}) => {
-    ctx.font = `${italic ? "italic " : ""}${weight} ${size}px "${FONT}"`;
+  const font = (size: number, { title = false, italic = false } = {}) => {
+    ctx.font = `${italic ? "italic " : ""}${size}px "${title ? TITLE : FONT}"`;
   };
   const measure: Measure = ({ text, italic, symbol, loyalty }, size) => {
     if (loyalty) return size * 1.55;
@@ -182,22 +247,10 @@ export function paintScene(
     font(size, { italic });
     return ctx.measureText(text).width;
   };
-  const gradient = ({ y, height }: Box, from: string, to: string) => {
-    const fill = ctx.createLinearGradient(0, y, 0, y + height);
-    fill.addColorStop(0, from);
-    fill.addColorStop(1, to);
-    return fill;
-  };
   const symbol = (code: string, x: number, y: number, size: number) => {
     const image = assets.get(code.toUpperCase());
     if (!image) return;
     ctx.drawImage(image, x, y, size, size);
-    // Un cerne fin : un rond gris se perdrait sur un fond clair.
-    ctx.lineWidth = Math.max(2, size * 0.035);
-    ctx.strokeStyle = "rgb(25 21 28 / 70%)";
-    ctx.beginPath();
-    ctx.arc(x + size / 2, y + size / 2, size / 2, 0, 7);
-    ctx.stroke();
   };
   /** Notre écusson de loyauté : un pavé sombre, pointu du côté où la loyauté va. */
   const shield = (text: string, x: number, baseline: number, size: number) => {
@@ -217,33 +270,13 @@ export function paintScene(
     ctx.fillStyle = INK;
     ctx.fill();
     ctx.lineWidth = Math.max(2, size * 0.05);
-    ctx.strokeStyle = palette.light;
+    ctx.strokeStyle = material.high;
     ctx.stroke();
-    font(size * 0.8, { weight: 700 });
+    font(size * 0.8, { title: true });
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
     ctx.fillText(text, middle, baseline - size * 0.04);
     ctx.textAlign = "left";
-  };
-  /** Un fond de texte. Son opacité ne touche ni son liseré, ni le texte. */
-  const panel = (
-    box: Box,
-    radius: number,
-    fill: string | CanvasGradient,
-    opacity = scene.veil / 100,
-  ) => {
-    ctx.beginPath();
-    ctx.roundRect(box.x, box.y, box.width, box.height, radius);
-    ctx.globalAlpha = opacity;
-    ctx.fillStyle = isFull ? "#120f16" : fill;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = tone("dark");
-    ctx.stroke();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = tone("light");
-    ctx.stroke();
   };
   /** La clarté moyenne sous un texte, comparée à celle de l'encre (règle WCAG, grand texte : 3). */
   let isReadable = true;
@@ -272,147 +305,98 @@ export function paintScene(
   ) => {
     const fitted = fitText(
       (size) => {
-        font(size, { weight: 650 });
-        return { height: size, overflows: ctx.measureText(text).width > box.width };
+        font(size, { title: true });
+        return { height: size, overflows: ctx.measureText(text).width * NARROW > box.width };
       },
       Number.POSITIVE_INFINITY,
       { ...sizes, step: 2 },
     );
-    font(fitted.size, { weight: 650 });
+    font(fitted.size, { title: true });
     ctx.fillStyle = ink;
     ctx.textAlign = align;
     ctx.textBaseline = "alphabetic";
     // Trop long, il dépasse : c'est visible, et l'écran le signale.
-    ctx.fillText(
-      text,
+    ctx.save();
+    ctx.translate(
       align === "center" ? box.x + box.width / 2 : box.x,
-      box.y + box.height / 2 + fitted.size * 0.3,
+      box.y + box.height / 2 + fitted.size * 0.33,
     );
+    ctx.scale(NARROW, 1);
+    ctx.fillText(text, 0, 0);
+    // Un trait de la même encre épaissit la lettre, comme à l'impression.
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = ink;
+    ctx.strokeText(text, 0, 0);
+    ctx.restore();
     ctx.textAlign = "left";
     return fitted.fits;
   };
 
-  ctx.fillStyle = "#0b090d";
-  ctx.fillRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
-  const { frame, name, type, text, stats, credits } = sceneBoxes(scene);
-  if (!isFull) {
-    ctx.beginPath();
-    ctx.roundRect(frame.x, frame.y, frame.width, frame.height, 36);
-    ctx.fillStyle = gradient(frame, palette.light, palette.dark);
-    if (halves) {
-      // Le même dégradé de haut en bas, avec ses deux moitiés fondues l'une dans l'autre.
-      ctx.fillStyle = tone("light");
-      ctx.fill();
-      ctx.fillStyle = gradient(frame, "rgb(0 0 0 / 0%)", "rgb(0 0 0 / 55%)");
-    }
-    ctx.fill();
-  }
-
-  const window = artBox(scene);
+  const { art: window, name, type, text, stats, credits } = sceneBoxes(scene);
+  const whole = [0, 0, SCENE_SIZE.width, SCENE_SIZE.height] as const;
+  ctx.drawImage(under, ...whole);
+  const inset = isFull ? 0 : 4;
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(window.x, window.y, window.width, window.height, isFull ? 36 : 6);
+  ctx.roundRect(
+    window.x + inset,
+    window.y + inset,
+    window.width - 2 * inset,
+    window.height - 2 * inset,
+    isFull ? 24 : 0,
+  );
   ctx.clip();
+  const place = [window.x, window.y, window.width, window.height] as const;
   if (art) {
     const crop = artCrop(art, window, scene.art);
-    ctx.drawImage(
-      art,
-      crop.x,
-      crop.y,
-      crop.width,
-      crop.height,
-      window.x,
-      window.y,
-      window.width,
-      window.height,
-    );
+    if (scene.art.zoom < 1) paintSmallArt(ctx, art, window, crop);
+    else ctx.drawImage(art, crop.x, crop.y, crop.width, crop.height, ...place);
   } else {
-    ctx.fillStyle = tone("dark");
-    ctx.fillRect(window.x, window.y, window.width, window.height);
-    ctx.fillStyle = gradient(window, "#15111a00", "#15111a");
-    ctx.fillRect(window.x, window.y, window.width, window.height);
+    const fill = ctx.createLinearGradient(0, window.y, 0, window.y + window.height);
+    fill.addColorStop(0, material.low);
+    fill.addColorStop(1, "#15111a");
+    ctx.fillStyle = fill;
+    ctx.fillRect(...place);
   }
   ctx.restore();
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = isFull ? tone("dark") : INK;
-  ctx.beginPath();
-  ctx.roundRect(window.x, window.y, window.width, window.height, isFull ? 36 : 6);
-  ctx.stroke();
-
-  if (scene.hasCrown) {
-    // Notre couronne : cinq pointes, la plus haute au centre, et deux ailes qui tiennent le nom.
-    const { x, y, width, height } = name;
-    const top = y - 14;
-    const right = x + width;
-    const middle = x + width / 2;
-    ctx.beginPath();
-    ctx.moveTo(x - 26, y + height + 34);
-    ctx.lineTo(x - 26, top);
-    ctx.lineTo(x + 40, top - 34);
-    ctx.lineTo(x + 130, top);
-    ctx.lineTo(middle - 190, top);
-    ctx.lineTo(middle - 110, top - 30);
-    ctx.lineTo(middle - 60, top - 4);
-    ctx.lineTo(middle, top - 56);
-    ctx.lineTo(middle + 60, top - 4);
-    ctx.lineTo(middle + 110, top - 30);
-    ctx.lineTo(middle + 190, top);
-    ctx.lineTo(right - 130, top);
-    ctx.lineTo(right - 40, top - 34);
-    ctx.lineTo(right + 26, top);
-    ctx.lineTo(right + 26, y + height + 34);
-    ctx.lineTo(right - 30, y + height + 12);
-    ctx.lineTo(x + 30, y + height + 12);
-    ctx.closePath();
-    const metal = ctx.createLinearGradient(x, top - 56, x, y + height + 34);
-    metal.addColorStop(0, "#ffffff");
-    metal.addColorStop(0.35, palette.light);
-    metal.addColorStop(1, palette.dark);
-    ctx.fillStyle = metal;
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-  }
+  ctx.drawImage(over, ...whole);
 
   // En-tête : le coût à droite, le nom dans la place qui reste.
-  panel(name, 30, tone("paper"));
   checkContrast(name);
   const cost = parseManaCost(readCost(scene.cost) ?? "") ?? [];
-  const symbolSize = Math.min(76, 620 / Math.max(1, cost.length) - 6);
+  const symbolSize = Math.min(72, 620 / Math.max(1, cost.length) - 6);
   const costWidth = cost.length * (symbolSize + 6);
   for (const [index, { code }] of cost.entries()) {
-    const x = name.x + name.width - 28 - costWidth + index * (symbolSize + 6) + 6;
+    const x = name.x + name.width - 34 - costWidth + index * (symbolSize + 6) + 6;
     const y = name.y + (name.height - symbolSize) / 2;
-    ctx.fillStyle = "rgb(0 0 0 / 55%)";
+    ctx.fillStyle = "#17120f";
     ctx.beginPath();
-    ctx.arc(x + symbolSize / 2 - 2, y + symbolSize / 2 + 4, symbolSize / 2, 0, 7);
+    ctx.arc(x + symbolSize / 2 - 3, y + symbolSize / 2 + 6, symbolSize / 2, 0, 7);
     ctx.fill();
     symbol(`{${code}}`, x, y, symbolSize);
   }
   const nameFits = line(
     scene.name,
-    { ...name, x: name.x + 34, width: name.width - 62 - (costWidth ? costWidth + 24 : 0) },
-    { max: 80, min: 44 },
+    { ...name, x: name.x + 40, width: name.width - 72 - (costWidth ? costWidth + 24 : 0) },
+    { max: 85, min: 44 },
   );
 
-  panel(type, 26, tone("paper"));
   checkContrast(type);
   const typeFits = line(
     scene.typeText || labels.type,
-    { ...type, x: type.x + 34, width: type.width - 68 },
-    { max: 66, min: 40 },
+    { ...type, x: type.x + 40, width: type.width - 190 },
+    { max: 72, min: 40 },
   );
+
+  mark(ctx, type.x + type.width - 88, type.y + type.height / 2, isFull);
 
   // Règles, filet, puis texte d'ambiance : un seul corps pour tous.
   const rules = readCardText(scene.rules, { loyalty: hasLoyalty(scene) });
   const flavor = readCardText(scene.flavor, { italic: true });
   let textFits = true;
-  if (!isFull || rules.length + flavor.length > 0) panel(text, 10, tone("paper"));
   if (rules.length + flavor.length > 0) {
     checkContrast(text);
-    const width = text.width - 80;
+    const width = text.width - 2 * MARGIN;
     const isUnderStats = scene.stats !== "" && stats.y < text.y + text.height;
     const room = text.height - (isUnderStats ? 116 : 76);
     const gap = rules.length > 0 && flavor.length > 0 ? 46 : 0;
@@ -436,7 +420,7 @@ export function paintScene(
     const lines = (placed: TextLine[], from: number) => {
       for (const { pieces, y } of placed)
         for (const piece of pieces) {
-          const x = text.x + 40 + piece.x;
+          const x = text.x + MARGIN + piece.x;
           const baseline = from + y + size * 0.82;
           if (piece.loyalty) {
             shield(piece.text, x, baseline, size);
@@ -453,16 +437,26 @@ export function paintScene(
     };
     lines(top.lines, start);
     if (gap) {
-      ctx.fillStyle = isFull ? "rgb(255 255 255 / 45%)" : "rgb(0 0 0 / 35%)";
-      ctx.fillRect(text.x + text.width * 0.16, start + top.height + gap / 2, text.width * 0.68, 3);
+      // Un trait gravé, qui se perd aux deux bouts.
+      const middle = Math.round(start + top.height + gap / 2);
+      const fade = (color: string) => {
+        const fill = ctx.createLinearGradient(text.x + 40, 0, text.x + text.width - 40, 0);
+        fill.addColorStop(0, "transparent");
+        fill.addColorStop(0.2, color);
+        fill.addColorStop(0.8, color);
+        fill.addColorStop(1, "transparent");
+        return fill;
+      };
+      ctx.fillStyle = fade(isFull ? "rgb(255 255 255 / 55%)" : "rgb(40 32 30 / 55%)");
+      ctx.fillRect(text.x + 40, middle, text.width - 80, 3);
+      ctx.fillStyle = fade(isFull ? "rgb(0 0 0 / 55%)" : "rgb(255 255 255 / 80%)");
+      ctx.fillRect(text.x + 40, middle + 3, text.width - 80, 3);
     }
     lines(bottom.lines, start + top.height + gap);
   }
 
   let statsFit = true;
   if (scene.stats) {
-    // Posée sur le cadre de texte : opaque, sinon son bord se verrait au travers.
-    panel(stats, 26, tone("paper"), 1);
     statsFit = line(
       scene.stats,
       { ...stats, x: stats.x + 16, width: stats.width - 32 },
@@ -471,7 +465,7 @@ export function paintScene(
     );
   }
 
-  const place = (layer: Layer) => {
+  const put = (layer: Layer) => {
     ctx.save();
     ctx.globalAlpha = layer.opacity / 100;
     ctx.translate(layer.x, layer.y);
@@ -492,7 +486,7 @@ export function paintScene(
       }
     } else {
       const rows = printedText(layer.text).split("\n");
-      font(layer.size, { weight: 700 });
+      font(layer.size, { title: true });
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.lineJoin = "round";
@@ -512,15 +506,22 @@ export function paintScene(
   ctx.beginPath();
   ctx.rect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
   ctx.clip();
-  for (const layer of scene.layers) if (!layer.isHidden) place(layer);
+  for (const layer of scene.layers) if (!layer.isHidden) put(layer);
   ctx.restore();
 
-  // La mention reste au-dessus de tout ce que la personne pose.
-  ctx.fillStyle = "#d8d2cc";
-  font(40);
-  ctx.fillText(scene.artist ? `${labels.credit} ${scene.artist}` : "", credits.x, credits.y + 36);
+  // Les mentions restent au-dessus de tout ce que la personne pose.
+  const baseline = credits.y + credits.height - 8;
+  ctx.fillStyle = "#f1ece6";
+  if (scene.artist) {
+    brush(ctx, credits.x, baseline);
+    font(38, { title: true });
+    ctx.fontVariantCaps = "small-caps";
+    ctx.fillText(scene.artist, credits.x + 58, baseline);
+    ctx.fontVariantCaps = "normal";
+  }
+  font(36);
   ctx.textAlign = "right";
-  ctx.fillText(labels.notice, credits.x + credits.width, credits.y + 36);
+  ctx.fillText(labels.notice, credits.x + credits.width, baseline);
   ctx.textAlign = "left";
 
   return {

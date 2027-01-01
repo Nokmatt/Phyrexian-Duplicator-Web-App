@@ -181,8 +181,8 @@ test("65 E1+E2 : une carte prend la présentation d'une autre, et l'annulation l
 
 test("66 E1+E2 : le cadre se partage en deux, selon le coût ou au choix", async ({ page }) => {
   await start(page);
-  // Deux points du cadre, tout à gauche et tout à droite, à mi-hauteur.
-  const sides = async () => [await pixel(page, 76, 700), await pixel(page, 1424, 700)];
+  // Le filet de couleur, à gauche et à droite de l'illustration.
+  const sides = async () => [await pixel(page, 106, 700), await pixel(page, 1394, 700)];
   await expect.poll(async () => new Set(await sides()).size).toBe(1);
   await field(page, "Coût de mana").fill("2BR");
   await expect.poll(async () => new Set(await sides()).size).toBe(2);
@@ -196,7 +196,7 @@ test("66 E1+E2 : le cadre se partage en deux, selon le coût ou au choix", async
     .getByRole("textbox", { name: "HEX" })
     .fill("#00ff00");
   await expect
-    .poll(async () => (await pixel(page, 1424, 700)).split(",").map(Number)[1])
+    .poll(async () => (await pixel(page, 1394, 700)).split(",").map(Number)[1])
     .toBeGreaterThan(150);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await button(page, "Annuler").click();

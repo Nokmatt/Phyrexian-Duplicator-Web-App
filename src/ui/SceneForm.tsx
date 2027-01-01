@@ -30,6 +30,7 @@ import {
   artResolution,
   EMPTY_SCENE,
   MAX_ZOOM,
+  MIN_ZOOM,
   moveArt,
   readCost,
   SCENE_COLORS,
@@ -196,10 +197,10 @@ export function SceneForm({
     };
   }, [art]);
 
-  const { credit, notice } = t;
+  const { notice } = t;
   useEffect(() => {
     let active = true;
-    const labels = { type: typeLabel, credit, notice };
+    const labels = { type: typeLabel, notice };
     loadSceneAssets(scene).then(
       (assets) => {
         if (!active || !canvas.current) return;
@@ -211,7 +212,7 @@ export function SceneForm({
     return () => {
       active = false;
     };
-  }, [scene, bitmap, typeLabel, credit, notice]);
+  }, [scene, bitmap, typeLabel, notice]);
 
   const update = (next: Partial<Work>, gesture: string) =>
     setHistory((now) => change(now, { ...now.present, ...next }, gesture));
@@ -286,7 +287,7 @@ export function SceneForm({
     const sides: Side[] = [present, ...(present.back ? [present.back] : [])];
     return {
       images: await Promise.all(
-        sides.map((side) => renderScene(side.scene, side.art, { type: typeLabel, credit, notice })),
+        sides.map((side) => renderScene(side.scene, side.art, { type: typeLabel, notice })),
       ),
       scene: present.scene,
       ...(present.back ? { back: present.back.scene } : {}),
@@ -578,7 +579,7 @@ export function SceneForm({
             {range(
               t.zoom,
               scene.art.zoom,
-              [1, MAX_ZOOM, 0.05],
+              [MIN_ZOOM, MAX_ZOOM, 0.05],
               (zoom) => set("art", { ...scene.art, zoom }),
               `${Math.round(scene.art.zoom * 100)} %`,
             )}

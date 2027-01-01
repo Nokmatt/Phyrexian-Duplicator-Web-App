@@ -276,6 +276,28 @@ test("55 E4 : l'illustration se déplace à la souris, et sa vraie netteté est 
   await expect.poll(() => pixel(page, 750, 600)).toEqual(before);
 });
 
+test("73 E1 : une grande illustration se dézoome sous 100 %, sans laisser de vide", async ({
+  page,
+}) => {
+  await refuseNetwork(page);
+  await page.goto("/incubator");
+  await page.locator(ART).setInputFiles(IMAGE);
+  await page.getByText("Grande illustration").click();
+  const zoom = field(page, "Zoom");
+  await expect(zoom).toHaveAttribute("min", "0.3");
+  const corner = () => pixel(page, 100, 1000);
+  const before = await corner();
+  await zoom.fill("0.4");
+  await expect(zoom).toHaveAttribute("aria-valuetext", "40 %");
+  await expect.poll(corner).not.toEqual(before);
+  // Autour de l'image, son prolongement flou, et non le noir du bord.
+  const edge = await pixel(page, 20, 1000);
+  expect(await corner()).not.toEqual(edge);
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(zoom).toHaveValue("0.4");
+});
+
 test("55 E5 : ce qui ne tient pas est signalé, jamais coupé en silence", async ({ page }) => {
   await refuseNetwork(page);
   await page.goto("/incubator");
