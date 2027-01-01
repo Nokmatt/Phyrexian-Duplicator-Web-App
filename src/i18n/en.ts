@@ -390,6 +390,16 @@ export const en: Texts = {
       },
       channels: { red: "Red", green: "Green", blue: "Blue" },
     },
+    straighten: {
+      open: "Straighten the photo",
+      title: "Straighten the photo",
+      hint: "Place the four handles on the corners of the card, with a finger, the mouse or the arrow keys.",
+      photo: "Photo of the card",
+      crossed: "These four corners do not form a card. Put them back in order.",
+      apply: "Flatten",
+      cancel: "Keep the image as it was",
+      corners: ["Top left corner", "Top right corner", "Bottom right corner", "Bottom left corner"],
+    },
     from: {
       label: "Start from an existing card",
       placeholder: "French or English name",

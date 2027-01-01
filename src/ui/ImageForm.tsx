@@ -6,12 +6,15 @@ import { type FaceImage, FaceSlot } from "./FaceSlot.tsx";
 import styles from "./IncubatorPage.module.css";
 import type { SaveCard } from "./IncubatorPage.tsx";
 import { SaveBar } from "./SaveBar.tsx";
+import { Straighten } from "./Straighten.tsx";
 import { Toggle } from "./Toggle.tsx";
 import { TypeSelect } from "./TypeSelect.tsx";
 
 /** Le même emplacement reçoit une image choisie, déposée ou remplacée. */
 function useFace() {
   const [image, setImage] = useState<FaceImage | null>(null);
+  /** Le fichier choisi, avant tout recadrage : c'est lui qu'on redresse. */
+  const [source, setSource] = useState<Blob | null>(null);
   const url = image?.url;
   useEffect(
     () => () => {
@@ -19,11 +22,12 @@ function useFace() {
     },
     [url],
   );
+  const show = (blob: Blob) => setImage({ blob, url: URL.createObjectURL(blob) });
   const choose = async (file: Blob) => {
-    const blob = await toCardImage(file);
-    setImage({ blob, url: URL.createObjectURL(blob) });
+    show(await toCardImage(file));
+    setSource(file);
   };
-  return { image, choose, clear: () => setImage(null) };
+  return { image, source, choose, show, clear: () => setImage(null) };
 }
 
 type Props = {
@@ -44,7 +48,9 @@ export function ImageForm({ isBusy, target, onSave, onFileError, children }: Pro
   const [isDouble, setDouble] = useState(false);
   const front = useFace();
   const back = useFace();
+  const [tilted, setTilted] = useState<"front" | "back" | null>(null);
 
+  const turned = tilted === "front" ? front : tilted === "back" ? back : null;
   const choose = (face: typeof front) => async (file: Blob) => {
     try {
       await face.choose(file);
@@ -79,14 +85,35 @@ export function ImageForm({ isBusy, target, onSave, onFileError, children }: Pro
         void save(true);
       }}
     >
-      <div className={styles.faces}>
-        <FaceSlot
-          image={front.image}
-          label={isDouble ? texts.front : texts.image}
-          onChoose={choose(front)}
+      {turned?.source ? (
+        <Straighten
+          onCancel={() => setTilted(null)}
+          onDone={(straight) => {
+            turned.show(straight);
+            setTilted(null);
+            onFileError(false);
+          }}
+          onFail={() => onFileError(true)}
+          photo={turned.source}
         />
-        {isDouble && <FaceSlot image={back.image} label={texts.back} onChoose={choose(back)} />}
-      </div>
+      ) : (
+        <div className={styles.faces}>
+          <FaceSlot
+            image={front.image}
+            label={isDouble ? texts.front : texts.image}
+            onChoose={choose(front)}
+            onStraighten={() => setTilted("front")}
+          />
+          {isDouble && (
+            <FaceSlot
+              image={back.image}
+              label={texts.back}
+              onChoose={choose(back)}
+              onStraighten={() => setTilted("back")}
+            />
+          )}
+        </div>
+      )}
       <div className={styles.fields}>
         <label>
           <span>{texts.name}</span>

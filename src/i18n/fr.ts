@@ -314,6 +314,10 @@ export type Texts = {
     newCard: string;
     modes: { draw: string; image: string };
     from: { label: string; placeholder: string; start: string };
+    straighten: Record<
+      "open" | "title" | "hint" | "photo" | "crossed" | "apply" | "cancel",
+      string
+    > & { corners: readonly string[] };
     open: string;
     layers: Record<
       | "title"
@@ -912,6 +916,16 @@ export const fr = {
         angle: "Angle",
       },
       channels: { red: "Rouge", green: "Vert", blue: "Bleu" },
+    },
+    straighten: {
+      open: "Redresser la photo",
+      title: "Redresser la photo",
+      hint: "Place les quatre poignées sur les coins de la carte, au doigt, à la souris ou avec les flèches.",
+      photo: "Photo de la carte",
+      crossed: "Ces quatre coins ne forment pas une carte. Remets-les dans l'ordre.",
+      apply: "Mettre à plat",
+      cancel: "Garder l'image comme avant",
+      corners: ["Coin haut gauche", "Coin haut droit", "Coin bas droit", "Coin bas gauche"],
     },
     from: {
       label: "Partir d'une carte existante",

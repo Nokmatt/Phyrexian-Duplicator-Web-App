@@ -10,10 +10,11 @@ type Props = {
   label: string;
   image: FaceImage | null;
   onChoose: (file: Blob) => Promise<void>;
+  onStraighten: () => void;
 };
 
 /** L'emplacement d'une face, au format d'une carte : un clic ou un dépôt y met une image. */
-export function FaceSlot({ label, image, onChoose }: Props) {
+export function FaceSlot({ label, image, onChoose, onStraighten }: Props) {
   const texts = useTexts().incubator;
   const file = useRef<HTMLInputElement>(null);
   const [isDragging, setDragging] = useState(false);
@@ -50,7 +51,13 @@ export function FaceSlot({ label, image, onChoose }: Props) {
         )}
       </button>
       {image && (
-        <ImageQuality faces={[{ name: label, previewUrl: image.url, originalUrl: image.url }]} />
+        <>
+          <ImageQuality faces={[{ name: label, previewUrl: image.url, originalUrl: image.url }]} />
+          <button onClick={onStraighten} type="button">
+            <ActionIcon action="highRes" />
+            {texts.straighten.open}
+          </button>
+        </>
       )}
       <input
         accept="image/png,image/jpeg,image/webp"
