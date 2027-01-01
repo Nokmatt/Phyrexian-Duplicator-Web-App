@@ -1,0 +1,1 @@
+import{Ct as e}from"./index-BhB5QRyd.js";var t=e()(()=>({request:null,isOpen:!1}));export{t};
