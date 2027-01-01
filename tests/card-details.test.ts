@@ -45,7 +45,7 @@ function site({ shown = [ENGLISH] as object[], french = [] as object[], art = 20
 }
 
 test("56 : le texte français imprimé passe avant l'anglais, l'illustration vient de la carte choisie", async () => {
-  const { options } = site({ french: [{ ...FRENCH, printed_name: null }, FRENCH] });
+  const { options } = site({ french: [{ ...FRENCH, printed_type_line: null }, FRENCH] });
   const details = await readCardDetails(card, 0, options);
   expect(details).toMatchObject({
     name: "Anneau solaire",
@@ -107,4 +107,13 @@ test("56 : chaque face donne son texte, la force, la loyauté ou la défense", a
     name: "Walker",
     stats: "4",
   });
+});
+
+test("56 : ce qui manque à un tirage français vient d'un autre, et la couleur d'une face sans coût reste", async () => {
+  const shown = [{ ...FRENCH, mana_cost: "", printed_type_line: null, colors: ["U"] }];
+  const details = await readCardDetails(card, 0, site({ shown, french: [FRENCH] }).options);
+  expect(details).toMatchObject({ typeText: "Artefact", color: "blue" });
+  const alone = await readCardDetails(card, 0, site({ shown }).options);
+  expect(alone).toMatchObject({ name: "Anneau solaire", typeText: "Artifact" });
+  expect((await readCardDetails(card, 0, site().options))?.color).toBe("auto");
 });

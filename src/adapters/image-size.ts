@@ -1,4 +1,4 @@
-import { CARD_IMAGE_ORIGIN } from "../domain/card.ts";
+import { CARD_IMAGE_ORIGIN, isCreationUrl } from "../domain/card.ts";
 import type { ImageSize } from "../domain/resolution.ts";
 import { readableUrl } from "./creation-urls.ts";
 
@@ -24,6 +24,11 @@ async function decodedSize(url: string): Promise<ImageSize> {
 }
 
 async function measure(url: string): Promise<ImageSize> {
+  if (isCreationUrl(url)) {
+    // Le rendu fait toujours 600 DPI : c'est l'illustration qui dit si la carte sera nette.
+    const drawn = await (await import("./creations.ts")).drawnSize(url);
+    if (drawn) return drawn;
+  }
   // Seul Scryfall laisse une page lire le début d'un fichier.
   if (!url.startsWith(CARD_IMAGE_ORIGIN)) return decodedSize(await readableUrl(url));
   const response = await fetch(url, { headers: { Range: `bytes=0-${PNG_HEADER - 1}` } });

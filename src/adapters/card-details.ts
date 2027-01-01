@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { CARD_IMAGE_ORIGIN, type Card } from "../domain/card.ts";
 import { faceOrigin } from "../domain/faces.ts";
+import { frameColor, type Scene } from "../domain/scene.ts";
 import { imageSource } from "../domain/source.ts";
 import { createClient, type LookupOptions } from "./scryfall.ts";
 
@@ -21,6 +22,7 @@ const Face = v.object({
   loyalty: Text,
   defense: Text,
   artist: Text,
+  colors: v.optional(v.nullable(v.array(v.string()))),
   image_uris: v.optional(
     v.object({ art_crop: v.pipe(v.string(), v.startsWith(CARD_IMAGE_ORIGIN)) }),
   ),
@@ -41,6 +43,8 @@ export type CardDetails = {
   flavor: string;
   stats: string;
   artist: string;
+  /** Une face sans coût garde sa couleur : le verso d'une carte bleue reste bleu. */
+  color: Scene["color"];
   /** L'illustration seule, sans le cadre. */
   art: Blob | null;
   /** Faux : aucun texte français imprimé n'existe, le texte est anglais. */
@@ -94,29 +98,36 @@ export async function readCardDetails(
   });
   const shown = parseCard(data[0]);
   if (!shown) return null;
-  let french = shown.lang === "fr" && faceOf(shown, index).printed_text ? shown : null;
-  if (!french && card.oracleId) {
+  const face = faceOf(shown, index);
+  const own = shown.lang === "fr" ? [face] : [];
+  // Certains tirages français n'ont pas tout : un autre tirage de la même carte complète.
+  const isWhole = face.printed_name && face.printed_type_line && face.printed_text;
+  let french = own;
+  if (!(own.length > 0 && isWhole) && card.oracleId) {
     const query = new URLSearchParams({
       q: `oracleid:${card.oracleId} lang:fr`,
       unique: "prints",
       order: "released",
     });
     const found = await request(`${API}/search?${query}`);
-    french =
-      found.data.map(parseCard).find((raw) => raw && faceOf(raw, index).printed_name) ?? null;
+    const others = found.data.map(parseCard).flatMap((raw) => (raw ? [faceOf(raw, index)] : []));
+    french = [...own, ...others];
   }
-  const face = faceOf(shown, index);
-  const printed = french && faceOf(french, index);
+  const printed = (key: "printed_name" | "printed_type_line" | "printed_text" | "flavor_text") =>
+    french.find((each) => each[key])?.[key];
+  const isFrench = Boolean(printed("printed_name") || printed("printed_text"));
+  const cost = face.mana_cost ?? "";
   const { power, toughness, loyalty, defense } = face;
   return {
-    name: printed?.printed_name ?? face.name ?? name,
-    cost: face.mana_cost ?? "",
-    typeText: printed?.printed_type_line ?? face.type_line ?? "",
-    rules: printed?.printed_text ?? (printed && !face.oracle_text ? "" : (face.oracle_text ?? "")),
-    flavor: (printed ?? face).flavor_text ?? "",
+    name: printed("printed_name") ?? face.name ?? name,
+    cost,
+    typeText: printed("printed_type_line") ?? face.type_line ?? "",
+    rules: printed("printed_text") ?? face.oracle_text ?? "",
+    flavor: (isFrench ? printed("flavor_text") : face.flavor_text) ?? "",
     stats: power && toughness ? `${power}/${toughness}` : (loyalty ?? defense ?? ""),
     artist: face.artist ?? "",
     art: await readArt(face.image_uris?.art_crop, options),
-    isFrench: Boolean(printed),
+    color: cost || !face.colors ? "auto" : frameColor(face.colors),
+    isFrench,
   };
 }

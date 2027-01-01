@@ -8,7 +8,14 @@ import {
   MAX_CREATION_NAME,
 } from "../domain/creation.ts";
 import { HEX, LAYER_LIMITS, LAYER_SIZES, MAX_LAYERS } from "../domain/layers.ts";
-import { MAX_ZOOM, SCENE_COLORS, SCENE_LIMITS } from "../domain/scene.ts";
+import type { ImageSize } from "../domain/resolution.ts";
+import {
+  artResolution,
+  MAX_ZOOM,
+  SCENE_COLORS,
+  SCENE_LIMITS,
+  SCENE_SIZE,
+} from "../domain/scene.ts";
 import { forget, showAs, shownUrl } from "./creation-urls.ts";
 
 /** À part des decks : effacer l'un ne touche pas l'autre. */
@@ -200,6 +207,20 @@ export async function readArts(id: string): Promise<Arts> {
   if (!parsed.success) return {};
   const { art, backArt } = parsed.output;
   return { ...(art ? { art } : {}), ...(backArt ? { backArt } : {}) };
+}
+
+/** La vraie finesse d'une carte dessinée : celle de son illustration. `null` : l'image suffit à le dire. */
+export async function drawnSize(url: string): Promise<ImageSize | null> {
+  const [id = "", face] = url.replace(/^perso:/, "").split("/");
+  const parsed = v.safeParse(Stored, await readOne(STORE, id));
+  if (!parsed.success) return null;
+  const { scene, back, art, backArt } = parsed.output;
+  const [drawn, source] = face === "1" ? [back, backArt] : [scene, art];
+  if (!drawn || !source) return null;
+  const bitmap = await createImageBitmap(source);
+  const size = artResolution(bitmap, drawn);
+  bitmap.close();
+  return size.width < SCENE_SIZE.width ? size : null;
 }
 
 export async function readDraft(): Promise<Draft | null> {

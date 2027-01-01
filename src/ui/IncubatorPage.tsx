@@ -79,15 +79,17 @@ export function IncubatorPage() {
         setNotice(details ? (details.isFrench ? null : "english") : "failed");
         const {
           art,
+          color,
           isFrench: _isFrench,
           ...written
         } = details ?? {
           name: card.faces[face]?.name ?? card.name,
           cost: card.faces[face]?.parts?.[0]?.manaCost ?? "",
           art: null,
+          color: "auto" as const,
           isFrench: false,
         };
-        const scene = { ...EMPTY_SCENE };
+        const scene: Scene = { ...EMPTY_SCENE, color };
         for (const key of Object.keys(written) as (keyof typeof written)[])
           scene[key] = (written[key] ?? "").slice(0, SCENE_LIMITS[key]);
         const group = cardGroup(card.typeLine);

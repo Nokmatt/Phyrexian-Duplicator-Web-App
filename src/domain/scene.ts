@@ -103,7 +103,12 @@ export const hasLoyalty = ({ stats }: Pick<Scene, "stats">) => !stats.includes("
 /** Une seule couleur dans le coût donne son cadre, plusieurs le doré, aucune l'artefact. */
 export function sceneColor({ color, cost }: Pick<Scene, "color" | "cost">): SceneColor {
   if (color !== "auto") return color;
-  const colors = [...new Set((readCost(cost) ?? "").match(/[WUBRG]/g) ?? [])];
+  return frameColor((readCost(cost) ?? "").match(/[WUBRG]/g) ?? []);
+}
+
+/** Le cadre de ces couleurs, écrites W, U, B, R ou G. */
+export function frameColor(letters: readonly string[]): SceneColor {
+  const colors = [...new Set(letters)];
   if (colors.length > 1) return "gold";
   return COLOR_OF[colors[0] ?? ""] ?? "artifact";
 }
