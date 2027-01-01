@@ -1,6 +1,7 @@
 import {
   type Box,
   hasText,
+  isWalker,
   SCENE_SIZE,
   type Scene,
   sceneBoxes,
@@ -93,6 +94,55 @@ function crown({ x, y, width, height }: Box): Path2D {
   return path;
 }
 
+/** Le fond noir des écussons de loyauté. */
+export const WELL = "#15110f";
+/** L'argent de leur bord, clair en haut. */
+export function metal(ctx: CanvasRenderingContext2D, path: Path2D, { y, height }: Box) {
+  const shine = ctx.createLinearGradient(0, y, 0, y + height);
+  shine.addColorStop(0, "#f4f2f1");
+  shine.addColorStop(0.5, "#b4afae");
+  shine.addColorStop(1, "#7b7675");
+  ctx.fillStyle = shine;
+  ctx.fill(path);
+}
+
+/** L'écusson de la loyauté de départ : deux pointes en haut, une en bas. */
+function loyaltyShield({ x, y, width, height }: Box): Path2D {
+  const at = (u: number, v: number) => [x + u * width, y + v * height] as const;
+  const path = new Path2D();
+  path.moveTo(...at(0, 0.2));
+  path.lineTo(...at(0.13, 0));
+  path.quadraticCurveTo(...at(0.24, 0.16), ...at(0.36, 0.17));
+  path.lineTo(...at(0.64, 0.17));
+  path.quadraticCurveTo(...at(0.76, 0.16), ...at(0.87, 0));
+  path.lineTo(...at(1, 0.2));
+  path.quadraticCurveTo(...at(0.9, 0.48), ...at(0.95, 0.72));
+  path.quadraticCurveTo(...at(0.68, 0.78), ...at(0.5, 1));
+  path.quadraticCurveTo(...at(0.32, 0.78), ...at(0.05, 0.72));
+  path.quadraticCurveTo(...at(0.1, 0.48), ...at(0, 0.2));
+  path.closePath();
+  return path;
+}
+
+/** L'écusson d'un coût : sa pointe monte pour « + », descend pour « − ». */
+export function costShield({ x, y, width, height }: Box, cost: string): Path2D {
+  const tip = height * 0.26;
+  const up = cost.startsWith("+") ? tip : 0;
+  const down = cost.startsWith("−") ? tip : 0;
+  const right = x + width;
+  const middle = x + width / 2;
+  const path = new Path2D();
+  path.moveTo(x, y + up * 0.8);
+  path.quadraticCurveTo(middle - width * 0.2, y + up * 0.7, middle, y);
+  path.quadraticCurveTo(middle + width * 0.2, y + up * 0.7, right, y + up * 0.8);
+  path.quadraticCurveTo(right - width * 0.07, y + height / 2, right, y + height - down * 0.8);
+  path.quadraticCurveTo(middle + width * 0.2, y + height - down * 0.7, middle, y + height);
+  path.quadraticCurveTo(middle - width * 0.2, y + height - down * 0.7, x, y + height - down * 0.8);
+  path.quadraticCurveTo(x + width * 0.07, y + height / 2, x, y + up * 0.8);
+  path.closePath();
+  return path;
+}
+
 function sheet(width: number): [HTMLCanvasElement, CanvasRenderingContext2D, number] {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -181,6 +231,7 @@ function draw(scene: Scene, width: number): Frame {
   below.fillStyle = "#16120f";
   below.fillRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
 
+  const walker = isWalker(scene);
   /** Le filet : une seule forme, qui suit les bandeaux et descend autour du texte. */
   const bottom = Math.max(text.y + text.height, art.y + art.height);
   const line = new Path2D();
@@ -191,9 +242,10 @@ function draw(scene: Scene, width: number): Frame {
       x: SCENE_BODY.x - LINE,
       y: name.y + name.height / 2,
       width: SCENE_BODY.width + 2 * LINE,
-      height: bottom - name.y - name.height / 2 + LINE + 1,
+      height: (walker ? type.y : bottom) - name.y - name.height / 2 + LINE + 1,
     }),
   );
+  if (walker) line.addPath(rectangle(text, LINE));
   if (type.y >= bottom) line.addPath(bar(type, LINE));
 
   if (!isFull) {
@@ -283,7 +335,20 @@ function draw(scene: Scene, width: number): Frame {
     inner(above, shape, { x: -5, y: 9, blur: 10, color: "rgb(30 24 22 / 60%)" });
   }
 
-  if (scene.stats) {
+  if (scene.stats && walker) {
+    const shape = loyaltyShield(stats);
+    shadowed(above, 18, 6, () => metal(above, shape, stats));
+    inner(above, shape, { x: 3, y: 5, blur: 4, color: "rgb(255 255 255 / 75%)" });
+    outline(above, shape, 3);
+    const well = loyaltyShield({
+      x: stats.x + 13,
+      y: stats.y + 13,
+      width: stats.width - 26,
+      height: stats.height - 27,
+    });
+    above.fillStyle = WELL;
+    above.fill(well);
+  } else if (scene.stats) {
     const shape = bar(stats);
     shadowed(above, 20, 5, () => {
       lay(above, shape);
@@ -322,6 +387,7 @@ export function frameOf(scene: Scene, width: number): Frame {
     scene.veil,
     scene.stats !== "",
     hasText(scene),
+    isWalker(scene),
   ]);
   const known = kept.get(key);
   if (known) return known;

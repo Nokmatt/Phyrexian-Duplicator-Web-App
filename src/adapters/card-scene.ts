@@ -2,7 +2,14 @@ import type { Card } from "../domain/card.ts";
 import { cardGroup } from "../domain/card-type.ts";
 import { CREATION_TYPES, type CreationType } from "../domain/creation.ts";
 import { isDoubleFaced } from "../domain/faces.ts";
-import { EMPTY_SCENE, isLongText, isShortText, SCENE_LIMITS, type Scene } from "../domain/scene.ts";
+import {
+  EMPTY_SCENE,
+  isLongText,
+  isShortText,
+  isWalker,
+  SCENE_LIMITS,
+  type Scene,
+} from "../domain/scene.ts";
 import { readCardDetails } from "./card-details.ts";
 import type { LookupOptions } from "./scryfall.ts";
 
@@ -34,7 +41,10 @@ async function readSide(
     // Une fenêtre basse couperait les têtes : on garde plutôt le haut de l'illustration.
     scene.art = { ...EMPTY_SCENE.art, y: -0.6 };
   }
-  scene.hasCrown = details?.isLegendary ?? false;
+  const walker = isWalker(scene);
+  // Un planeswalker n'a pas de couronne, et les coins noirs de son illustration sortent de la fenêtre.
+  if (walker) scene.art = { ...scene.art, zoom: 1.1 };
+  scene.hasCrown = !walker && (details?.isLegendary ?? false);
   scene.rarity = details?.rarity ?? "common";
   return {
     side: { scene, art: details?.art ?? null },

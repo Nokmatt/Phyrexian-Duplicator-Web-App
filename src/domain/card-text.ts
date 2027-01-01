@@ -22,6 +22,11 @@ export const printedText = (text: string) =>
 /** En français, guillemets et ponctuation double ne quittent jamais leur mot en fin de ligne. */
 const glued = (text: string) => text.replace(/« +/g, "«\u00a0").replace(/ +(?=[»:;!?])/g, "\u00a0");
 
+/** « +1 : », « −X: » ou « [0]: » au début d'une capacité de planeswalker. */
+const LOYALTY = /^\[?([+\-−–]?(?:\d{1,2}|X))\]?\s*:\s*/;
+export const hasLoyaltyCost = (text: string) =>
+  text.split(/\r?\n/).some((line) => LOYALTY.test(line.trim()));
+
 /** Interligne, et espace entre deux paragraphes, en proportion du corps. */
 const LINE = 1.08;
 const PARAGRAPH = 0.45;
@@ -39,8 +44,7 @@ export function readCardText(text: string, { italic = false, loyalty = false } =
     .filter((line) => line !== "")
     .map((written) => {
       const words: TextWord[] = [];
-      const [ability = "", cost = ""] =
-        (loyalty && /^\[?([+\-−–]?(?:\d{1,2}|X))\]?\s*:\s*/.exec(written)) || [];
+      const [ability = "", cost = ""] = (loyalty && LOYALTY.exec(written)) || [];
       const line = glued(written.slice(ability.length).replace(/^\* +/, "• "));
       if (cost) {
         const shown = cost.replace(/[-–]/, "−");

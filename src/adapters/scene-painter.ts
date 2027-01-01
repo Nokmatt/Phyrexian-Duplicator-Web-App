@@ -5,6 +5,7 @@ import {
   printedText,
   readCardText,
   type TextLine,
+  type TextWord,
 } from "../domain/card-text.ts";
 import { hexToRgb, type Layer } from "../domain/layers.ts";
 import { parseManaCost } from "../domain/mana.ts";
@@ -12,13 +13,14 @@ import {
   artCrop,
   type Box,
   hasLoyalty,
+  isWalker,
   type Rarity,
   readCost,
   SCENE_SIZE,
   type Scene,
   sceneBoxes,
 } from "../domain/scene.ts";
-import { frameOf } from "./card-frame.ts";
+import { costShield, frameOf, metal, WELL } from "./card-frame.ts";
 import { sitePath } from "./site-path.ts";
 
 /** Newsreader pour les règles, Philosopher pour les titres : libres (OFL), chargées avec l'éditeur. */
@@ -326,6 +328,7 @@ export function paintScene(
     box: Box,
     sizes: { max: number; min: number },
     align: "left" | "center" = "left",
+    color: string = ink,
   ) => {
     const fitted = fitText(
       (size) => {
@@ -336,7 +339,7 @@ export function paintScene(
       { ...sizes, step: 2 },
     );
     font(fitted.size, { title: true });
-    ctx.fillStyle = ink;
+    ctx.fillStyle = color;
     ctx.textAlign = align;
     ctx.textBaseline = "alphabetic";
     // Trop long, il dépasse : c'est visible, et l'écran le signale.
@@ -349,12 +352,84 @@ export function paintScene(
     ctx.fillText(text, 0, 0);
     // Un trait de la même encre épaissit la lettre, comme à l'impression.
     ctx.lineWidth = 1.6;
-    ctx.strokeStyle = ink;
+    ctx.strokeStyle = color;
     ctx.strokeText(text, 0, 0);
     ctx.restore();
     ctx.textAlign = "left";
     return fitted.fits;
   };
+
+  /** Les capacités d'un planeswalker : une bande par capacité, son coût pendu à gauche. */
+  function abilities(paragraphs: TextWord[][]): boolean {
+    const rows = paragraphs.map((words) => {
+      const cost = words[0]?.[0]?.loyalty ? words[0][0].text : null;
+      return { cost, words: cost ? words.slice(1) : words, left: cost ? 98 : MARGIN };
+    });
+    const room = text.height - (scene.stats ? 70 : 30);
+    const fitted = fitText(
+      (size) => {
+        const placed = rows.map((row) => {
+          const body = layoutText([row.words], size, text.width - row.left - MARGIN, measure);
+          return { ...row, ...body, height: Math.max(body.height, row.cost ? 108 : 0) };
+        });
+        return {
+          placed,
+          height: placed.reduce((sum, { height }) => sum + height + size * 0.3, 0),
+          overflows: placed.some(({ overflows }) => overflows),
+        };
+      },
+      room,
+      { max: 66, min: 44, step: 2 },
+    );
+    const { size, placed } = fitted;
+    // La place qui reste se partage entre les capacités.
+    const gap = size * 0.3 + Math.max(0, (room - fitted.height) / placed.length);
+    let top = text.y + 8;
+    for (const [index, { cost, lines: body, height, left }] of placed.entries()) {
+      const isLast = index === placed.length - 1;
+      const bottom = isLast ? text.y + text.height : top + height + gap;
+      if (index % 2 === 1) {
+        ctx.fillStyle = isFull ? "rgb(255 255 255 / 9%)" : "rgb(60 46 58 / 13%)";
+        ctx.fillRect(text.x, top, text.width, bottom - top);
+      }
+      const middle = top + (height + gap) / 2;
+      const tall = (body.at(-1)?.y ?? 0) + size * 1.08;
+      lines(body, text.x + left, middle - tall / 2, size);
+      if (cost) costBadge(cost, middle);
+      top += height + gap;
+    }
+    return fitted.fits;
+  }
+  function costBadge(cost: string, middle: number) {
+    const badge = { x: 76, y: middle - 54, width: 146, height: 108 };
+    const shape = costShield(badge, cost);
+    ctx.save();
+    ctx.shadowColor = "rgb(0 0 0 / 70%)";
+    ctx.shadowBlur = (14 * canvas.width) / SCENE_SIZE.width;
+    ctx.shadowOffsetY = (5 * canvas.width) / SCENE_SIZE.width;
+    metal(ctx, shape, badge);
+    ctx.restore();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = INK;
+    ctx.stroke(shape);
+    ctx.fillStyle = WELL;
+    ctx.fill(
+      costShield(
+        { x: badge.x + 11, y: badge.y + 11, width: badge.width - 22, height: badge.height - 22 },
+        cost,
+      ),
+    );
+    // Le chiffre se centre dans le corps de l'écusson, sans sa pointe.
+    const shift = cost.startsWith("+") ? 9 : cost.startsWith("−") ? -9 : 0;
+    font(62, { title: true });
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(cost, badge.x + badge.width / 2, middle + shift + 21);
+    ctx.textAlign = "left";
+    font(60);
+    ctx.fillStyle = ink;
+    ctx.fillText(":", badge.x + badge.width + 14, middle + 17);
+  }
 
   const { art: window, name, type, text, stats, credits } = sceneBoxes(scene);
   const whole = [0, 0, SCENE_SIZE.width, SCENE_SIZE.height] as const;
@@ -418,7 +493,29 @@ export function paintScene(
   const rules = readCardText(scene.rules, { loyalty: hasLoyalty(scene) });
   const flavor = readCardText(scene.flavor, { italic: true });
   let textFits = true;
-  if (rules.length + flavor.length > 0) {
+  /** Les lignes d'un texte, à partir de ce coin. */
+  const lines = (placed: TextLine[], left: number, from: number, size: number) => {
+    for (const { pieces, y } of placed)
+      for (const piece of pieces) {
+        const x = left + piece.x;
+        const baseline = from + y + size * 0.82;
+        if (piece.loyalty) {
+          shield(piece.text, x, baseline, size);
+          continue;
+        }
+        if (piece.symbol && assets.get(piece.text.toUpperCase())) {
+          symbol(piece.text, x + size * 0.03, baseline - size * 0.69, size * 0.8);
+          continue;
+        }
+        font(size, { italic: piece.italic });
+        ctx.fillStyle = ink;
+        ctx.fillText(piece.text, x, baseline);
+      }
+  };
+  if (isWalker(scene)) {
+    checkContrast(text);
+    textFits = abilities([...rules, ...flavor]);
+  } else if (rules.length + flavor.length > 0) {
     checkContrast(text);
     const width = text.width - 2 * MARGIN;
     const isUnderStats = scene.stats !== "" && stats.y < text.y + text.height;
@@ -441,25 +538,7 @@ export function paintScene(
     textFits = fitted.fits;
     const { size, top, bottom } = fitted;
     const start = text.y + 38 + Math.max(0, (room - fitted.height) / 2);
-    const lines = (placed: TextLine[], from: number) => {
-      for (const { pieces, y } of placed)
-        for (const piece of pieces) {
-          const x = text.x + MARGIN + piece.x;
-          const baseline = from + y + size * 0.82;
-          if (piece.loyalty) {
-            shield(piece.text, x, baseline, size);
-            continue;
-          }
-          if (piece.symbol && assets.get(piece.text.toUpperCase())) {
-            symbol(piece.text, x + size * 0.03, baseline - size * 0.69, size * 0.8);
-            continue;
-          }
-          font(size, { italic: piece.italic });
-          ctx.fillStyle = ink;
-          ctx.fillText(piece.text, x, baseline);
-        }
-    };
-    lines(top.lines, start);
+    lines(top.lines, text.x + MARGIN, start, size);
     if (gap) {
       // Un trait gravé, qui se perd aux deux bouts.
       const middle = Math.round(start + top.height + gap / 2);
@@ -476,7 +555,7 @@ export function paintScene(
       ctx.fillStyle = fade(isFull ? "rgb(0 0 0 / 55%)" : "rgb(255 255 255 / 80%)");
       ctx.fillRect(text.x + 40, middle + 3, text.width - 80, 3);
     }
-    lines(bottom.lines, start + top.height + gap);
+    lines(bottom.lines, text.x + MARGIN, start + top.height + gap, size);
   }
 
   let statsFit = true;
@@ -486,6 +565,7 @@ export function paintScene(
       { ...stats, x: stats.x + 16, width: stats.width - 32 },
       { max: 88, min: 44 },
       "center",
+      isWalker(scene) ? "#ffffff" : ink,
     );
   }
 

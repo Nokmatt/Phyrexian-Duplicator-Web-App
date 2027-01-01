@@ -15,6 +15,7 @@ import {
   EMPTY_SCENE,
   isLongText,
   isShortText,
+  isWalker,
   MIN_ZOOM,
   moveArt,
   readCost,
@@ -219,6 +220,18 @@ test("73 : peu de texte laisse la place à l'image, et aucun texte la lui laisse
   expect(some.text.y + some.text.height).toBe(SCENE_BOXES.text.y + SCENE_BOXES.text.height);
   expect(isShortText({ rules: "Vol", flavor: "" })).toBe(true);
   expect(isShortText({ rules: "Vol\nCélérité\nInitiative", flavor: "" })).toBe(false);
+});
+
+test("80 : un planeswalker laisse une marge à ses coûts, sauf en colonne", () => {
+  const walker = { layout: "framed", stats: "4", rules: "Vol\n+1 : Piochez." } as const;
+  expect(isWalker(walker)).toBe(true);
+  const { text, art, stats } = sceneBoxes(walker);
+  expect(text.x).toBeGreaterThan(art.x);
+  expect(text.x + text.width).toBe(art.x + art.width);
+  expect(stats.y + stats.height).toBeLessThan(SCENE_BOXES.credits.y + 40);
+  expect(isWalker({ ...walker, layout: "column" })).toBe(false);
+  expect(isWalker({ ...walker, rules: "Gagne +1 : non." })).toBe(false);
+  expect(isWalker({ ...walker, stats: "2/2" })).toBe(false);
 });
 
 test("69 : seul un texte long demande ce cadre", () => {

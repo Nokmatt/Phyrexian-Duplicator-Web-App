@@ -1,3 +1,4 @@
+import { hasLoyaltyCost } from "./card-text.ts";
 import type { Layer } from "./layers.ts";
 import { parseManaCost } from "./mana.ts";
 
@@ -122,7 +123,20 @@ const GIVEN = { longText: 400, shortText: -323 } as const;
 type Placed = Pick<Scene, "layout"> & Partial<Pick<Scene, "stats" | "rules" | "flavor">>;
 export const hasText = ({ rules = "", flavor = "" }: Partial<Pick<Scene, "rules" | "flavor">>) =>
   rules.trim() !== "" || flavor.trim() !== "";
+/** Un planeswalker : ses coûts pendent à gauche du texte, et sa loyauté a son propre écusson. */
+export const isWalker = ({ layout, stats = "", rules = "" }: Placed): boolean =>
+  layout !== "column" && !stats.includes("/") && hasLoyaltyCost(rules);
 export function sceneBoxes(scene: Placed): Record<keyof typeof SCENE_BOXES, Box> {
+  const boxes = placedBoxes(scene);
+  if (!isWalker(scene)) return boxes;
+  const { text } = boxes;
+  return {
+    ...boxes,
+    text: { ...text, x: text.x + 58, width: text.width - 58 },
+    stats: { x: 1196, y: 1838, width: 236, height: 152 },
+  };
+}
+function placedBoxes(scene: Placed): Record<keyof typeof SCENE_BOXES, Box> {
   const { layout, stats } = scene;
   const { art, type, text } = SCENE_BOXES;
   // Un type posé tout en bas laisse sa place à la force et à l'endurance.
