@@ -134,6 +134,8 @@ type DeckState = {
 
 /** Préparation en cours. Une nouvelle préparation annule la précédente. */
 let current: AbortController | null = null;
+/** Lecture d'un lien en cours. À part : un lien refusé n'arrête pas les cartes qui se préparent. */
+let linkReading: AbortController | null = null;
 
 /** Lignes dont l'édition a été choisie, par la personne ou par sa liste : elles ne changent plus. */
 const settledLines = new Set<number>();
@@ -197,6 +199,7 @@ function takeBetterPrinting({ card: searched, printings }: CardSearch) {
 /** Arrête la préparation ou la lecture en cours. */
 function stopReading() {
   current?.abort();
+  linkReading?.abort();
   useDeckStore.setState({ infoProgress: null, linkSite: null, linkError: null, tokenSearch: null });
 }
 
@@ -417,12 +420,12 @@ export const useDeckStore = create<DeckState>((set) => ({
   },
   setLink: (link) => set({ link, linkError: null }),
   readLink: async (link): Promise<boolean> => {
-    stopReading();
-    current = new AbortController();
-    const { signal } = current;
+    linkReading?.abort();
+    linkReading = new AbortController();
+    const { signal } = linkReading;
     const { site } = link;
     const before = useDeckStore.getState().text;
-    set({ linkSite: site });
+    set({ linkSite: site, linkError: null });
     let list: string;
     try {
       list = await readDeckLink(link, { signal });

@@ -656,6 +656,25 @@ test("40 E4+E5+E7 : un lien non lu reste dans le champ, et les cartes prêtes au
   }
 });
 
+test("111 E6 : un lien refusé n'arrête pas les cartes qui se préparent", async ({ page }) => {
+  await mockScryfall(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("https://api.scryfall.com/cards/**", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.route("https://json.edhrec.com/**", (route) => route.fulfill({ status: 403 }));
+  await prepare(page, "4 Sol Ring");
+  await linkField(page).fill("https://edhrec.com/commanders/atraxa");
+  await readLink(page).click();
+  await expect(page.getByRole("alert")).toContainText("EDHREC ne trouve pas ce deck");
+  answer();
+  await expect(status(page)).toHaveText("4 cartes prêtes");
+});
+
 test("52 : après un refus de Moxfield, la liste copiée se colle et se prépare d'un geste", async ({
   page,
   context,
