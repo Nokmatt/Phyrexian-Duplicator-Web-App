@@ -94,10 +94,15 @@ const PALETTES: Record<SceneColor, Palette> = {
   land: { light: "#b0987b", dark: "#574432", paper: "#f0e9df" },
 };
 const INK = "#19151c";
+const linear = (value: number) => ((value / 255 + 0.055) / 1.055) ** 2.4;
+const luminance = (red: number, green: number, blue: number) =>
+  0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
 
 export type PaintReport = {
   /** Faux : ce texte ne tient pas, même au plus petit corps lisible. */
   fits: { name: boolean; type: boolean; text: boolean; stats: boolean };
+  /** Faux : le texte se confond avec ce qu'il y a derrière. */
+  isReadable: boolean;
   /** Symboles écrits entre accolades mais sans dessin. */
   unknown: string[];
 };
@@ -189,6 +194,24 @@ export function paintScene(
     ctx.strokeStyle = palette.light;
     ctx.stroke();
   };
+  /** La clarté moyenne sous un texte, comparée à celle de l'encre (règle WCAG, grand texte : 3). */
+  let isReadable = true;
+  const checkContrast = ({ x, y, width, height }: Box) => {
+    // Un fond assez opaque suffit toujours : rien à mesurer.
+    if (scene.veil >= 70) return;
+    const scale = canvas.width / SCENE_SIZE.width;
+    const { data } = ctx.getImageData(x * scale, y * scale, width * scale, height * scale);
+    let sum = 0;
+    let count = 0;
+    for (let index = 0; index < data.length; index += 4 * 37) {
+      sum += luminance(data[index] ?? 0, data[index + 1] ?? 0, data[index + 2] ?? 0);
+      count += 1;
+    }
+    const behind = sum / count;
+    const written = isFull ? 1 : 0.008;
+    const ratio = (Math.max(behind, written) + 0.05) / (Math.min(behind, written) + 0.05);
+    if (ratio < 3) isReadable = false;
+  };
   /** Un texte sur une ligne, réduit pour tenir. */
   const line = (
     text: string,
@@ -259,6 +282,7 @@ export function paintScene(
 
   // En-tête : le coût à droite, le nom dans la place qui reste.
   panel(name, 30, palette.paper);
+  checkContrast(name);
   const cost = parseManaCost(readCost(scene.cost) ?? "") ?? [];
   const symbolSize = Math.min(76, 620 / Math.max(1, cost.length) - 6);
   const costWidth = cost.length * (symbolSize + 6);
@@ -278,6 +302,7 @@ export function paintScene(
   );
 
   panel(type, 26, palette.paper);
+  checkContrast(type);
   const typeFits = line(
     scene.typeText || labels.type,
     { ...type, x: type.x + 34, width: type.width - 68 },
@@ -290,6 +315,7 @@ export function paintScene(
   let textFits = true;
   if (!isFull || rules.length + flavor.length > 0) panel(text, 10, palette.paper);
   if (rules.length + flavor.length > 0) {
+    checkContrast(text);
     const width = text.width - 80;
     const room = text.height - (scene.stats ? 116 : 76);
     const gap = rules.length > 0 && flavor.length > 0 ? 46 : 0;
@@ -356,6 +382,7 @@ export function paintScene(
   ctx.textAlign = "left";
 
   return {
+    isReadable,
     fits: { name: nameFits, type: typeFits, text: textFits, stats: statsFit },
     unknown: [...assets].flatMap(([code, image]) => (image ? [] : [code])),
   };

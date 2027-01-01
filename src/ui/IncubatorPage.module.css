@@ -269,6 +269,13 @@
   outline-offset: 2px;
 }
 
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: start;
+}
+
 /* Ce que l'éditeur refait, et la sortie. */
 .target {
   display: flex;

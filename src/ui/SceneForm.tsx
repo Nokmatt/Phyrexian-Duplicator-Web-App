@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { type Arts, type Draft, readDraft, writeDraft } from "../adapters/creations.ts";
+import { type Arts, cardFile, type Draft, readDraft, writeDraft } from "../adapters/creations.ts";
 import {
   loadSceneAssets,
   type PaintReport,
@@ -29,6 +29,7 @@ import {
   type Scene,
 } from "../domain/scene.ts";
 import { useTexts } from "../i18n/language.ts";
+import { downloadFile } from "./download.ts";
 import styles from "./IncubatorPage.module.css";
 import type { SaveCard } from "./IncubatorPage.tsx";
 import { ActionIcon } from "./icons.tsx";
@@ -86,6 +87,9 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
   const [quantity, setQuantity] = useState("1");
   const canvas = useRef<HTMLCanvasElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const [draftState, setDraftState] = useState<"saved" | "failed" | "conflict">("saved");
+  const revision = useRef<string | undefined>(undefined);
+  const writing = useRef(Promise.resolve());
   const drag = useRef<{ x: number; y: number } | null>(null);
 
   const { type, back } = history.present;
@@ -102,6 +106,7 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
       .then((draft) => {
         if (!active) return;
         if (draft) {
+          revision.current = draft.revision;
           const before = startHistory(toWork(draft));
           // Une carte reprise passe devant le brouillon, et « Annuler » le rend.
           setHistory(initial ? settle(change(before, initial, "open")) : before);
@@ -118,12 +123,30 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
     if (isReading) return;
     const { present } = history;
     const isEmpty = present.scene === EMPTY_SCENE && !present.art && !present.back;
+    if (draftState === "conflict") return;
+    const draft = { scene: present.scene, type: present.type, ...sidesOf(present) };
     const timer = setTimeout(() => {
-      const draft = { scene: present.scene, type: present.type, ...sidesOf(present) };
-      writeDraft(isEmpty ? null : draft).catch(() => {});
+      // L'une après l'autre : chaque écriture part de la version de la précédente.
+      writing.current = writing.current.then(async () => {
+        const written = await writeDraft(isEmpty ? null : draft, revision.current).catch(
+          () => "failed" as const,
+        );
+        if (typeof written === "string") return setDraftState(written);
+        revision.current = written.revision;
+        setDraftState("saved");
+      });
     }, DRAFT_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [history, isReading]);
+  }, [history, isReading, draftState]);
+
+  /** Deux onglets ont modifié la même carte : la personne choisit, et « Annuler » rend l'autre choix. */
+  const settleConflict = async (takeOther: boolean) => {
+    const other = await readDraft().catch(() => null);
+    revision.current = other?.revision;
+    if (takeOther && other)
+      setHistory((now) => settle(change(settle(now), toWork(other), "other")));
+    setDraftState("saved");
+  };
 
   useEffect(() => {
     if (!art) return setLoaded(null);
@@ -215,23 +238,37 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
     setHistory(key === "y" || event.shiftKey ? redo : undo);
   };
 
-  const save = async (toDeck: boolean) => {
+  const render = async () => {
     const { present } = history;
     const sides: Side[] = [present, ...(present.back ? [present.back] : [])];
+    return {
+      images: await Promise.all(
+        sides.map((side) => renderScene(side.scene, side.art, { type: typeLabel, credit, notice })),
+      ),
+      scene: present.scene,
+      ...(present.back ? { back: present.back.scene } : {}),
+      arts: artsOf(present),
+    };
+  };
+
+  const exportCard = async () => {
+    try {
+      const { images, arts, ...scenes } = await render();
+      const name = scene.name.trim() || texts.types[type];
+      const typeLine = CREATION_TYPES[type];
+      downloadFile(await cardFile({ name, typeLine, ...scenes }, images, arts), `${name}.json`);
+      onFileError(false);
+    } catch {
+      onFileError(true);
+    }
+  };
+
+  const save = async (toDeck: boolean) => {
     const isSaved = await onSave({
-      name: present.scene.name,
+      name: history.present.scene.name,
       typeLine: CREATION_TYPES[type],
       quantity: toDeck ? quantity : null,
-      render: async () => ({
-        images: await Promise.all(
-          sides.map((side) =>
-            renderScene(side.scene, side.art, { type: typeLabel, credit, notice }),
-          ),
-        ),
-        scene: present.scene,
-        ...(present.back ? { back: present.back.scene } : {}),
-        arts: artsOf(present),
-      }),
+      render,
     });
     if (!isSaved) return;
     setHistory(startHistory(EMPTY));
@@ -302,7 +339,9 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
         )
       : []),
     ...(dpi !== null && dpi < LOW_DPI ? [t.warnings.blurry(dpi)] : []),
+    ...(report && !report.isReadable ? [t.warnings.contrast] : []),
     ...(failed ? [t.warnings.font] : []),
+    ...(draftState === "failed" ? [t.warnings.draft] : []),
   ];
 
   return (
@@ -359,7 +398,24 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
             <ActionIcon action="reset" />
             {t.empty}
           </button>
+          <button onClick={() => void exportCard()} title={t.exportHint} type="button">
+            <ActionIcon action="export" />
+            {t.export}
+          </button>
         </div>
+        {draftState === "conflict" && (
+          <div className={styles.warnings} role="alert">
+            <p>{t.conflict.text}</p>
+            <div className={styles.actions}>
+              <button onClick={() => void settleConflict(false)} type="button">
+                {t.conflict.keep}
+              </button>
+              <button onClick={() => void settleConflict(true)} type="button">
+                {t.conflict.take}
+              </button>
+            </div>
+          </div>
+        )}
         {warnings.length > 0 && (
           <ul aria-label={t.warnings.title} className={styles.warnings}>
             {warnings.map((warning) => (

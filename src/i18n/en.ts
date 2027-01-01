@@ -358,6 +358,7 @@ export const en: Texts = {
   incubator: {
     newCard: "Create your own card",
     modes: { draw: "Draw the card", image: "Start from an image" },
+    open: "Open a file",
     edit: (name) => `Edit ${name}`,
     remake: {
       reading: "Reading the card text…",
@@ -387,6 +388,13 @@ export const en: Texts = {
       loyaltyHint: "Loyalty ability: start the line with +1:, 0: or -2:.",
       face: "Face",
       addBack: "Add a back",
+      export: "Export",
+      exportHint: "A file to reopen here or on another device, with every setting",
+      conflict: {
+        text: "Another tab changed this card too. Which version do you want to keep?",
+        keep: "The one in this tab",
+        take: "The one in the other tab",
+      },
       removeBack: "Remove the back",
       rulesHint: "Symbols in braces: {T}, {2}, {R}. Italics between two stars: *word*.",
       chooseArt: "Choose the illustration",
@@ -423,6 +431,9 @@ export const en: Texts = {
         },
         blurry: (dpi) =>
           `Illustration at ${dpi} DPI: it will print blurry. Zoom out or use a larger image.`,
+        contrast: "The text is hard to read on this background. Raise the text background opacity.",
+        draft:
+          "The browser could not keep your draft, maybe for lack of space. Export your card before closing the page.",
         font: "The font or a symbol could not load. Check your connection, then reload the page.",
       },
     },
@@ -469,6 +480,7 @@ export const en: Texts = {
     removeConfirm: (name) => `Delete “${name}”? Decks that use it will lose its image.`,
     errors: {
       name: "Give the card a name.",
+      card: "This file holds no card exported from Incubator.",
       nameFormat: "This name cannot be written in a list: remove the brackets at the end.",
       image: "Choose the image of each face.",
       quantity: "The quantity goes from 1 to 500.",

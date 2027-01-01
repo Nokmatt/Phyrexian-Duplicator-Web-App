@@ -1,0 +1,13 @@
+# Fichiers venus d'ailleurs
+
+Une ligne par fichier ou famille. « À confirmer » : l'origine ou l'usage n'est pas encore établi par écrit.
+
+| Fichier                                             | Origine                                                | Licence ou usage                           |
+| --------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------ |
+| `public/fonts/eb-garamond*.woff2`                   | EB Garamond                                            | OFL 1.1, texte dans `public/fonts/OFL.txt` |
+| `public/mana/*.svg`                                 | Dessins des symboles de mana, servis par le site       | À confirmer                                |
+| `public/logos/*.webp`                               | Logos de Phyrexian Foundry, fournis par la personne    | Propres au projet                          |
+| `public/catalogues/jetons.json`                     | Liste d'adresses d'images publiées par Wizards         | Adresses seulement, aucune image           |
+| Cadres, écussons et symbole « engager » d'Incubator | Dessinés par le code (`src/adapters/scene-painter.ts`) | Propres au projet                          |
+
+Les visuels de cartes ne sont jamais dans le dépôt : ils viennent de Scryfall, de Gatherer ou de Wizards au moment de la préparation. Les images ajoutées par une personne restent dans son navigateur.

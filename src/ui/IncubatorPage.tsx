@@ -1,7 +1,7 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { readCardDetails } from "../adapters/card-details.ts";
-import { type Arts, readArts } from "../adapters/creations.ts";
+import { type Arts, importCreations, readArts } from "../adapters/creations.ts";
 import { useCreationsStore, useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { type RemakeRequest, useWorkshopStore } from "../app/workshop-store.ts";
@@ -26,7 +26,7 @@ import { RemoveCard } from "./RemoveCard.tsx";
 import { SceneForm } from "./SceneForm.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 
-type Reason = "name" | "nameFormat" | "image" | "quantity" | "storage" | "file";
+type Reason = "name" | "nameFormat" | "image" | "quantity" | "storage" | "file" | "card";
 type Message =
   | { kind: "error"; reason: Reason }
   | { kind: "added"; name: string; quantity: number }
@@ -57,6 +57,7 @@ export function IncubatorPage() {
     work: ComponentProps<typeof SceneForm>["initial"];
   }>({ key: "draft", work: null });
   const top = useRef<HTMLDivElement>(null);
+  const cardInput = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const request = useWorkshopStore((state) => state.request);
   /** La carte du deck se lit chez Scryfall avant d'ouvrir l'éditeur. */
@@ -200,6 +201,20 @@ export function IncubatorPage() {
     top.current?.scrollIntoView();
   };
 
+  /** Un fichier exporté depuis l'éditeur : la carte rejoint « Tes cartes » et s'ouvre. */
+  const openFile = async (file: File) => {
+    try {
+      const [id] = await importCreations([(await file.text()).trim()]);
+      await load();
+      const creation = useCreationsStore.getState().creations?.find((each) => each.id === id);
+      if (!creation) return setMessage({ kind: "error", reason: "card" });
+      await edit(creation);
+      setMessage({ kind: "kept", name: creation.name });
+    } catch {
+      setMessage({ kind: "error", reason: "storage" });
+    }
+  };
+
   const onFileError = (failed: boolean) =>
     setMessage(failed ? { kind: "error", reason: "file" } : null);
   const outcome = (
@@ -236,25 +251,43 @@ export function IncubatorPage() {
           </button>
         </div>
       ) : (
-        <fieldset className={styles.choices}>
-          <legend className={styles.srOnly}>{texts.newCard}</legend>
-          {(["draw", "image"] as const).map((each) => (
-            <label key={each}>
-              <input
-                checked={mode === each}
-                name="mode"
-                onChange={() => {
-                  setMode(each);
-                  setMessage(null);
-                  setEdited({ key: "draft", work: null });
-                }}
-                type="radio"
-              />
-              <ActionIcon action={each === "draw" ? "rename" : "fullArt"} />
-              {texts.modes[each]}
-            </label>
-          ))}
-        </fieldset>
+        <div className={styles.modes}>
+          <fieldset className={styles.choices}>
+            <legend className={styles.srOnly}>{texts.newCard}</legend>
+            {(["draw", "image"] as const).map((each) => (
+              <label key={each}>
+                <input
+                  checked={mode === each}
+                  name="mode"
+                  onChange={() => {
+                    setMode(each);
+                    setMessage(null);
+                    setEdited({ key: "draft", work: null });
+                  }}
+                  type="radio"
+                />
+                <ActionIcon action={each === "draw" ? "rename" : "fullArt"} />
+                {texts.modes[each]}
+              </label>
+            ))}
+          </fieldset>
+          <button onClick={() => cardInput.current?.click()} type="button">
+            <ActionIcon action="import" />
+            {texts.open}
+          </button>
+          <input
+            accept="application/json,.json"
+            aria-label={texts.open}
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void openFile(file);
+            }}
+            ref={cardInput}
+            type="file"
+          />
+        </div>
       )}
       {isReading ? (
         <LoadingBar label={texts.remake.reading} detail={texts.remake.reading} />

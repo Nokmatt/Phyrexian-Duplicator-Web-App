@@ -65,6 +65,8 @@ const Shared = v.object({
   backArt: v.optional(DataUrl),
 });
 const Draft = v.object({
+  /** Change à chaque écriture : un autre onglet a-t-il écrit entre-temps ? */
+  revision: v.optional(text(40)),
   scene: SceneSchema,
   type: text(30),
   art: v.optional(v.instance(Blob)),
@@ -138,18 +140,23 @@ async function write(stored: Stored): Promise<Creation> {
 /** Les illustrations d'origine, recto puis verso. Une clé absente : aucune image choisie. */
 export type Arts = { art?: Blob; backArt?: Blob };
 
+const newStored = (
+  creation: Pick<Creation, "name" | "typeLine" | "scene" | "back">,
+  images: Blob[],
+  arts: Arts = {},
+): Stored => ({
+  ...creation,
+  id: newCreationId(),
+  createdAt: new Date().toISOString(),
+  images,
+  ...arts,
+});
+
 export const saveCreation = (
   creation: Pick<Creation, "name" | "typeLine" | "scene" | "back">,
   images: Blob[],
   arts: Arts = {},
-): Promise<Creation> =>
-  write({
-    ...creation,
-    id: newCreationId(),
-    createdAt: new Date().toISOString(),
-    images,
-    ...arts,
-  });
+): Promise<Creation> => write(newStored(creation, images, arts));
 
 async function readOne(store: string, key: string): Promise<unknown> {
   const db = await open();
@@ -171,11 +178,30 @@ export async function readDraft(): Promise<Draft | null> {
   return parsed.success ? parsed.output : null;
 }
 
-/** `null` : la carte est finie, ou abandonnée. */
-export async function writeDraft(draft: Draft | null): Promise<void> {
+/**
+ * `null` : la carte est finie, ou abandonnée. `seen` est la dernière version lue ou écrite ici.
+ * Rend la nouvelle version, ou « conflict » si un autre onglet a écrit entre-temps : rien n'est perdu.
+ */
+export async function writeDraft(
+  draft: Draft | null,
+  seen: string | undefined,
+): Promise<{ revision: string | undefined } | "conflict"> {
   const db = await open();
-  await (draft ? db.put(DRAFTS, draft, DRAFT) : db.delete(DRAFTS, DRAFT));
-  db.close();
+  try {
+    const transaction = db.transaction(DRAFTS, "readwrite");
+    const now = v.safeParse(Draft, await transaction.store.get(DRAFT));
+    const isOther = now.success && now.output.revision !== seen;
+    // Finir sa carte ici ne jette pas celle de l'autre onglet.
+    if (isOther) return draft ? "conflict" : { revision: undefined };
+    const revision = draft ? newCreationId() : undefined;
+    await (draft
+      ? transaction.store.put({ ...draft, revision }, DRAFT)
+      : transaction.store.delete(DRAFT));
+    await transaction.done;
+    return { revision };
+  } finally {
+    db.close();
+  }
 }
 
 export async function deleteCreation(id: string): Promise<void> {
@@ -217,6 +243,20 @@ function fromDataUrl(url: string): Blob {
   return new Blob([bytes], { type: head.slice("data:".length) });
 }
 
+const toLine = async ({ images, art, backArt, ...info }: Stored) =>
+  JSON.stringify({
+    creation: {
+      ...info,
+      images: await Promise.all(images.map(toDataUrl)),
+      art: art && (await toDataUrl(art)),
+      backArt: backArt && (await toDataUrl(backArt)),
+    },
+  });
+
+/** La carte ouverte dans l'éditeur, en un fichier qui se rouvre ici ou ailleurs. */
+export const cardFile = (...[creation, images, arts]: Parameters<typeof saveCreation>) =>
+  toLine(newStored(creation, images, arts));
+
 /** Dans un fichier de deck, chaque création occupe une ligne après celle du deck. */
 const LINE_START = '\n{"creation":';
 
@@ -229,18 +269,7 @@ export async function withCreations(deckFile: string): Promise<string> {
   for (const id of ids) {
     const parsed = v.safeParse(Stored, await db.get(STORE, id as string));
     if (!parsed.success) continue;
-    const images = await Promise.all(parsed.output.images.map(toDataUrl));
-    const { art, backArt } = parsed.output;
-    lines.push(
-      JSON.stringify({
-        creation: {
-          ...parsed.output,
-          images,
-          art: art && (await toDataUrl(art)),
-          backArt: backArt && (await toDataUrl(backArt)),
-        },
-      }),
-    );
+    lines.push(await toLine(parsed.output));
   }
   db.close();
   return [deckFile, ...lines].join("\n");
@@ -253,8 +282,10 @@ export function splitDeckFile(text: string): { deck: string; creations: string[]
 }
 
 /** Range les créations d'un fichier. Une ligne abîmée est ignorée : sa carte n'aura pas d'image. */
-export async function importCreations(lines: string[]): Promise<void> {
-  if (lines.length === 0) return;
+/** Rend les numéros des créations reconnues, déjà présentes ou non. */
+export async function importCreations(lines: string[]): Promise<string[]> {
+  if (lines.length === 0) return [];
+  const ids: string[] = [];
   const known = new Set((await readCreations()).map(({ id }) => id));
   for (const line of lines) {
     let raw: unknown;
@@ -264,8 +295,10 @@ export async function importCreations(lines: string[]): Promise<void> {
       continue;
     }
     const parsed = v.safeParse(Shared, raw);
+    if (!parsed.success) continue;
+    ids.push(parsed.output.id);
     // Déjà là : un fichier venu d'ailleurs ne remplace jamais une création de la personne.
-    if (!parsed.success || known.has(parsed.output.id)) continue;
+    if (known.has(parsed.output.id)) continue;
     const { art, backArt, ...rest } = parsed.output;
     await write({
       ...rest,
@@ -274,4 +307,5 @@ export async function importCreations(lines: string[]): Promise<void> {
       ...(backArt ? { backArt: fromDataUrl(backArt) } : {}),
     });
   }
+  return ids;
 }

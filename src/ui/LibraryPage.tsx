@@ -18,6 +18,7 @@ import { useTexts } from "../i18n/language.ts";
 import arrange from "./ArrangeBar.module.css";
 import { Confirm, closeOnEscape, useBorrowedFocus } from "./Confirm.tsx";
 import { type DeckAction, DeckRow } from "./DeckRow.tsx";
+import { downloadFile } from "./download.ts";
 import { ActionIcon } from "./icons.tsx";
 import styles from "./LibraryPage.module.css";
 import { LoadingBar } from "./LoadingBar.tsx";
@@ -28,8 +29,6 @@ import { SectionHeading } from "./SectionHeading.tsx";
 const SEARCH_FROM = 6;
 /** Un deck seul tient en 3 Mo : le reste est pour les images des cartes de la personne. */
 const MAX_DECK_FILE_BYTES = 300_000_000;
-/** Délai laissé au navigateur pour lire le fichier avant de libérer sa mémoire. */
-const RELEASE_DELAY_MS = 10_000;
 
 type LoadState = LibrarySummary[] | "loading" | LibraryError;
 type Message = { kind: "done" | "error"; text: string } | null;
@@ -41,14 +40,6 @@ type Pending =
   | { kind: "open"; deck: LibraryDeck }
   | { kind: "overwrite"; name: string }
   | null;
-
-function download(name: string, text: string) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  link.download = `${name}.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), RELEASE_DELAY_MS);
-}
 
 export function LibraryPage() {
   const texts = useTexts().library;
@@ -135,7 +126,7 @@ export function LibraryPage() {
 
   async function exportDeck(id: string, deckName: string) {
     const result = await projectStore.exportDeck(id);
-    if (result.ok) download(deckName, await withCreations(result.text));
+    if (result.ok) downloadFile(await withCreations(result.text), `${deckName}.json`);
     else fail(result.reason);
   }
 

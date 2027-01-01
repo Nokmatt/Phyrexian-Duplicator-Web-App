@@ -4,6 +4,8 @@ import { PDFDocument } from "@cantoo/pdf-lib";
 import { expect, type Page, test } from "@playwright/test";
 
 const IMAGE = "tests/fixtures/card.png";
+/** L'illustration de la carte dessinée. */
+const ART = 'input[type=file][aria-label="Choisir l\'illustration"]';
 
 /** Aucune carte de ces essais n'existe chez Scryfall : le moindre appel est une erreur. */
 async function refuseNetwork(page: Page) {
@@ -257,7 +259,7 @@ test("55 E4 : l'illustration se déplace à la souris, et sa vraie netteté est 
 }) => {
   await refuseNetwork(page);
   await page.goto("/incubator");
-  await page.locator("input[type=file]").setInputFiles(IMAGE);
+  await page.locator(ART).setInputFiles(IMAGE);
   await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
   await expect(page.getByRole("list", { name: "À vérifier" })).toContainText("floue");
   await field(page, "Zoom").fill("2");
@@ -290,7 +292,7 @@ test("55 E5 : ce qui ne tient pas est signalé, jamais coupé en silence", async
 test("55 E6 : une carte gardée se reprend, et l'ancienne version reste", async ({ page }) => {
   await refuseNetwork(page);
   await draw(page);
-  await page.locator("input[type=file]").setInputFiles(IMAGE);
+  await page.locator(ART).setInputFiles(IMAGE);
   await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
   await page.getByRole("button", { name: "Garder sans l'ajouter" }).click();
   await expect(page.getByText("Chirurgienne gobeline est dans tes cartes.")).toBeVisible();
@@ -312,7 +314,7 @@ for (const width of [320, 1280])
     await page.setViewportSize({ width, height: 800 });
     await refuseNetwork(page);
     await draw(page);
-    await page.locator("input[type=file]").setInputFiles(IMAGE);
+    await page.locator(ART).setInputFiles(IMAGE);
     await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

@@ -311,6 +311,7 @@ export type Texts = {
   incubator: {
     newCard: string;
     modes: { draw: string; image: string };
+    open: string;
     edit: (name: string) => string;
     remake: Record<"reading" | "english" | "failed" | "moved" | "apply" | "cancel", string> & {
       target: (name: string) => string;
@@ -327,6 +328,9 @@ export type Texts = {
       loyaltyHint: string;
       face: string;
       addBack: string;
+      export: string;
+      exportHint: string;
+      conflict: { text: string; keep: string; take: string };
       removeBack: string;
       chooseArt: string;
       changeArt: string;
@@ -351,6 +355,8 @@ export type Texts = {
         tooLong: Record<"name" | "type" | "text" | "stats", string>;
         blurry: (dpi: number) => string;
         font: string;
+        contrast: string;
+        draft: string;
       };
     };
     image: string;
@@ -395,7 +401,10 @@ export type Texts = {
     addNamed: (name: string) => string;
     remove: (name: string) => string;
     removeConfirm: (name: string) => string;
-    errors: Record<"name" | "nameFormat" | "image" | "quantity" | "storage" | "file", string>;
+    errors: Record<
+      "name" | "nameFormat" | "image" | "quantity" | "storage" | "file" | "card",
+      string
+    >;
   };
   mana: { cost: (codes: string[]) => string; unknown: string };
   /** Panneau « Personnalisé » : réglages, aperçu et erreurs. */
@@ -824,6 +833,7 @@ export const fr = {
   incubator: {
     newCard: "Créer une carte à toi",
     modes: { draw: "Dessiner la carte", image: "Partir d'une image" },
+    open: "Ouvrir un fichier",
     edit: (name: string) => `Modifier ${name}`,
     remake: {
       reading: "Lecture du texte de la carte…",
@@ -854,6 +864,13 @@ export const fr = {
       loyaltyHint: "Capacité de loyauté : commence la ligne par +1 :, 0 : ou -2 :.",
       face: "Face",
       addBack: "Ajouter un verso",
+      export: "Exporter",
+      exportHint: "Un fichier à rouvrir ici ou sur un autre appareil, avec tous les réglages",
+      conflict: {
+        text: "Un autre onglet a modifié cette carte aussi. Quelle version veux-tu garder ?",
+        keep: "Celle de cet onglet",
+        take: "Celle de l'autre onglet",
+      },
       removeBack: "Retirer le verso",
       rulesHint: "Symboles entre accolades : {T}, {2}, {R}. Italique entre deux étoiles : *mot*.",
       chooseArt: "Choisir l'illustration",
@@ -890,6 +907,9 @@ export const fr = {
         },
         blurry: (dpi: number) =>
           `Illustration à ${dpi} DPI : elle sera floue à l'impression. Réduis le zoom ou prends une image plus grande.`,
+        contrast: "Le texte se lit mal sur ce fond. Augmente l'opacité des fonds de texte.",
+        draft:
+          "Le navigateur n'a pas pu garder ton brouillon, faute de place peut-être. Exporte ta carte avant de fermer la page.",
         font: "La police ou un symbole n'a pas pu se charger. Vérifie ta connexion, puis recharge la page.",
       },
     },
@@ -937,6 +957,7 @@ export const fr = {
       `Supprimer « ${name} » ? Les decks qui l'utilisent n'auront plus son image.`,
     errors: {
       name: "Donne un nom à la carte.",
+      card: "Ce fichier ne contient pas de carte exportée depuis Incubator.",
       nameFormat:
         "Ce nom ne peut pas s'écrire dans une liste : retire les crochets ou parenthèses de la fin.",
       image: "Choisis l'image de chaque face.",

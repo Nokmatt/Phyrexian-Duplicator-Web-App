@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
+const ART = 'input[type=file][aria-label="Choisir l\'illustration"]';
 const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
 const face = (page: Page, name: string) => page.getByText(name, { exact: true });
 
@@ -22,7 +23,7 @@ test("58 E1+E2 : recto et verso se dessinent, s'annulent, et entrent dans le dec
   await expect(field(page, "Nom")).toHaveValue("");
   await field(page, "Nom").fill("Loup de la lande");
   await field(page, "Force et endurance").fill("3/3");
-  await page.locator("input[type=file]").first().setInputFiles("tests/fixtures/card.jpg");
+  await page.locator(ART).setInputFiles("tests/fixtures/card.jpg");
   await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
 
   // Chaque face garde ses réglages et son illustration.
@@ -63,7 +64,7 @@ test("58 E3 : une carte à deux faces voyage avec le deck, et se reprend entièr
   await start(first);
   await first.getByRole("button", { name: "Ajouter un verso" }).click();
   await field(first, "Nom").fill("Loup de la lande");
-  await first.locator("input[type=file]").first().setInputFiles("tests/fixtures/card.jpg");
+  await first.locator(ART).setInputFiles("tests/fixtures/card.jpg");
   await expect(first.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
   await first.getByRole("button", { name: "Ajouter au deck", exact: true }).click();
   await expect(first.getByText("1 × Garde du bourg dans le deck.")).toBeVisible();
