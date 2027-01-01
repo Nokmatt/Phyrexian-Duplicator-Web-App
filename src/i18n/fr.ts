@@ -312,6 +312,31 @@ export type Texts = {
     newCard: string;
     modes: { draw: string; image: string };
     open: string;
+    layers: Record<
+      | "title"
+      | "addText"
+      | "addImage"
+      | "sample"
+      | "visible"
+      | "hidden"
+      | "locked"
+      | "unlocked"
+      | "lockedHint"
+      | "outline"
+      | "up"
+      | "down"
+      | "copy"
+      | "reset"
+      | "remove",
+      string
+    > & {
+      full: (count: number) => string;
+      kinds: { text: string; image: string };
+      hide: (name: string) => string;
+      lock: (name: string) => string;
+      fields: Record<"text" | "color" | "opacity" | "size" | "x" | "y" | "angle", string>;
+      channels: { red: string; green: string; blue: string };
+    };
     edit: (name: string) => string;
     remake: Record<"reading" | "english" | "failed" | "moved" | "apply" | "cancel", string> & {
       target: (name: string) => string;
@@ -832,6 +857,37 @@ export const fr = {
   },
   incubator: {
     newCard: "Créer une carte à toi",
+    layers: {
+      title: "Calques",
+      addText: "Ajouter un texte",
+      addImage: "Poser une image",
+      sample: "Ton texte",
+      full: (count: number) => `${count} calques au plus par face.`,
+      kinds: { text: "Texte vide", image: "Image" },
+      hide: (name: string) => `Masquer ${name}`,
+      lock: (name: string) => `Verrouiller ${name}`,
+      visible: "Visible",
+      hidden: "Masqué",
+      locked: "Verrouillé",
+      unlocked: "Modifiable",
+      lockedHint: "Ce calque est verrouillé. Ouvre le cadenas pour le modifier.",
+      outline: "Contour",
+      up: "Vers l'avant",
+      down: "Vers l'arrière",
+      copy: "Dupliquer",
+      reset: "Réglages de départ",
+      remove: "Retirer",
+      fields: {
+        text: "Texte du calque",
+        color: "Couleur du texte",
+        opacity: "Opacité",
+        size: "Taille",
+        x: "Position horizontale",
+        y: "Position verticale",
+        angle: "Angle",
+      },
+      channels: { red: "Rouge", green: "Vert", blue: "Bleu" },
+    },
     modes: { draw: "Dessiner la carte", image: "Partir d'une image" },
     open: "Ouvrir un fichier",
     edit: (name: string) => `Modifier ${name}`,

@@ -1,7 +1,11 @@
 import { create } from "zustand";
-import { deleteCreation, readCreations, saveCreation, shownUrl } from "../adapters/creations.ts";
+import { shownUrl } from "../adapters/creation-urls.ts";
+import type { saveCreation } from "../adapters/creations.ts";
 import { isCreationUrl } from "../domain/card.ts";
 import type { Creation } from "../domain/creation.ts";
+
+/** Chargé à la première carte à soi : le premier écran n'en a pas besoin. */
+const adapter = () => import("../adapters/creations.ts");
 
 type CreationsState = {
   /** `null` tant qu'elles ne sont pas lues. */
@@ -18,18 +22,18 @@ export const useCreationsStore = create<CreationsState>()((set, get) => ({
   unavailable: false,
   load: async () => {
     try {
-      set({ creations: await readCreations(), unavailable: false });
+      set({ creations: await (await adapter()).readCreations(), unavailable: false });
     } catch {
       set({ creations: [], unavailable: true });
     }
   },
   add: async (...creation) => {
-    const saved = await saveCreation(...creation);
+    const saved = await (await adapter()).saveCreation(...creation);
     set({ creations: [saved, ...(get().creations ?? [])] });
     return saved;
   },
   remove: async (id) => {
-    await deleteCreation(id);
+    await (await adapter()).deleteCreation(id);
     set({ creations: (get().creations ?? []).filter((each) => each.id !== id) });
   },
 }));

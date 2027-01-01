@@ -16,6 +16,7 @@ import {
 } from "../adapters/scene-painter.ts";
 import { CREATION_TYPES, type CreationType } from "../domain/creation.ts";
 import { change, redo, settle, startHistory, undo } from "../domain/history.ts";
+import { changeLayer, placeLayer } from "../domain/layers.ts";
 import { LOW_DPI, printDpi } from "../domain/resolution.ts";
 import {
   artResolution,
@@ -33,6 +34,8 @@ import { downloadFile } from "./download.ts";
 import styles from "./IncubatorPage.module.css";
 import type { SaveCard } from "./IncubatorPage.tsx";
 import { ActionIcon } from "./icons.tsx";
+import { LayerPanel } from "./LayerPanel.tsx";
+import { Range } from "./Range.tsx";
 import { SaveBar } from "./SaveBar.tsx";
 import { TypeSelect } from "./TypeSelect.tsx";
 
@@ -85,6 +88,8 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
   const [report, setReport] = useState<PaintReport | null>(null);
   const [failed, setFailed] = useState(false);
   const [quantity, setQuantity] = useState("1");
+  /** Le calque ouvert : c'est lui que le doigt déplace. */
+  const [layer, setLayer] = useState<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [draftState, setDraftState] = useState<"saved" | "failed" | "conflict">("saved");
@@ -211,15 +216,20 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
 
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const from = drag.current;
-    if (!from || !bitmap) return;
+    if (!from) return;
     const scale = SCENE_SIZE.width / event.currentTarget.clientWidth;
     const dx = (event.clientX - from.x) * scale;
     const dy = (event.clientY - from.y) * scale;
     drag.current = { x: event.clientX, y: event.clientY };
-    updateSide(
-      (side) => ({ scene: { ...side.scene, art: moveArt(bitmap, side.scene, dx, dy) } }),
-      "drag",
-    );
+    if (held) {
+      const { id, x, y } = held;
+      const layers = changeLayer(scene.layers, id, placeLayer(x + dx, y + dy));
+      updateSide((side) => ({ scene: { ...side.scene, layers } }), "drag");
+    } else if (bitmap)
+      updateSide(
+        (side) => ({ scene: { ...side.scene, art: moveArt(bitmap, side.scene, dx, dy) } }),
+        "drag",
+      );
   };
   const endDrag = () => {
     drag.current = null;
@@ -307,27 +317,20 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
   const range = (
     label: string,
     value: number,
-    [min, max, step]: [number, number, number],
+    steps: [number, number, number],
     onChange: (value: number) => void,
     shown: string,
   ) => (
-    <label className={styles.range}>
-      <span>{label}</span>
-      <input
-        aria-label={label}
-        aria-valuetext={shown}
-        max={max}
-        min={min}
-        onBlur={finish}
-        onChange={(event) => onChange(Number(event.target.value))}
-        onPointerUp={finish}
-        step={step}
-        type="range"
-        value={value}
-      />
-      <span className={styles.value}>{shown}</span>
-    </label>
+    <Range
+      label={label}
+      onChange={onChange}
+      onFinish={finish}
+      range={steps}
+      shown={shown}
+      value={value}
+    />
   );
+  const held = scene.layers.find(({ id, isLocked }) => id === layer && !isLocked);
 
   const dpi = bitmap ? printDpi(artResolution(bitmap, scene)) : null;
   const warnings = [
@@ -358,11 +361,11 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
         <canvas
           aria-label={t.preview(scene.name)}
           className={styles.canvas}
-          data-draggable={bitmap ? true : undefined}
+          data-draggable={bitmap || held ? true : undefined}
           height={SCENE_SIZE.height * PREVIEW}
           onPointerCancel={endDrag}
           onPointerDown={(event) => {
-            if (!bitmap) return;
+            if (!bitmap && !held) return;
             event.currentTarget.setPointerCapture(event.pointerId);
             drag.current = { x: event.clientX, y: event.clientY };
           }}
@@ -581,6 +584,17 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
           {input("artist")}
           {input("stats", type === "planeswalkers" || type === "battles" ? "4" : "3/3")}
         </div>
+        <LayerPanel
+          key={face}
+          layers={scene.layers}
+          onChange={(layers, gesture) =>
+            updateSide((side) => ({ scene: { ...side.scene, layers } }), gesture)
+          }
+          onFileError={onFileError}
+          onFinish={finish}
+          onSelect={setLayer}
+          selected={layer}
+        />
         <SaveBar
           isBusy={isBusy}
           onKeep={() => void save(false)}

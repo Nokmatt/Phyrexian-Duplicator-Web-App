@@ -1,6 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { importCreations, splitDeckFile, withCreations } from "../adapters/creations.ts";
 import { projectStore } from "../adapters/project-store.ts";
 import { sitePath } from "../adapters/site-path.ts";
 import { useCreationsStore } from "../app/creations-store.ts";
@@ -126,7 +125,11 @@ export function LibraryPage() {
 
   async function exportDeck(id: string, deckName: string) {
     const result = await projectStore.exportDeck(id);
-    if (result.ok) downloadFile(await withCreations(result.text), `${deckName}.json`);
+    if (result.ok)
+      downloadFile(
+        await (await import("../adapters/creations.ts")).withCreations(result.text),
+        `${deckName}.json`,
+      );
     else fail(result.reason);
   }
 
@@ -138,6 +141,7 @@ export function LibraryPage() {
     } catch {
       return fail("invalid");
     }
+    const { importCreations, splitDeckFile } = await import("../adapters/creations.ts");
     const { deck, creations } = splitDeckFile(text);
     const result = await projectStore.importDeck(deck, texts.copyWord);
     if (result.ok) {

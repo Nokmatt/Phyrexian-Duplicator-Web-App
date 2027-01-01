@@ -1,0 +1,116 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
+const slider = (page: Page, name: string) => page.getByRole("slider", { name });
+const canvas = (page: Page) => page.getByRole("img", { name: /^Aperçu/ });
+/** La couleur d'un point de la carte, en unités de la scène. */
+const pixel = (page: Page, x: number, y: number) =>
+  canvas(page).evaluate(
+    (each, [left, top]) =>
+      [
+        ...((each as HTMLCanvasElement)
+          .getContext("2d")
+          ?.getImageData((left ?? 0) / 2, (top ?? 0) / 2, 1, 1).data ?? []),
+      ]
+        .slice(0, 3)
+        .join(),
+    [x, y],
+  );
+
+async function start(page: Page) {
+  await page.route(/scryfall\.(com|io)|\/aide\//, (route) =>
+    route.fulfill({ status: 404, json: {} }),
+  );
+  await page.goto("/incubator");
+  await field(page, "Nom").fill("Essai");
+}
+
+test("60 E1+E2 : un texte se pose, se colore en HEX ou RVB, s'annule et revient", async ({
+  page,
+}) => {
+  await start(page);
+  await button(page, "Ajouter un texte").click();
+  await field(page, "Texte du calque").fill("█");
+  await slider(page, "Taille").fill("400");
+  await field(page, "HEX").fill("#00ff00");
+  await expect(field(page, "Vert")).toHaveValue("255");
+  await expect.poll(() => pixel(page, 750, 690)).toBe("0,255,0");
+  await field(page, "Rouge").fill("255");
+  await expect(field(page, "HEX")).toHaveValue("#ffff00");
+  await expect.poll(() => pixel(page, 750, 690)).toBe("255,255,0");
+
+  await button(page, "Masquer █").click();
+  await expect.poll(() => pixel(page, 750, 690)).not.toBe("255,255,0");
+  await button(page, "Annuler").click();
+  await expect.poll(() => pixel(page, 750, 690)).toBe("255,255,0");
+
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect.poll(() => pixel(page, 750, 690)).toBe("255,255,0");
+});
+
+test("60 E3 : une image se pose, passe devant ou derrière, et se déplace à la souris", async ({
+  page,
+}) => {
+  await start(page);
+  const red = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#f00"/></svg>`;
+  const png = await page.evaluate(async (svg) => {
+    const image = new Image();
+    image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    await image.decode();
+    const sheet = document.createElement("canvas");
+    sheet.width = 200;
+    sheet.height = 200;
+    sheet.getContext("2d")?.drawImage(image, 0, 0);
+    return sheet.toDataURL("image/png").split(",")[1] ?? "";
+  }, red);
+  await page.locator('input[type=file][aria-label="Poser une image"]').setInputFiles({
+    name: "carre.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png, "base64"),
+  });
+  const isRed = async (x: number, y: number) => {
+    const [r = 0, g = 0, b = 0] = (await pixel(page, x, y)).split(",").map(Number);
+    return r > 230 && g < 30 && b < 30;
+  };
+  await expect.poll(() => isRed(750, 690)).toBe(true);
+
+  const box = await canvas(page).boundingBox();
+  if (!box) throw new Error("aperçu absent");
+  const at = (x: number, y: number) =>
+    [box.x + (x / 1500) * box.width, box.y + (y / 2100) * box.height] as const;
+  await page.mouse.move(...at(750, 690));
+  await page.mouse.down();
+  await page.mouse.move(...at(750, 1400), { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => isRed(750, 1400)).toBe(true);
+  expect(await isRed(750, 690)).toBe(false);
+
+  // Verrouillé, il ne bouge plus et ne se retire plus.
+  await button(page, "Verrouiller carre").click();
+  await expect(button(page, "Retirer")).toBeDisabled();
+  await button(page, "Verrouiller carre").click();
+
+  await button(page, "Ajouter un texte").click();
+  await field(page, "Texte du calque").fill("█");
+  await slider(page, "Position verticale").fill("1400");
+  await expect.poll(() => isRed(750, 1400)).toBe(false);
+  await button(page, "Vers l'arrière").click();
+  await expect.poll(() => isRed(750, 1400)).toBe(true);
+});
+
+for (const width of [320, 1280])
+  test(`60 E4 : les calques tiennent à ${width} px, sans défaut d'accessibilité`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: 800 });
+    await start(page);
+    await button(page, "Ajouter un texte").click();
+    await field(page, "Texte du calque").fill("Un texte bien plus long que la place offerte ici");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  });

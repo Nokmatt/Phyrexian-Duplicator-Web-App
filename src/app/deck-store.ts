@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { findInfo, lacksInfo } from "../adapters/card-info.ts";
-import { readCreations } from "../adapters/creations.ts";
 import { DeckLinkError, type DeckLinkReason, readDeckLink } from "../adapters/deck-links.ts";
 import { findDeckTokens } from "../adapters/deck-tokens.ts";
 import { forgetImageSizes } from "../adapters/image-size.ts";
@@ -454,7 +453,8 @@ export const useDeckStore = create<DeckState>((set) => ({
     const wanted = added.filter((line) => !isCreation(line));
     const own = added.filter(isCreation);
     try {
-      const creations = own.length > 0 ? await readCreations() : [];
+      const creations =
+        own.length > 0 ? await (await import("../adapters/creations.ts")).readCreations() : [];
       const { results } =
         wanted.length > 0
           ? await findCards(await Promise.all(wanted.map(toRequest)), {

@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import type { PrintPage } from "../domain/sheet.ts";
-import { readableUrl } from "./creations.ts";
+import { readableUrl } from "./creation-urls.ts";
 
 const WorkerMessage = v.variant("type", [
   v.object({

@@ -143,6 +143,13 @@ const ACTIONS = {
   /** Deux feuilles dos à dos, puis une règle. */
   duplex: "M4.5 5.5h6v13h-6zM13.5 5.5h6v13h-6zM12 3.5v17",
   ruler: "M3.5 8.5h17v7h-17zM7.5 8.5v3M12 8.5v4M16.5 8.5v3",
+  /** Un œil, puis le même barré ; un cadenas fermé, puis ouvert. */
+  visible: "M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 9.5a2.5 2.5 0 1 0 .01 0z",
+  hidden: "M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 9.5a2.5 2.5 0 1 0 .01 0zM4.5 4l15 16",
+  lock: "M6 10.5h12v9H6zM8.5 10.5v-3a3.5 3.5 0 0 1 7 0v3M12 14v2.5",
+  unlock: "M6 10.5h12v9H6zM8.5 10.5v-3a3.5 3.5 0 0 1 6.8-1.2M12 14v2.5",
+  up: "M12 19V5m-5.5 5.5L12 5l5.5 5.5",
+  down: "M12 5v14m-5.5-5.5L12 19l5.5-5.5",
   /** Une feuille et une flèche vers le bas : un fichier moins lourd. */
   light: "M6 3.5h8l4 4v13H6zM12 9v7M9.5 13.5l2.5 2.5 2.5-2.5",
 } as const;

@@ -1,3 +1,4 @@
+import type { Layer } from "./layers.ts";
 import { parseManaCost } from "./mana.ts";
 
 /** Une carte dessinée par la personne, décrite sans aucun pixel : l'écran et le PDF la dessinent pareil. */
@@ -17,6 +18,8 @@ export type Scene = {
   veil: number;
   /** Agrandissement de l'illustration, puis sa position : 0 au centre, −1 et 1 aux bords. */
   art: { zoom: number; x: number; y: number };
+  /** Textes et images posés par-dessus, du fond vers le dessus. */
+  layers: Layer[];
 };
 
 export const SCENE_COLORS = [
@@ -44,6 +47,7 @@ export const EMPTY_SCENE: Scene = {
   artist: "",
   veil: 85,
   art: { zoom: 1, x: 0, y: 0 },
+  layers: [],
 };
 export const MAX_ZOOM = 4;
 /** Longueurs admises, pour l'écran comme pour un fichier importé. */

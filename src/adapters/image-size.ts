@@ -1,6 +1,6 @@
 import { CARD_IMAGE_ORIGIN } from "../domain/card.ts";
 import type { ImageSize } from "../domain/resolution.ts";
-import { readableUrl } from "./creations.ts";
+import { readableUrl } from "./creation-urls.ts";
 
 /** Un fichier PNG donne sa taille dans ses 24 premiers octets : l'image entière reste où elle est. */
 const PNG_HEADER = 24;

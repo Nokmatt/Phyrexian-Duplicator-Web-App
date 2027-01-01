@@ -1,6 +1,5 @@
 import { openDB } from "idb";
 import * as v from "valibot";
-import { isCreationUrl } from "../domain/card.ts";
 import {
   CREATION_ID,
   type Creation,
@@ -8,7 +7,9 @@ import {
   isWritableName,
   MAX_CREATION_NAME,
 } from "../domain/creation.ts";
+import { HEX, LAYER_LIMITS, LAYER_SIZES, MAX_LAYERS } from "../domain/layers.ts";
 import { MAX_ZOOM, SCENE_COLORS, SCENE_LIMITS } from "../domain/scene.ts";
+import { forget, showAs, shownUrl } from "./creation-urls.ts";
 
 /** À part des decks : effacer l'un ne touche pas l'autre. */
 const DB_NAME = "phyrexian-foundry-creations";
@@ -21,6 +22,35 @@ const MAX_IMAGE_CHARS = 30_000_000;
 
 const text = (limit: number) => v.pipe(v.string(), v.maxLength(limit));
 const between = (min: number, max: number) => v.pipe(v.number(), v.minValue(min), v.maxValue(max));
+const Placed = {
+  id: v.pipe(v.string(), v.regex(CREATION_ID)),
+  x: between(0, 1500),
+  y: between(0, 2100),
+  angle: between(-180, 180),
+  opacity: between(0, 100),
+  isHidden: v.boolean(),
+  isLocked: v.boolean(),
+};
+const LayerSchema = v.variant("kind", [
+  v.object({
+    ...Placed,
+    kind: v.literal("text"),
+    text: text(LAYER_LIMITS.text),
+    color: v.pipe(v.string(), v.regex(HEX)),
+    hasOutline: v.boolean(),
+    size: between(...LAYER_SIZES.text),
+  }),
+  v.object({
+    ...Placed,
+    kind: v.literal("image"),
+    name: text(LAYER_LIMITS.name),
+    image: v.pipe(
+      text(LAYER_LIMITS.image),
+      v.regex(/^data:image\/(?:png|webp);base64,[A-Za-z0-9+/=]+$/),
+    ),
+    size: between(...LAYER_SIZES.image),
+  }),
+]);
 const SceneSchema = v.object({
   version: v.literal(1),
   layout: v.picklist(["framed", "fullArt"]),
@@ -34,6 +64,8 @@ const SceneSchema = v.object({
   artist: text(SCENE_LIMITS.artist),
   veil: between(0, 100),
   art: v.object({ zoom: between(1, MAX_ZOOM), x: between(-1, 1), y: between(-1, 1) }),
+  /** Absents des cartes gardées avant les calques. */
+  layers: v.optional(v.pipe(v.array(LayerSchema), v.maxLength(MAX_LAYERS)), []),
 });
 
 const Info = {
@@ -83,13 +115,10 @@ const open = () =>
     },
   });
 
-/** Adresses des images déjà lues, pour l'écran et pour le PDF. */
-const urls = new Map<string, string>();
-
 function keep({ id, name, typeLine, createdAt, images, scene, back }: Stored): Creation {
   for (const [face, image] of images.entries()) {
     const key = creationUrl(id, face);
-    if (!urls.has(key)) urls.set(key, URL.createObjectURL(image));
+    if (!shownUrl(key)) showAs(key, URL.createObjectURL(image));
   }
   return {
     id,
@@ -210,23 +239,8 @@ export async function deleteCreation(id: string): Promise<void> {
   db.close();
   reading = null;
   for (const face of [0, 1]) {
-    const url = urls.get(creationUrl(id, face));
-    if (url) URL.revokeObjectURL(url);
-    urls.delete(creationUrl(id, face));
+    forget(creationUrl(id, face));
   }
-}
-
-/** L'adresse à donner au navigateur. Absente : la création a été supprimée, ou n'est pas encore lue. */
-export const shownUrl = (url: string): string | undefined =>
-  isCreationUrl(url) ? urls.get(url) : url;
-
-/** La même, après avoir lu les créations si besoin. */
-export async function readableUrl(url: string): Promise<string> {
-  if (!isCreationUrl(url)) return url;
-  if (!urls.has(url)) await readCreations();
-  const shown = urls.get(url);
-  if (!shown) throw new Error("Création introuvable");
-  return shown;
 }
 
 const toDataUrl = (image: Blob) =>

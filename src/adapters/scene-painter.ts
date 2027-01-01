@@ -6,6 +6,7 @@ import {
   readCardText,
   type TextLine,
 } from "../domain/card-text.ts";
+import { hexToRgb, type Layer } from "../domain/layers.ts";
 import { parseManaCost } from "../domain/mana.ts";
 import {
   artBox,
@@ -64,20 +65,36 @@ async function readSymbol(code: string): Promise<HTMLImageElement | null> {
 
 export type SceneAssets = ReadonlyMap<string, HTMLImageElement | null>;
 
-/** Tout ce qu'il faut pour dessiner cette scène : polices et symboles. */
+const pictures = new Map<string, Promise<HTMLImageElement>>();
+async function readPicture(source: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  return image;
+}
+
+/** Tout ce qu'il faut pour dessiner cette scène : polices, symboles et images posées. */
 export async function loadSceneAssets(scene: Scene): Promise<SceneAssets> {
   await loadFonts();
   const text = `${readCost(scene.cost) ?? ""}${scene.rules}${scene.flavor}`.toUpperCase();
   const codes = [...new Set(text.match(/\{[^{}\s]{1,8}\}/g) ?? [])];
+  const placed = scene.layers.flatMap((layer) => (layer.kind === "image" ? [layer.image] : []));
+  // Une image retirée de la carte ne reste pas en mémoire.
+  for (const source of pictures.keys()) if (!placed.includes(source)) pictures.delete(source);
   return new Map(
-    await Promise.all(
-      codes.map(async (code) => {
+    await Promise.all([
+      ...placed.map(async (source) => {
+        const loading = pictures.get(source) ?? readPicture(source);
+        pictures.set(source, loading);
+        return [source, await loading] as const;
+      }),
+      ...codes.map(async (code) => {
         const loading = symbols.get(code) ?? readSymbol(code);
         symbols.set(code, loading);
         loading.catch(() => symbols.delete(code));
         return [code, await loading] as const;
       }),
-    ),
+    ]),
   );
 }
 
@@ -374,6 +391,43 @@ export function paintScene(
     );
   }
 
+  const place = (layer: Layer) => {
+    ctx.save();
+    ctx.globalAlpha = layer.opacity / 100;
+    ctx.translate(layer.x, layer.y);
+    ctx.rotate((layer.angle * Math.PI) / 180);
+    if (layer.kind === "image") {
+      const image = assets.get(layer.image);
+      if (image) {
+        const height = (layer.size * image.naturalHeight) / image.naturalWidth;
+        ctx.drawImage(image, -layer.size / 2, -height / 2, layer.size, height);
+      }
+    } else {
+      const rows = printedText(layer.text).split("\n");
+      font(layer.size, { weight: 700 });
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = Math.max(4, layer.size * 0.09);
+      // Le contour prend le ton opposé : le texte se lit sur toute illustration.
+      ctx.strokeStyle = luminance(...hexToRgb(layer.color)) > 0.35 ? "#0b090d" : "#ffffff";
+      ctx.fillStyle = layer.color;
+      for (const [index, row] of rows.entries()) {
+        const y = (index - (rows.length - 1) / 2) * layer.size * 1.1;
+        if (layer.hasOutline) ctx.strokeText(row, 0, y);
+        ctx.fillText(row, 0, y);
+      }
+    }
+    ctx.restore();
+  };
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
+  ctx.clip();
+  for (const layer of scene.layers) if (!layer.isHidden) place(layer);
+  ctx.restore();
+
+  // La mention reste au-dessus de tout ce que la personne pose.
   ctx.fillStyle = "#d8d2cc";
   font(40);
   ctx.fillText(scene.artist ? `${labels.credit} ${scene.artist}` : "", credits.x, credits.y + 36);
