@@ -1,6 +1,6 @@
 import type { Card } from "./card.ts";
 import { MAX_DECKLIST_LINE_CHARS, parseDecklist } from "./decklist.ts";
-import { isDoubleFaced, mixFaces, type OnlyFace } from "./faces.ts";
+import { faceOrigin, isDoubleFaced, mixFaces, type OnlyFace } from "./faces.ts";
 import { readCost } from "./mana.ts";
 import type { Scene } from "./scene.ts";
 
@@ -55,7 +55,7 @@ export const isCreation = ({ set }: { set?: string | undefined }) => set === CRE
 export const isInvented = ({ id, oracleId }: Pick<Card, "id" | "oracleId">) =>
   oracleId === `${CREATION_SET}:${id}`;
 
-const creationFaces = ({ id, name: main, faces, scene, back }: Creation) =>
+export const remadeFaces = ({ id, name: main, faces, scene, back }: Creation) =>
   Array.from({ length: faces }, (_, face) => {
     const url = creationUrl(id, face);
     const name = (face === 1 && back?.name.trim()) || main;
@@ -66,7 +66,7 @@ const creationFaces = ({ id, name: main, faces, scene, back }: Creation) =>
 
 /** Le visuel refait d'une carte du deck, face par face : ses règles et ses éditions restent les siennes. */
 export function remakeFace(card: Card, creation: Creation, face: OnlyFace): Card {
-  const [drawn] = creationFaces(creation);
+  const [drawn] = remadeFaces(creation);
   if (!drawn) return card;
   const { back: _back, lowRes: _lowRes, ...rest } = card;
   const remade: Card = {
@@ -80,6 +80,43 @@ export function remakeFace(card: Card, creation: Creation, face: OnlyFace): Card
   return face === 0 ? mixFaces(remade, card) : mixFaces(card, remade);
 }
 
+/** Une création proposée pour une carte du deck, et la face qu'elle y remplace. */
+export type Remade = { creation: Creation; face: OnlyFace };
+
+const sameName = (a: string, b: string | undefined) =>
+  b !== undefined && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Les créations faites pour cette carte. Les plus anciennes n'ont pas de lien : leur nom le dit,
+ * ou leur présence sur un des exemplaires (`used`).
+ */
+export function remadesOf(
+  card: Card,
+  creations: readonly Creation[],
+  used: readonly Card[],
+): Remade[] {
+  const sides = isDoubleFaced(card) ? ([0, 1] as const) : ([0] as const);
+  return creations.flatMap((creation) => {
+    const { id, name, of } = creation;
+    const isOf = (face: OnlyFace) =>
+      used.some((each) => faceOrigin(each, face).id === id) ||
+      (of
+        ? of.oracleId === card.oracleId && of.face === face
+        : sameName(name, card.faces[face]?.name) || (face === 0 && sameName(name, card.name)));
+    const face = sides.find(isOf);
+    return face === undefined ? [] : [{ creation, face }];
+  });
+}
+
+/** `isWhole` : toute la carte est visée, un verso dessiné avec le recto vient donc aussi. */
+export function applyRemade(card: Card, { creation, face }: Remade, isWhole: boolean): Card {
+  const remade = remakeFace(card, creation, face);
+  if (!isWhole || creation.faces === 1 || !isDoubleFaced(card)) return remade;
+  const { back: _back, ...rest } = remade;
+  const { id } = creation;
+  return { ...rest, id, set: CREATION_SET, number: id, faces: remadeFaces(creation) };
+}
+
 export function creationCard(creation: Creation): Card {
   const { id, name, typeLine } = creation;
   return {
@@ -90,7 +127,7 @@ export function creationCard(creation: Creation): Card {
     number: id,
     lang: "fr",
     typeLine,
-    faces: creationFaces(creation),
+    faces: remadeFaces(creation),
   };
 }
 

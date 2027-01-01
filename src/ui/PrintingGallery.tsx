@@ -1,13 +1,14 @@
 import { useRouter } from "@tanstack/react-router";
 import { type CSSProperties, useDeferredValue, useEffect, useRef, useState } from "react";
-import { useShownUrl } from "../app/creations-store.ts";
+import { sitePath } from "../adapters/site-path.ts";
+import { useCreationsStore, useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { isRead, printingsKey } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import { useWorkshopStore } from "../app/workshop-store.ts";
 import type { Card, CardFace } from "../domain/card.ts";
 import { cardOfCopy } from "../domain/copies.ts";
-import { isCreation } from "../domain/creation.ts";
+import { applyRemade, isCreation, type Remade, remadesOf } from "../domain/creation.ts";
 import type { FaceOrigin, OnlyFace } from "../domain/faces.ts";
 import { faceOrigin, isDoubleFaced, mixFaces, printedFaces } from "../domain/faces.ts";
 import {
@@ -26,6 +27,7 @@ import { ImageQuality } from "./ImageQuality.tsx";
 import { CloseIcon, DiceIcon, RemoveCardIcon, ResizeIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
 import { useLowDpi } from "./low-dpi.ts";
+import { OwnThumbs } from "./OwnThumbs.tsx";
 import { PrintingFiltersPanel } from "./PrintingFilters.tsx";
 import styles from "./PrintingGallery.module.css";
 import { RemoveCard } from "./RemoveCard.tsx";
@@ -88,6 +90,11 @@ export function PrintingGallery({
   const copies = Array.from({ length: quantity }, (_, index) => index);
   /** Le visuel de chaque exemplaire. */
   const copyCards = copies.map((index) => (entry && cardOfCopy(entry, index)) ?? card);
+  const creations = useCreationsStore((state) => state.creations);
+  /** Ses propres visuels : toujours là, quels que soient les filtres des sites. */
+  const own = remadesOf(card, creations ?? [], [...copyCards, ...(before ?? [])]).filter(
+    ({ face }) => view === null || view === face,
+  );
   const isSame = copyCards.every(({ id }) => id === copyCards[0]?.id);
   /** Le tirage visé par la vue : celui de la carte entière, ou de la face regardée. */
   const viewedId = (each: Card) => (view === null ? each.id : faceOrigin(each, view).id);
@@ -159,6 +166,10 @@ export function PrintingGallery({
 
   useEffect(() => printingsQueue.request(card), [card]);
 
+  useEffect(() => {
+    if (!useCreationsStore.getState().creations) void useCreationsStore.getState().load();
+  }, []);
+
   const retry = () => {
     setAttempt((value) => value + 1);
     printingsQueue.retryCard(card);
@@ -189,6 +200,12 @@ export function PrintingGallery({
       ),
     );
   };
+  const pickOwn = (remade: Remade) =>
+    choose(
+      copyCards.map((each, index) =>
+        copy === null || copy === index ? applyRemade(each, remade, view === null) : each,
+      ),
+    );
   /** Un autre visuel pour l'exemplaire visé, de préférence un que la carte n'utilise pas encore. */
   const pickRandom = () => {
     const used = new Set(copyCards.map(viewedId));
@@ -268,16 +285,17 @@ export function PrintingGallery({
     </>
   );
 
+  const total = printings.length + own.length;
   const status =
     searching && printings.length === 0
       ? gallery.loading
       : activeFilters > 0
-        ? gallery.filtered(visible.length, printings.length, searching)
+        ? gallery.filtered(visible.length + own.length, total, searching)
         : searching
-          ? gallery.partial(printings.length)
-          : printings.length <= 1 && search.scryfall.status !== "failed"
+          ? gallery.partial(total)
+          : total <= 1 && search.scryfall.status !== "failed"
             ? gallery.noOther
-            : gallery.complete(printings.length);
+            : gallery.complete(total);
 
   return (
     <dialog
@@ -474,6 +492,16 @@ export function PrintingGallery({
             <p className={styles.absent}>{gallery.filters.none}</p>
           )}
           <div aria-label={gallery.thumbnails} className={styles.thumbs} role="radiogroup">
+            <OwnThumbs
+              isChosen={({ creation, face }) =>
+                (copy === null ? copyCards : [current]).every(
+                  (each) => faceOrigin(each, face).id === creation.id,
+                )
+              }
+              onPick={pickOwn}
+              remades={own}
+              shownUrl={shownUrl}
+            />
             {visible.map((printing, index) => {
               const face = printing.card.faces[view ?? 0];
               if (!face) return null;
@@ -556,7 +584,8 @@ export function PrintingGallery({
             <span aria-hidden="true">‹</span>
           </button>
         )}
-        <button onClick={remake} title={gallery.remakeHint} type="button">
+        <button className={styles.remake} onClick={remake} title={gallery.remakeHint} type="button">
+          <img alt="" height={18} src={sitePath("logos/incubator.webp")} width={18} />
           {gallery.remake}
         </button>
         <button

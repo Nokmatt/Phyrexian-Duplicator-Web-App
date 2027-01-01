@@ -140,16 +140,28 @@ test("56 E1+E2 : une carte du deck se refait avec son texte français, puis repr
   await expect.poll(() => source(page, "Anneau solaire")).toMatch(/^blob:/);
   await expect(page.getByLabel(/Quantité/).first()).toHaveValue("2");
 
-  // La carte finie ne revient pas comme un brouillon.
+  // La carte finie ne revient pas comme un brouillon, et elle est dans « Tes cartes ».
   await page.getByRole("link", { name: "Incubator" }).click();
+  await expect(page.getByRole("heading", { name: "Anneau solaire" })).toBeVisible();
   await expect(field(page, "Nom")).toHaveValue("");
   await page.getByRole("link", { name: "Duplicator", exact: true }).click();
 
   // La carte garde ses éditions : on peut revenir au visuel d'origine.
   await page.getByRole("button", { name: "Agrandir Anneau solaire" }).click();
+  const own = dialog.getByRole("radio", { name: "Carte à toi : Anneau solaire" });
+  await expect(own).toBeChecked();
   await dialog.getByRole("radio", { name: /CMM 1/ }).check();
+  await expect(own).not.toBeChecked();
   await page.keyboard.press("Escape");
   await expect.poll(() => source(page, "Sol Ring")).toContain("sol-en");
+
+  // 88 : même après un rechargement, le visuel refait reste proposé parmi ceux de sa carte.
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Agrandir Sol Ring" }).click();
+  await own.check();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => source(page, "Anneau solaire")).toMatch(/^blob:/);
 });
 
 test("56 E3 : sans texte français imprimé, l'écran le dit et garde l'anglais", async ({ page }) => {
@@ -184,6 +196,12 @@ test("56 E5 : le verso se refait seul, le recto garde son visuel", async ({ page
   await expect.poll(() => source(page, "Wolf")).toMatch(/^blob:/);
   expect(await source(page, "Man")).toContain("/man.jpg");
   await expect(page.getByText("ISD 5 · EN / Carte à toi")).toBeVisible();
+  // 88 : ce verso n'est proposé que pour le verso.
+  await page.getByRole("button", { name: "Agrandir Man" }).first().click();
+  const own = dialog.getByRole("radio", { name: "Carte à toi : Wolf" });
+  await expect(own).toBeChecked();
+  await dialog.getByRole("button", { name: "Face 1" }).click();
+  await expect(own).toHaveCount(0);
 });
 
 test("56 E6 : si la liste a changé, le visuel va dans tes cartes et rien d'autre ne bouge", async ({

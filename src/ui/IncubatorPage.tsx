@@ -159,8 +159,16 @@ export function IncubatorPage() {
     setBusy(true);
     try {
       const { images, scene, back, arts } = await render();
+      const oracleId = request?.card?.oracleId;
+      const of = oracleId ? { oracleId, face: request.face } : undefined;
       const creation = await add(
-        { name: written, typeLine, ...(scene && { scene }), ...(back && { back }) },
+        {
+          name: written,
+          typeLine,
+          ...(scene && { scene }),
+          ...(back && { back }),
+          ...(of && { of }),
+        },
         images,
         arts,
       );

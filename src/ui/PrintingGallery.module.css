@@ -290,6 +290,12 @@
   font-size: 1.25rem;
 }
 
+.remake {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
 /* Discret, et tout au bout : il ne se confond pas avec le bouton principal. */
 .remove {
   display: grid;
