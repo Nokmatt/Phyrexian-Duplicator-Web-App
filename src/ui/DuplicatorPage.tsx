@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import type { FormEvent } from "react";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { canReadMoxfield } from "../adapters/deck-links.ts";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
 import { isPrinted, printedEntries } from "../app/pdf-store.ts";
 import { deckProgress } from "../app/printings-queue.ts";
@@ -13,7 +14,7 @@ import { type CardGroup, cardGroup } from "../domain/card-type.ts";
 import { cardOfCopy, printRuns } from "../domain/copies.ts";
 import { csvToDeckList, readDeckFile } from "../domain/deck-file.ts";
 import { isDeckPreview, parseDeckLink } from "../domain/deck-link.ts";
-import { type DeckProblem, misreadLine } from "../domain/decklist.ts";
+import { type DeckProblem, misreadLine, parseDecklist } from "../domain/decklist.ts";
 import { hasBlurryFace } from "../domain/faces.ts";
 import { NO_FILTERS } from "../domain/printing.ts";
 import { isPrintGroup } from "../domain/project.ts";
@@ -28,6 +29,7 @@ import styles from "./DuplicatorPage.module.css";
 import { ExportPanel } from "./ExportPanel.tsx";
 import { ActionIcon, ListIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
+import { MoxfieldCopy, moxfieldUrl } from "./MoxfieldCopy.tsx";
 import { RemoveCard } from "./RemoveCard.tsx";
 import { SaveAlerts } from "./SaveStatus.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
@@ -78,12 +80,23 @@ export function DuplicatorPage() {
 /** Le deck gardé revient en général en moins d'un dixième de seconde. Au-delà de ce délai, on n'attend plus. */
 const READING_LIMIT_MS = 3_000;
 
+/** L'état de l'aide est déjà demandé quand le lien est collé. Au-delà, le navigateur bloquerait l'onglet. */
+const MOXFIELD_LIMIT_MS = 1_000;
+
 /** `isReading` : le deck gardé revient. Écrire à ce moment mélangerait les deux textes. */
 function DeckForm({ isReading }: { isReading: boolean }) {
   const texts = useTexts().duplicator;
   const { text, setText, prepare, status, listOpen, reset } = useDeckStore();
   const { link, setLink, readLink, linkSite, linkError } = useDeckStore();
   const [linkProblem, setLinkProblem] = useState<"unknown" | "preview" | null>(null);
+  /** Le deck ouvert sur Moxfield, dont la liste copiée est attendue. */
+  const [openedDeck, setOpenedDeck] = useState<string | null>(null);
+  const [copiedCount, setCopiedCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (copiedCount === null) return;
+    const timer = setTimeout(() => setCopiedCount(null), 6_000);
+    return () => clearTimeout(timer);
+  }, [copiedCount]);
   const { tokenSearch, addTokens } = useDeckStore();
   const hasCards = useDeckStore(({ entries }) => entries.some(({ card }) => card));
   const isChanged = useDeckStore(isListChanged);
@@ -100,11 +113,23 @@ function DeckForm({ isReading }: { isReading: boolean }) {
     setFileError(null);
     setFileLoaded(false);
     setLinkProblem(null);
+    setOpenedDeck(null);
   };
   const openLink = async () => {
     forgetFile();
     const deck = parseDeckLink(link);
     if (!deck) return setLinkProblem(isDeckPreview(link) ? "preview" : "unknown");
+    if (deck.site === "moxfield") {
+      const isLate = new Promise<false>((resolve) =>
+        setTimeout(() => resolve(false), MOXFIELD_LIMIT_MS),
+      );
+      if (!(await Promise.race([canReadMoxfield(), isLate]))) {
+        setLink(link);
+        setOpenedDeck(deck.id);
+        window.open(moxfieldUrl(deck.id), "_blank", "noopener,noreferrer");
+        return;
+      }
+    }
     const before = text;
     if ((await readLink(deck)) && before.trim() !== "") setPreviousText(before);
   };
@@ -118,16 +143,14 @@ function DeckForm({ isReading }: { isReading: boolean }) {
   // Moxfield refuse souvent : la même solution vaut pour tous ses échecs.
   const isMoxfieldRefused = linkError?.site === "moxfield" && linkError.reason !== "missing";
   const refused = isMoxfieldRefused ? parseDeckLink(link) : null;
-  const pasteList = async () => {
-    const pasted = await navigator.clipboard.readText().catch(() => "");
-    if (pasted.trim() && !parseDeckLink(pasted)) {
-      setText(pasted);
-      void prepare(pasted);
-    } else {
-      // Presse-papiers vide ou interdit : le lien est sélectionné, prêt à être remplacé.
-      listField.current?.focus();
-      listField.current?.select();
-    }
+  const toCopy = openedDeck ?? (refused?.site === "moxfield" ? refused.id : null);
+  const takeList = (list: string) => {
+    forgetFile();
+    setLink(link);
+    if (text.trim() !== "" && text !== list) setPreviousText(text);
+    setCopiedCount(totalQuantity(parseDecklist(list).entries.map(({ quantity }) => quantity)));
+    setText(list);
+    void prepare(list);
   };
 
   const loadFile = async (file: File) => {
@@ -163,7 +186,9 @@ function DeckForm({ isReading }: { isReading: boolean }) {
           maxLength={300}
           onChange={(event) => {
             setLinkProblem(null);
+            setOpenedDeck(null);
             setLink(event.target.value);
+            if (parseDeckLink(event.target.value)?.site === "moxfield") void canReadMoxfield();
           }}
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
@@ -193,24 +218,28 @@ function DeckForm({ isReading }: { isReading: boolean }) {
         </p>
       )}
       {linkSite && <LinkProgress site={linkSite} />}
-      {linkError && (
+      {linkError && !isMoxfieldRefused && (
         <p className={styles.error} role="alert">
-          {isMoxfieldRefused
-            ? texts.link.moxfield
-            : texts.link.errors[linkError.reason](SITE_NAMES[linkError.site])}
+          {texts.link.errors[linkError.reason](SITE_NAMES[linkError.site])}
         </p>
       )}
-      {isMoxfieldRefused && (
-        <div className={styles.fileRow}>
-          {refused?.site === "moxfield" && (
-            <a href={`https://moxfield.com/decks/${refused.id}`} rel="noreferrer" target="_blank">
-              {texts.link.openMoxfield}
-            </a>
-          )}
-          <button onClick={() => void pasteList()} type="button">
-            {texts.link.paste}
-          </button>
-        </div>
+      {toCopy && (
+        <MoxfieldCopy
+          id={toCopy}
+          isWaiting={openedDeck !== null}
+          onList={takeList}
+          onManual={() => {
+            // Le texte de la liste est choisi, prêt à être remplacé.
+            listField.current?.focus();
+            listField.current?.select();
+          }}
+          onOpen={() => setOpenedDeck(toCopy)}
+        />
+      )}
+      {copiedCount !== null && (
+        <p aria-live="polite" className={styles.toast}>
+          <strong>{texts.link.copied}</strong> {texts.link.copiedCount(copiedCount)}
+        </p>
       )}
       <label className={styles.label} htmlFor="deck-list">
         {texts.listLabel}

@@ -69,6 +69,8 @@
 
 .form {
   display: grid;
+  /* Le champ du lien se resserre avec la colonne. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   align-content: start;
 }
@@ -106,6 +108,21 @@
 .status {
   margin: 0;
   color: var(--text-muted);
+}
+
+.toast {
+  position: fixed;
+  z-index: 20;
+  inset-inline: 1rem;
+  bottom: 1.5rem;
+  width: fit-content;
+  max-width: 24rem;
+  margin: 0 auto;
+  padding: 0.75rem 1.125rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 45%);
 }
 
 .linkRow {

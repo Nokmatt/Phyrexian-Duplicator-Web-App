@@ -428,6 +428,14 @@ export function createAide(options: AideOptions): import("node:http").Server {
         sendJson(res, 400, { erreur: "image" });
         return;
       }
+      if (path === "/aide/deck/moxfield") {
+        // Le site sait ainsi, avant le clic, s'il doit plutôt ouvrir Moxfield dans un onglet.
+        const lecture = Boolean(
+          options.publicHost ? options.moxfieldKey : options.pythonApp || options.moxfieldKey,
+        );
+        sendJson(res, 200, { lecture });
+        return;
+      }
       const deck = DECKS.flatMap(({ pattern, url: address }) => {
         const id = pattern.exec(path)?.[1];
         return id === undefined ? [] : [{ id, url: address(id) }];

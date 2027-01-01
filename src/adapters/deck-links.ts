@@ -120,6 +120,18 @@ function readEdhrec(body: unknown): ListedCard[] {
   ];
 }
 
+let moxfieldAnswer: Promise<boolean> | null = null;
+/** L'aide peut-elle lire Moxfield ? Oui avec sa clé, ou avec l'application Python du PC. */
+export function canReadMoxfield(send: typeof fetch = fetch): Promise<boolean> {
+  moxfieldAnswer ??= send(aidePath("deck/moxfield"), { signal: AbortSignal.timeout(TIMEOUT_MS) })
+    .then(async (response) => response.ok && (await response.json()).lecture === true)
+    .catch(() => {
+      moxfieldAnswer = null;
+      return false;
+    });
+  return moxfieldAnswer;
+}
+
 const READERS = { archidekt: readArchidekt, moxfield: readMoxfield, edhrec: readEdhrec };
 
 /** Lit un deck public et l'écrit comme une liste. EDHREC se lit sans l'aide locale. */

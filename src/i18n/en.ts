@@ -67,9 +67,15 @@ export const en: Texts = {
       reading: (site) => `${site} · reading the deck`,
       waking: (site) => `${site} · reading the deck, up to a minute for the first link`,
       moxfield:
-        "Moxfield does not let this site read its decks yet. On Moxfield, open “More”, then “Export”, copy the list and come back to paste it here.",
+        "Moxfield does not let this site read its decks yet. In its tab, open “More”, then “Export”, and copy the list: when you come back, it lands here by itself.",
       openMoxfield: "Open the deck on Moxfield",
       paste: "Paste the list",
+      copied: "Deck list copied",
+      copiedCount: (count) => (count > 1 ? `${count} cards` : `${count} card`),
+      pasteProblems: {
+        denied: "Your browser is waiting for a click: press “Paste the list”.",
+        notDeck: "No new list to paste. Copy it on Moxfield, then come back here.",
+      },
       errors: {
         helper: (site) =>
           `The server that reads ${site} links cannot be reached. Copy the list from the site and paste it here.`,

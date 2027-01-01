@@ -81,6 +81,9 @@ export type Texts = {
       moxfield: string;
       openMoxfield: string;
       paste: string;
+      copied: string;
+      copiedCount: (count: number) => string;
+      pasteProblems: Record<"denied" | "notDeck", string>;
       errors: Record<
         "helper" | "missing" | "refused" | "down" | "malformed",
         (site: string) => string
@@ -467,9 +470,15 @@ export const fr = {
       reading: (site: string) => `${site} · lecture du deck`,
       waking: (site: string) => `${site} · lecture du deck, jusqu'à une minute au premier lien`,
       moxfield:
-        "Moxfield ne laisse pas encore ce site lire ses decks. Sur Moxfield, ouvre « More », puis « Export », copie la liste et reviens la coller ici.",
+        "Moxfield ne laisse pas encore ce site lire ses decks. Dans son onglet, ouvre « More », puis « Export », et copie la liste : à ton retour, elle se pose ici toute seule.",
       openMoxfield: "Ouvrir le deck sur Moxfield",
       paste: "Coller la liste",
+      copied: "Deck list copiée",
+      copiedCount: (count: number) => (count > 1 ? `${count} cartes` : `${count} carte`),
+      pasteProblems: {
+        denied: "Ton navigateur attend un clic : appuie sur « Coller la liste ».",
+        notDeck: "Pas de nouvelle liste à coller. Copie-la sur Moxfield, puis reviens ici.",
+      },
       errors: {
         helper: (site: string) =>
           `Le serveur qui lit les liens ${site} n'est pas joignable. Copie la liste depuis le site et colle-la ici.`,

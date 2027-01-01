@@ -3,6 +3,7 @@ import { DeckLinkError, readDeckLink } from "../src/adapters/deck-links.ts";
 import {
   type DeckLink,
   isDeckPreview,
+  looksLikeDeck,
   parseDeckLink,
   writeDecklist,
 } from "../src/domain/deck-link.ts";
@@ -53,6 +54,18 @@ describe("lien de deck (40)", () => {
       expect(parseDeckLink(`https://edhrec.com/${page}/atraxa-praetors-voice?x=1`)).toEqual(EDHREC);
     expect(isDeckPreview("https://edhrec.com/deckpreview/kh0rElJiTJH-Q8qEmDayYw")).toBe(true);
     expect(isDeckPreview("https://edhrec.com/commanders/atraxa-praetors-voice")).toBe(false);
+  });
+
+  it("112 E3 : seul un texte fait de lignes de cartes passe pour une liste", () => {
+    for (const text of ["1 Sol Ring", "Deck\n4x Opt (THB) 1 *F*\n2 Island\n\nSideboard\n1 Shock"])
+      expect(looksLikeDeck(text)).toBe(true);
+    for (const text of [
+      "",
+      "https://moxfield.com/decks/a",
+      "Bonjour\n2 pains\nmerci",
+      "2027-01-01",
+    ])
+      expect(looksLikeDeck(text)).toBe(false);
   });
 
   it("E1 : une liste, un lien dans une liste ou un autre site ne sont pas des liens de deck", () => {

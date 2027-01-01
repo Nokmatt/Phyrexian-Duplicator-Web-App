@@ -635,8 +635,10 @@ test("111 : le lien a son champ, l'ancienne liste se reprend, un lien inconnu se
 
 test("40 E4+E5+E7 : un lien non lu reste dans le champ, et les cartes prêtes aussi", async ({
   page,
+  context,
 }) => {
   await mockScryfall(page);
+  await context.route("https://moxfield.com/**", (route) => route.fulfill({ body: "Moxfield" }));
   await page.route("**/aide/etat", (route) => route.fulfill({ status: 404 }));
   await prepare(page, "4 Sol Ring");
   await expect(status(page)).toHaveText("4 cartes prêtes");
@@ -645,7 +647,7 @@ test("40 E4+E5+E7 : un lien non lu reste dans le champ, et les cartes prêtes au
       "https://archidekt.com/decks/42",
       "Le serveur qui lit les liens Archidekt n'est pas joignable",
     ],
-    ["https://moxfield.com/decks/abcDEF_123", "Sur Moxfield, ouvre « More », puis « Export »"],
+    ["https://moxfield.com/decks/abcDEF_123", "Dans son onglet, ouvre « More », puis « Export »"],
   ] as const) {
     await linkField(page).fill(link);
     await readLink(page).click();
@@ -687,6 +689,7 @@ test("52 : après un refus de Moxfield, la liste copiée se colle et se prépare
   await mockScryfall(page);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.route("**/aide/etat", (route) => route.fulfill({ json: { app: "aide", version: 1 } }));
+  await page.route("**/aide/deck/moxfield", (route) => route.fulfill({ json: { lecture: true } }));
   await page.route("**/aide/deck/moxfield/abcDEF_123", (route) =>
     route.fulfill({ status: 403, json: { erreur: "refus" } }),
   );
@@ -707,4 +710,67 @@ test("52 : après un refus de Moxfield, la liste copiée se colle et se prépare
   await expect(list(page)).toHaveValue("4 Sol Ring");
   await expect(status(page)).toHaveText("4 cartes prêtes");
   await expect(paste).toHaveCount(0);
+});
+
+test("112 : un lien Moxfield s'ouvre dans un onglet, et la liste copiée se pose au retour", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "Seul Chromium laisse un essai écrire dans le presse-papiers.",
+  );
+  await mockScryfall(page);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await context.route("https://moxfield.com/**", (route) => route.fulfill({ body: "Moxfield" }));
+  await page.route("**/aide/deck/moxfield", (route) => route.fulfill({ json: { lecture: false } }));
+  await prepare(page, "1 Island");
+  await linkField(page).fill("https://moxfield.com/decks/abcDEF_123");
+  const opened = context.waitForEvent("page");
+  await readLink(page).click();
+  const tab = await opened;
+  expect(tab.url()).toBe("https://moxfield.com/decks/abcDEF_123");
+  await tab.close();
+
+  const comeBack = async (copied: string) => {
+    await page.evaluate((text) => navigator.clipboard.writeText(text), copied);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  };
+  await comeBack("Bonjour,\nà demain");
+  await expect(page.getByText("Pas de nouvelle liste à coller.")).toBeVisible();
+  await expect(list(page)).toHaveValue("1 Island");
+
+  await comeBack("1 Sol Ring\n3 Island");
+  await expect(page.getByText("Deck list copiée 4 cartes")).toBeVisible();
+  await expect(list(page)).toHaveValue("1 Sol Ring\n3 Island");
+  await expect(status(page)).toHaveText("4 cartes prêtes");
+  await expect(page.getByRole("button", { name: "Coller la liste" })).toHaveCount(0);
+
+  // Une fois posée, plus rien ne lit le presse-papiers.
+  await comeBack("7 Sol Ring");
+  await expect(list(page)).toHaveValue("1 Sol Ring\n3 Island");
+  await page.getByRole("button", { name: "Reprendre l'ancienne liste" }).click();
+  await expect(list(page)).toHaveValue("1 Island");
+});
+
+test("112 E4 : sans accès au presse-papiers, l'écran demande un clic", async ({
+  page,
+  context,
+}) => {
+  await mockScryfall(page);
+  await context.route("https://moxfield.com/**", (route) => route.fulfill({ body: "Moxfield" }));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { readText: () => Promise.reject(new Error("refus")) },
+    });
+  });
+  await page.goto("/");
+  await linkField(page).fill("https://moxfield.com/decks/abcDEF_123");
+  await readLink(page).click();
+  await expect(page.getByRole("button", { name: "Coller la liste" })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("Ton navigateur attend un clic")).toBeVisible();
+  await page.getByRole("button", { name: "Coller la liste" }).click();
+  await expect(list(page)).toBeFocused();
 });

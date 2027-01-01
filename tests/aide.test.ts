@@ -766,6 +766,25 @@ test("111 E5 : la clé ne part que vers Moxfield, une demande par seconde, et ne
   }
 });
 
+test("112 E1 : l'aide dit si elle peut lire Moxfield, sans rien demander ni montrer la clé", async () => {
+  const pythonApp = { python: "/absent/python", folder: "/absent" };
+  for (const [options, lecture] of [
+    [{}, false],
+    [{ pythonApp }, true],
+    [{ pythonApp, publicHost: "127.0.0.1" }, false],
+    [{ moxfieldKey: "secrete", publicHost: "127.0.0.1" }, true],
+  ] as const) {
+    const aide = await start(undefined, options);
+    try {
+      const answer = await fetch(`${aide.base}/aide/deck/moxfield`);
+      expect(await answer.json()).toEqual({ lecture });
+      expect(aide.calls).toEqual([]);
+    } finally {
+      await aide.close();
+    }
+  }
+});
+
 const PYTHON = process.env.FOUNDRY_PYTHON ?? "python3";
 const hasPython = spawnSync(PYTHON, ["--version"]).status === 0;
 

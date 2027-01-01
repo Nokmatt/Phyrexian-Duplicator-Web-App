@@ -43,6 +43,13 @@ export function parseDeckLink(text: string): DeckLink | null {
 export const isDeckPreview = (text: string): boolean =>
   /^(?:https?:\/\/)?(?:www\.)?edhrec\.com\/deckpreview\//i.test(text.trim());
 
+/** Le presse-papiers peut contenir n'importe quoi : une liste compte surtout des lignes « 1 Sol Ring ». */
+export function looksLikeDeck(text: string): boolean {
+  const lines = text.split("\n").filter((line) => line.trim() !== "");
+  const cards = lines.filter((line) => /^\s*\d{1,3}x?\s+\S/i.test(line));
+  return cards.length > 0 && cards.length >= lines.length * 0.6;
+}
+
 /** Les titres que `parseDecklist` sait lire, dans l'ordre de l'écran. */
 export const DECK_TITLES: [DeckSection, string][] = [
   ["commander", "Commander"],
