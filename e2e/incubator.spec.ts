@@ -347,13 +347,22 @@ test("55 E5 : ce qui ne tient pas est signalé, jamais coupé en silence", async
   await expect(list).toContainText("ne tient pas dans son cadre");
 });
 
-test("55 E6 : une carte gardée se reprend, et l'ancienne version reste", async ({ page }) => {
+test("55 E6 : une carte gardée se reprend, et l'ancienne version reste", async ({
+  page,
+  browserName,
+}) => {
   await refuseNetwork(page);
   await draw(page);
   await page.locator(ART).setInputFiles(IMAGE);
   await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
+  const start = Date.now();
   await page.getByRole("button", { name: "Garder sans l'ajouter" }).click();
-  await expect(page.getByText("Chirurgienne gobeline est dans tes cartes.")).toBeVisible();
+  // Assez long pour mesurer la vraie durée dans Safari, lent sur GitHub.
+  const kept = page.getByText("Chirurgienne gobeline est dans tes cartes.");
+  await expect(kept).toBeVisible({ timeout: 20_000 });
+  // GitHub affiche cette ligne parmi les résultats.
+  if (process.env.CI)
+    console.log(`\n::notice::Carte gardée en ${Date.now() - start} ms, ${browserName}`);
   await expect(field(page, "Nom")).toHaveValue("");
   await page.getByRole("button", { name: "Modifier Chirurgienne gobeline" }).click();
   await expect(field(page, "Coût de mana")).toHaveValue("2rr");

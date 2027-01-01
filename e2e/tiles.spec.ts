@@ -328,8 +328,9 @@ for (const theme of ["dark", "light"] as const)
       );
       expect(tops[0]).toBe(tops[1]);
       const mark = page.getByTitle(/^Image floue/);
-      // Dans Safari, la page bouge encore sous le défilement tant que les vignettes se placent.
+      // Safari ne sait pas défiler vers un texte qu'il n'a pas encore dessiné : la vignette d'abord.
       await expect(async () => {
+        await tiles(page).filter({ has: mark }).scrollIntoViewIfNeeded();
         await mark.scrollIntoViewIfNeeded();
         await expect(mark).toBeInViewport({ ratio: 1, timeout: 500 });
       }).toPass({ timeout: 5000 });
