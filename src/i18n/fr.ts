@@ -19,7 +19,8 @@ export type LibraryError =
   | "unavailable"
   | "unknownVersion"
   | "vaultInvalid"
-  | "vaultTooLarge";
+  | "vaultTooLarge"
+  | "desktopTooLarge";
 export type Texts = {
   layout: {
     brand: string;
@@ -307,6 +308,7 @@ export type Texts = {
       present: (decks: number, cards: number) => string;
       partial: string;
     };
+    desktop: { lost: (count: number) => string; back: string };
     renamed: string;
     duplicated: (name: string) => string;
     deleted: string;
@@ -726,6 +728,7 @@ export const fr = {
       unavailable: "Les decks enregistrés sont indisponibles. Rien n'a été changé.",
       unknownVersion: "Version de fichier inconnue. Rien n'a été importé.",
       vaultInvalid: "Sauvegarde refusée : le fichier est abîmé. Rien n'a été importé.",
+      desktopTooLarge: "Ce deck de l'application de bureau dépasse 250 Mo. Rien n'a été importé.",
       vaultTooLarge: "La sauvegarde dépasse 2 Go : rien n'a été enregistré ni importé.",
     },
     corrupt: "Deck illisible",
@@ -753,6 +756,13 @@ export const fr = {
         `Déjà là : ${plural(decks, "deck", "decks")} et ${plural(cards, "carte", "cartes")}.`,
       partial:
         "L'import s'est arrêté avant la fin, sans doute par manque de place. Libères-en, puis importe à nouveau ce fichier : rien ne sera doublé.",
+    },
+    desktop: {
+      lost: (count: number) =>
+        count > 1
+          ? `${count} cartes avaient une image à toi, restée sur ton PC : ajoute-les avec Incubator.`
+          : "1 carte avait une image à toi, restée sur ton PC : ajoute-la avec Incubator.",
+      back: "Ton dos personnalisé n'y est pas : choisis-le dans les réglages d'impression.",
     },
     renamed: "Deck renommé.",
     duplicated: (name: string) => `Copie créée : ${name}.`,

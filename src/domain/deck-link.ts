@@ -36,7 +36,7 @@ export function parseDeckLink(text: string): DeckLink | null {
 }
 
 /** Les titres que `parseDecklist` sait lire, dans l'ordre de l'écran. */
-const TITLES: [DeckSection, string][] = [
+export const DECK_TITLES: [DeckSection, string][] = [
   ["commander", "Commander"],
   ["main", "Deck"],
   ["companion", "Companion"],
@@ -45,7 +45,7 @@ const TITLES: [DeckSection, string][] = [
   ["tokens", "Tokens"],
 ];
 
-function writeLine({ quantity, name, set, number }: ListedCard): string {
+export function writeLine({ quantity, name, set, number }: ListedCard): string {
   const plain = `${quantity} ${name}`;
   if (!set) return plain;
   const full = `${plain} (${set.toUpperCase()})${number ? ` ${number}` : ""}`;
@@ -55,7 +55,7 @@ function writeLine({ quantity, name, set, number }: ListedCard): string {
 
 /** Écrit une liste que `parseDecklist` relit sans perte. */
 export function writeDecklist(cards: ListedCard[]): string {
-  return TITLES.flatMap(([section, title]) => {
+  return DECK_TITLES.flatMap(([section, title]) => {
     const lines = cards.filter((card) => card.section === section && card.quantity > 0);
     return lines.length > 0 ? [[title, ...lines.map(writeLine)].join("\n")] : [];
   }).join("\n\n");

@@ -331,6 +331,7 @@ export const en: Texts = {
       unavailable: "Saved decks are unavailable. Nothing was changed.",
       unknownVersion: "Unknown file version. Nothing was imported.",
       vaultInvalid: "Backup rejected: the file is damaged. Nothing was imported.",
+      desktopTooLarge: "This deck from the desktop app is over 250 MB. Nothing was imported.",
       vaultTooLarge: "The backup is over 2 GB: nothing was saved or imported.",
     },
     corrupt: "Unreadable deck",
@@ -358,6 +359,13 @@ export const en: Texts = {
         `Already here: ${plural(decks, "deck", "decks")} and ${plural(cards, "card", "cards")}.`,
       partial:
         "The import stopped before the end, probably for lack of space. Free some, then import this file again: nothing will be duplicated.",
+    },
+    desktop: {
+      lost: (count: number) =>
+        count > 1
+          ? `${count} cards had an image of yours, left on your PC: add them with Incubator.`
+          : "1 card had an image of yours, left on your PC: add it with Incubator.",
+      back: "Your own card back is not included: choose it in the print settings.",
     },
     renamed: "Deck renamed.",
     duplicated: (name: string) => `Copy created: ${name}.`,

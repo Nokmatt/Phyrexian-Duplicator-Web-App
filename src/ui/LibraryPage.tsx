@@ -24,12 +24,15 @@ import { LoadingBar } from "./LoadingBar.tsx";
 import { PageTitle } from "./PageTitle.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 
-type Progress = (value: number, name: string) => void;
+/** Sans `value`, la durée est inconnue. */
+type Progress = (value: number | undefined, name: string) => void;
 
 /** En dessous, tout se voit d'un coup d'œil : le champ de recherche ne ferait que gêner. */
 const SEARCH_FROM = 6;
 /** Un deck seul tient en 3 Mo : le reste est pour les images des cartes de la personne. */
 const MAX_DECK_FILE_BYTES = 300_000_000;
+/** L'application de bureau garde toutes les éditions de chaque carte : un deck y prend 70 Mo. */
+const MAX_DESKTOP_FILE_BYTES = 250_000_000;
 
 type LoadState = LibrarySummary[] | "loading" | LibraryError;
 type Message = { kind: "done" | "error"; text: string } | null;
@@ -53,7 +56,11 @@ export function LibraryPage() {
   const [message, setMessage] = useState<Message>(null);
   const [pending, setPending] = useState<Pending>(null);
   /** La sauvegarde ou l'import en cours, de 0 à 1. */
-  const [work, setWork] = useState<{ label: string; value: number; name: string } | null>(null);
+  const [work, setWork] = useState<{
+    label: string;
+    value: number | undefined;
+    name: string;
+  } | null>(null);
   const creations = useCreationsStore((state) => state.creations);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -184,9 +191,28 @@ export function LibraryPage() {
         setMessage({ kind: "error", text: `${texts.vault.partial} ${counts}` });
     });
 
+  const importDesktop = (file: File) =>
+    working(texts.vault.restoring, async (show) => {
+      if (file.size > MAX_DESKTOP_FILE_BYTES) return fail("desktopTooLarge");
+      show(undefined, file.name);
+      const { readDesktopDeck } = await import("../adapters/desktop-deck.ts");
+      const read = readDesktopDeck(await file.text(), file.name, new Date().toISOString());
+      if (read.kind !== "ok") return fail(read.kind);
+      const result = await projectStore.importDeck(read.text, texts.copyWord);
+      if (!result.ok) return fail(result.reason);
+      const parts = [
+        texts.imported(result.name),
+        read.lost > 0 && texts.desktop.lost(read.lost),
+        read.hasOwnBack && texts.desktop.back,
+      ];
+      await succeed(parts.filter(Boolean).join(" "));
+    });
+
   async function importFile(file: File) {
     if (await (await import("../adapters/vault-file.ts")).isVaultFile(file))
       return importVault(file);
+    if (await (await import("../adapters/desktop-deck.ts")).isDesktopDeck(file))
+      return importDesktop(file);
     if (file.size > MAX_DECK_FILE_BYTES) return fail("tooLarge");
     let text: string;
     try {
