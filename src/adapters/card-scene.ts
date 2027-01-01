@@ -10,8 +10,7 @@ import {
   SCENE_LIMITS,
   type Scene,
 } from "../domain/scene.ts";
-import { readCardDetails } from "./card-details.ts";
-import type { LookupOptions } from "./scryfall.ts";
+import { type DetailsOptions, readCardDetails } from "./card-details.ts";
 
 type Side = { scene: Scene; art: Blob | null };
 export type CardWork = Side & { type: CreationType; back: Side | null };
@@ -21,7 +20,7 @@ export type CardNotice = "english" | "failed" | null;
 async function readSide(
   card: Card,
   face: number,
-  options: LookupOptions,
+  options: DetailsOptions,
 ): Promise<{ side: Side; notice: CardNotice }> {
   const details = await readCardDetails(card, face, options).catch(() => null);
   options.signal?.throwIfAborted();
@@ -48,7 +47,8 @@ async function readSide(
   scene.rarity = details?.rarity ?? "common";
   return {
     side: { scene, art: details?.art ?? null },
-    notice: details ? (details.isFrench ? null : "english") : "failed",
+    // Un texte anglais demandé n'étonne personne : rien à signaler.
+    notice: details ? (details.isFrench || options.isEnglish ? null : "english") : "failed",
   };
 }
 
@@ -56,7 +56,7 @@ async function readSide(
 export async function readCardWork(
   card: Card,
   face: number | undefined,
-  options: LookupOptions = {},
+  options: DetailsOptions = {},
 ): Promise<{ work: CardWork; notice: CardNotice }> {
   const front = await readSide(card, face ?? 0, options);
   const back =

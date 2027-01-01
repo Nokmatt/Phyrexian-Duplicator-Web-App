@@ -39,6 +39,8 @@ const Raw = v.object({
   card_faces: v.optional(v.array(Face)),
 });
 
+export type DetailsOptions = LookupOptions & { isEnglish?: boolean };
+
 /** Ce qui est imprimé sur une face, pour la redessiner. */
 export type CardDetails = {
   name: string;
@@ -121,12 +123,13 @@ function printedOf(face: Face, prints: Face[]) {
 
 /**
  * Le texte imprimé d'une carte du deck et son illustration. Le français d'abord : un tirage anglais
- * prend le texte d'un tirage français, s'il existe. Rien n'est traduit ni inventé.
+ * prend le texte d'un tirage français, s'il existe. Rien n'est traduit ni inventé. `isEnglish` : la
+ * personne a demandé le texte anglais.
  */
 export async function readCardDetails(
   card: Card,
   index: number,
-  options: LookupOptions = {},
+  { isEnglish = false, ...options }: DetailsOptions = {},
 ): Promise<CardDetails | null> {
   const request = createClient(options);
   const { id } = faceOrigin(card, index);
@@ -149,12 +152,12 @@ export async function readCardDetails(
   if (!shown) return null;
   const face = faceOf(shown, index);
   const second = index === 0 ? secondPart(shown) : undefined;
-  let prints = shown.lang === "fr" ? [shown] : [];
+  let prints = shown.lang === "fr" && !isEnglish ? [shown] : [];
   // Certains tirages français n'ont pas tout : un autre tirage de la même carte complète.
   const isWhole = [face, ...(second ? [second] : [])].every(
     (part) => isTranslated(part) && part.printed_type_line && part.printed_text,
   );
-  if (!(prints.length > 0 && isWhole) && card.oracleId) {
+  if (!isEnglish && !(prints.length > 0 && isWhole) && card.oracleId) {
     const query = new URLSearchParams({
       q: `oracleid:${card.oracleId} lang:fr`,
       unique: "prints",

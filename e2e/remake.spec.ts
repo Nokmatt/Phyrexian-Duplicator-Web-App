@@ -236,3 +236,15 @@ test("62 E1+E2 : une carte existante sert de départ sans deck, avec ses deux fa
   await from.press("Enter");
   await expect(field(page, "Ligne de type")).toHaveValue("Token Artifact — Treasure");
 });
+
+test("83 E1 : « Texte anglais » reprend la carte en anglais, sans avertissement", async ({
+  page,
+}) => {
+  await mock(page);
+  await page.goto("/incubator");
+  await page.getByText("Texte anglais").click();
+  await field(page, "Partir d'une carte existante").fill("Sol Ring");
+  await page.getByRole("button", { name: "Reprendre" }).click();
+  await expect(field(page, "Nom")).toHaveValue("Sol Ring");
+  await expect(page.getByText(/Aucun texte français/)).toHaveCount(0);
+});

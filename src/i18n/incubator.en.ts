@@ -52,6 +52,7 @@ export const incubatorEn: IncubatorTexts = {
     label: "Start from an existing card",
     placeholder: "French or English name",
     start: "Use it",
+    english: "English text",
   },
   modes: { draw: "Draw the card", image: "Start from an image" },
   open: "Open a file",

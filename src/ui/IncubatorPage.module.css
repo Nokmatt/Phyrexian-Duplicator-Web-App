@@ -424,6 +424,7 @@
   margin-bottom: var(--space-4);
 }
 
+.language,
 .from > .hint {
   grid-column: 1 / -1;
 }

@@ -3,7 +3,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count >
 export type IncubatorTexts = {
   newCard: string;
   modes: { draw: string; image: string };
-  from: { label: string; placeholder: string; start: string };
+  from: { label: string; placeholder: string; start: string; english: string };
   straighten: Record<
     "open" | "title" | "hint" | "photo" | "crossed" | "apply" | "cancel",
     string
@@ -225,6 +225,7 @@ export const incubatorFr: IncubatorTexts = {
     label: "Partir d'une carte existante",
     placeholder: "Nom français ou anglais",
     start: "Reprendre",
+    english: "Texte anglais",
   },
   modes: { draw: "Dessiner la carte", image: "Partir d'une image" },
   open: "Ouvrir un fichier",

@@ -24,6 +24,7 @@ import { LoadingBar } from "./LoadingBar.tsx";
 import { MyCards } from "./MyCards.tsx";
 import { SceneForm } from "./SceneForm.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
+import { Toggle } from "./Toggle.tsx";
 
 type Reason =
   | "name"
@@ -212,6 +213,7 @@ export function IncubatorPage() {
   };
 
   const [wanted, setWanted] = useState("");
+  const [isEnglish, setEnglish] = useState(false);
   const search = useRef<AbortController | null>(null);
   useEffect(() => () => search.current?.abort(), []);
 
@@ -232,7 +234,7 @@ export function IncubatorPage() {
       // « Treasure » n'est le nom d'aucune carte, mais celui d'un jeton.
       const card = (await find(false)) ?? (await find(true));
       if (!card) return setMessage({ kind: "error", reason: "unknown" });
-      const { work, notice } = await readCardWork(card, undefined, { signal });
+      const { work, notice } = await readCardWork(card, undefined, { signal, isEnglish });
       setNotice(notice);
       setEdited({ key: `from ${card.id} ${Date.now()}`, work });
       setWanted("");
@@ -341,6 +343,11 @@ export function IncubatorPage() {
             <ActionIcon action="open" />
             {texts.from.start}
           </button>
+          <div className={styles.language}>
+            <Toggle checked={isEnglish} icon="rename" onChange={setEnglish}>
+              {texts.from.english}
+            </Toggle>
+          </div>
           {notice && <p className={styles.hint}>{texts.remake[notice]}</p>}
         </form>
       )}
