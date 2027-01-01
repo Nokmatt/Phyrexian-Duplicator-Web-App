@@ -74,6 +74,7 @@ for (const width of [320, 1280])
   });
 
 test("64 E3 : des coins croisés ne s'appliquent pas, et on peut renoncer", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1600 });
   await page.goto("/incubator");
   await page.getByText("Partir d'une image").click();
   const file = await photo(page);

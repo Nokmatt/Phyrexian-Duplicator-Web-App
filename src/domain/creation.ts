@@ -16,6 +16,8 @@ export type Creation = {
   /** Le dessin d'une carte faite dans l'éditeur, pour la reprendre. */
   scene?: Scene | undefined;
   back?: Scene | undefined;
+  /** La carte qu'elle refait, et sa face : son visuel se propose avec les autres. */
+  of?: { oracleId: string; face: 0 | 1 } | undefined;
 };
 
 /** Écrit dans la liste à la place d'une extension : « 1 Ma carte (PERSO) 3f9a07c2 ». */

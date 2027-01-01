@@ -1,5 +1,7 @@
 import { openDB } from "idb";
+import * as v from "valibot";
 import { CARD } from "../domain/sheet.ts";
+import { StoredImage, storeImages } from "./stored-images.ts";
 
 /** À part du deck : effacer l'un ne touche pas l'autre. */
 const DB_NAME = "phyrexian-foundry-back";
@@ -62,12 +64,16 @@ export async function readCardBack(): Promise<Blob | null> {
   const db = await open();
   const stored: unknown = await db.get(STORE, KEY);
   db.close();
-  return stored instanceof Blob ? stored : null;
+  const parsed = v.safeParse(StoredImage, stored);
+  return parsed.success ? parsed.output : null;
 }
 
 /** `null` retire l'image gardée. */
 export async function writeCardBack(back: Blob | null): Promise<void> {
   const db = await open();
-  await (back ? db.put(STORE, back, KEY) : db.delete(STORE, KEY));
-  db.close();
+  try {
+    await (back ? storeImages(back, (value) => db.put(STORE, value, KEY)) : db.delete(STORE, KEY));
+  } finally {
+    db.close();
+  }
 }

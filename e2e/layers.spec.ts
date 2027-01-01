@@ -54,6 +54,8 @@ test("60 E1+E2 : un texte se pose, se colore en HEX ou RVB, s'annule et revient"
 test("60 E3 : une image se pose, passe devant ou derrière, et se déplace à la souris", async ({
   page,
 }) => {
+  // Firefox refuse un geste qui sort de la fenêtre.
+  await page.setViewportSize({ width: 1280, height: 1600 });
   await start(page);
   const red = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#f00"/></svg>`;
   const png = await page.evaluate(async (svg) => {
@@ -234,10 +236,11 @@ test("67 E1 : une image collée ou déposée devient l'illustration, un texte co
         data.items.add(new File([await canvas.convertToBlob()], "a.png", { type: "image/png" }));
         if (text) data.setData("text/plain", text);
         const options = { bubbles: true, cancelable: true };
+        const paste = new ClipboardEvent("paste", options);
+        // Firefox vide le contenu donné à la construction.
+        Object.defineProperty(paste, "clipboardData", { value: data });
         target.dispatchEvent(
-          kind === "paste"
-            ? new ClipboardEvent("paste", { ...options, clipboardData: data })
-            : new DragEvent("drop", { ...options, dataTransfer: data }),
+          kind === "paste" ? paste : new DragEvent("drop", { ...options, dataTransfer: data }),
         );
       },
       [kind, color, text] as const,

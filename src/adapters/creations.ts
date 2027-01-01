@@ -22,6 +22,7 @@ import {
 } from "../domain/scene.ts";
 import { forget, showAs, shownUrl } from "./creation-urls.ts";
 import { keepStorage } from "./keep-storage.ts";
+import { StoredImage, storeImages } from "./stored-images.ts";
 
 /** À part des decks : effacer l'un ne touche pas l'autre. */
 const DB_NAME = "phyrexian-foundry-creations";
@@ -96,13 +97,15 @@ const Info = {
   scene: v.optional(SceneSchema),
   /** Le verso, s'il est dessiné lui aussi. */
   back: v.optional(SceneSchema),
+  /** La carte qu'elle refait : son visuel se propose avec les autres. */
+  of: v.optional(v.object({ oracleId: text(80), face: v.picklist([0, 1]) })),
 };
 const Stored = v.object({
   ...Info,
-  images: v.pipe(v.array(v.instance(Blob)), v.minLength(1), v.maxLength(2)),
+  images: v.pipe(v.array(StoredImage), v.minLength(1), v.maxLength(2)),
   /** L'illustration choisie, avant tout recadrage. */
-  art: v.optional(v.instance(Blob)),
-  backArt: v.optional(v.instance(Blob)),
+  art: v.optional(StoredImage),
+  backArt: v.optional(StoredImage),
 });
 type Stored = v.InferOutput<typeof Stored>;
 const DataUrl = v.pipe(
@@ -121,9 +124,9 @@ const Draft = v.object({
   revision: v.optional(text(40)),
   scene: SceneSchema,
   type: text(30),
-  art: v.optional(v.instance(Blob)),
+  art: v.optional(StoredImage),
   back: v.optional(SceneSchema),
-  backArt: v.optional(v.instance(Blob)),
+  backArt: v.optional(StoredImage),
 });
 export type Draft = v.InferOutput<typeof Draft>;
 
@@ -135,7 +138,7 @@ const open = () =>
     },
   });
 
-function keep({ id, name, typeLine, createdAt, images, scene, back }: Stored): Creation {
+function keep({ id, name, typeLine, createdAt, images, scene, back, of }: Stored): Creation {
   for (const [face, image] of images.entries()) {
     const key = creationUrl(id, face);
     if (!shownUrl(key)) showAs(key, URL.createObjectURL(image));
@@ -148,6 +151,7 @@ function keep({ id, name, typeLine, createdAt, images, scene, back }: Stored): C
     faces: images.length === 2 ? 2 : 1,
     ...(scene ? { scene } : {}),
     ...(back ? { back } : {}),
+    ...(of ? { of } : {}),
   };
 }
 
@@ -180,8 +184,11 @@ export const newCreationId = () =>
 
 async function write(stored: Stored): Promise<Creation> {
   const db = await open();
-  await db.put(STORE, stored);
-  db.close();
+  try {
+    await storeImages(stored, (value) => db.put(STORE, value));
+  } finally {
+    db.close();
+  }
   keepStorage();
   reading = null;
   return keep(stored);
@@ -191,7 +198,7 @@ async function write(stored: Stored): Promise<Creation> {
 export type Arts = { art?: Blob; backArt?: Blob };
 
 const newStored = (
-  creation: Pick<Creation, "name" | "typeLine" | "scene" | "back">,
+  creation: Pick<Creation, "name" | "typeLine" | "scene" | "back" | "of">,
   images: Blob[],
   arts: Arts = {},
 ): Stored => ({
@@ -203,7 +210,7 @@ const newStored = (
 });
 
 export const saveCreation = (
-  creation: Pick<Creation, "name" | "typeLine" | "scene" | "back">,
+  creation: Pick<Creation, "name" | "typeLine" | "scene" | "back" | "of">,
   images: Blob[],
   arts: Arts = {},
 ): Promise<Creation> => write(newStored(creation, images, arts));
@@ -251,18 +258,23 @@ export async function writeDraft(
   seen: string | undefined,
 ): Promise<{ revision: string | undefined } | "conflict"> {
   const db = await open();
-  try {
+  const write = async (value: unknown) => {
     const transaction = db.transaction(DRAFTS, "readwrite");
+    // Un enregistrement refusé se voit ci-dessous, au moment de l'écrire.
+    transaction.done.catch(() => {});
     const now = v.safeParse(Draft, await transaction.store.get(DRAFT));
     const isOther = now.success && now.output.revision !== seen;
     // Finir sa carte ici ne jette pas celle de l'autre onglet.
-    if (isOther) return draft ? "conflict" : { revision: undefined };
-    const revision = draft ? newCreationId() : undefined;
-    await (draft
-      ? transaction.store.put({ ...draft, revision }, DRAFT)
+    if (isOther) return draft ? ("conflict" as const) : { revision: undefined };
+    const revision = value ? newCreationId() : undefined;
+    await (value
+      ? transaction.store.put({ ...value, revision }, DRAFT)
       : transaction.store.delete(DRAFT));
     await transaction.done;
     return { revision };
+  };
+  try {
+    return await (draft ? storeImages(draft, write) : write(null));
   } finally {
     db.close();
   }

@@ -134,3 +134,30 @@ test("57 E7 : à 320 px, pas de débordement ni de défaut axe", async ({ page }
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });
+
+test("89 : un navigateur qui refuse de ranger une image garde quand même la carte et le brouillon", async ({
+  page,
+}) => {
+  // Safari en navigation privée : mettre un Blob dans le stockage échoue.
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    const holdsBlob = (value: unknown): boolean =>
+      value instanceof Blob ||
+      (typeof value === "object" && value !== null && Object.values(value).some(holdsBlob));
+    IDBObjectStore.prototype.put = function (value, ...key) {
+      if (holdsBlob(value)) throw new DOMException("Error preparing Blob", "UnknownError");
+      return put.call(this, value, ...key);
+    };
+  });
+  await keep(page, "Dragon à moi");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Dragon à moi" })).toBeVisible();
+
+  await page.locator('input[type=file][aria-label="Choisir l\'illustration"]').setInputFiles(IMAGE);
+  await page.getByLabel("Nom", { exact: true }).fill("En cours");
+  await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(page.getByLabel("Nom", { exact: true })).toHaveValue("En cours");
+  await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
+});
