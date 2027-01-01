@@ -10,6 +10,17 @@ import {
 import { hexToRgb, type Layer } from "../domain/layers.ts";
 import { parseManaCost, readCost } from "../domain/mana.ts";
 import {
+  isPart,
+  isPresent,
+  type Part,
+  PLAIN_PART,
+  type Placed,
+  partStyle,
+  STAMP_BOX,
+  stackOf,
+  WHOLE,
+} from "../domain/parts.ts";
+import {
   artCrop,
   type Box,
   hasLoyalty,
@@ -19,7 +30,7 @@ import {
   type Scene,
   sceneBoxes,
 } from "../domain/scene.ts";
-import { costShield, frameOf, metal, WELL } from "./card-frame.ts";
+import { costShield, type FramePart, frameMaterial, framePart, metal, WELL } from "./card-frame.ts";
 import { sitePath } from "./site-path.ts";
 
 /** Newsreader pour les règles, Philosopher pour les titres : libres (OFL), chargées avec l'éditeur. */
@@ -79,6 +90,17 @@ async function readPicture(source: string): Promise<HTMLImageElement> {
   return image;
 }
 
+/** Notre logo, gravé dans la pastille. */
+const LOGO = "logos/foundry.webp";
+let logo: Promise<HTMLImageElement> | null = null;
+function loadLogo(): Promise<HTMLImageElement> {
+  logo ??= readPicture(sitePath(LOGO));
+  logo.catch(() => {
+    logo = null;
+  });
+  return logo;
+}
+
 /** Tout ce qu'il faut pour dessiner cette scène : polices, symboles et images posées. */
 export async function loadSceneAssets(scene: Scene): Promise<SceneAssets> {
   await loadFonts();
@@ -89,6 +111,7 @@ export async function loadSceneAssets(scene: Scene): Promise<SceneAssets> {
   for (const source of pictures.keys()) if (!placed.includes(source)) pictures.delete(source);
   return new Map(
     await Promise.all([
+      ...(isPresent(scene, "stamp") ? [loadLogo().then((image) => [LOGO, image] as const)] : []),
       ...placed.map(async (source) => {
         const loading = pictures.get(source) ?? readPicture(source);
         pictures.set(source, loading);
@@ -114,6 +137,8 @@ export type PaintReport = {
   fits: { name: boolean; type: boolean; text: boolean; stats: boolean };
   /** Faux : le texte se confond avec ce qu'il y a derrière. */
   isReadable: boolean;
+  /** Ce qui se voit, du fond vers le dessus : l'écran y retrouve ce que le doigt touche. */
+  placed: Placed[];
   /** Symboles écrits entre accolades mais sans dessin. */
   unknown: string[];
 };
@@ -195,6 +220,7 @@ function mark(
   y: number,
   rarity: Rarity,
   isLight: boolean,
+  color: string | null,
 ) {
   ctx.save();
   ctx.translate(x, y);
@@ -214,8 +240,8 @@ function mark(
   const metal = METALS[rarity];
   ctx.strokeStyle = isLight && !metal ? "#000000" : "#ffffff";
   ctx.stroke();
-  ctx.fillStyle = isLight ? "#ffffff" : INK;
-  if (metal) {
+  ctx.fillStyle = color ?? (isLight ? "#ffffff" : INK);
+  if (metal && !color) {
     // Un liseré noir, puis un métal qui brille en son milieu.
     ctx.lineWidth = 8;
     ctx.strokeStyle = INK;
@@ -253,15 +279,19 @@ export function paintScene(
 ): PaintReport {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Dessin impossible");
-  const ctx = context;
+  /** La feuille en cours : la carte, ou une feuille à part pour un élément à demi transparent. */
+  let ctx = context;
   const scene = { ...typed };
   for (const key of ["name", "typeText", "rules", "flavor", "artist"] as const)
     scene[key] = printedText(typed[key]);
   ctx.setTransform(canvas.width / SCENE_SIZE.width, 0, 0, canvas.height / SCENE_SIZE.height, 0, 0);
+  // Un bord masqué laisse voir ce qu'il y a dessous, pas le dessin d'avant.
+  ctx.clearRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
   ctx.imageSmoothingQuality = "high";
-  const { under, over, material } = frameOf(scene, canvas.width);
+  const material = frameMaterial(scene);
   const isFull = scene.layout === "fullArt";
-  const ink = isFull ? "#ffffff" : INK;
+  const inkOf = (part: Part) => partStyle(scene, part).color ?? (isFull ? "#ffffff" : INK);
+  const isShown = (part: Part) => isPresent(scene, part) && !partStyle(scene, part).isHidden;
 
   const font = (size: number, { title = false, italic = false } = {}) => {
     ctx.font = `${italic ? "italic " : ""}${size}px "${title ? TITLE : FONT}"`;
@@ -305,11 +335,17 @@ export function paintScene(
   };
   /** La clarté moyenne sous un texte, comparée à celle de l'encre (règle WCAG, grand texte : 3). */
   let isReadable = true;
-  const checkContrast = ({ x, y, width, height }: Box) => {
-    // Un fond assez opaque suffit toujours : rien à mesurer.
-    if (scene.veil >= 70) return;
+  const checkContrast = (part: Part, { x, y, width, height }: Box) => {
+    // Un fond d'origine assez opaque suffit toujours : rien à mesurer.
+    if (scene.veil >= 70 && Object.keys(scene.parts).length === 0) return;
     const scale = canvas.width / SCENE_SIZE.width;
-    const { data } = ctx.getImageData(x * scale, y * scale, width * scale, height * scale);
+    const style = partStyle(scene, part);
+    const { data } = ctx.getImageData(
+      (x + style.x) * scale,
+      (y + style.y) * scale,
+      width * scale,
+      height * scale,
+    );
     let sum = 0;
     let count = 0;
     for (let index = 0; index < data.length; index += 4 * 37) {
@@ -317,7 +353,7 @@ export function paintScene(
       count += 1;
     }
     const behind = sum / count;
-    const written = isFull ? 1 : 0.008;
+    const written = luminance(...hexToRgb(inkOf(part)));
     const ratio = (Math.max(behind, written) + 0.05) / (Math.min(behind, written) + 0.05);
     if (ratio < 3) isReadable = false;
   };
@@ -326,8 +362,8 @@ export function paintScene(
     text: string,
     box: Box,
     sizes: { max: number; min: number },
+    color: string,
     align: "left" | "center" = "left",
-    color: string = ink,
   ) => {
     const fitted = fitText(
       (size) => {
@@ -353,18 +389,78 @@ export function paintScene(
     ctx.lineWidth = 1.6;
     ctx.strokeStyle = color;
     ctx.strokeText(text, 0, 0);
+    const width = ctx.measureText(text).width * NARROW;
     ctx.restore();
     ctx.textAlign = "left";
-    return fitted.fits;
+    return {
+      fits: fitted.fits,
+      box: {
+        x: align === "center" ? box.x + (box.width - width) / 2 : box.x,
+        y: box.y + box.height / 2 - fitted.size * 0.53,
+        width,
+        height: fitted.size,
+      },
+    };
   };
 
-  /** Les capacités d'un planeswalker : une bande par capacité, son coût pendu à gauche. */
+  const { art: window, name, type, text, stats, credits } = sceneBoxes(scene);
+  const placed: Placed[] = [];
+  /** Dessine un élément à sa place, puis retient où il est. `paint` peut préciser sa boîte. */
+  const put = (
+    id: string,
+    { x, y, scale, angle, opacity }: Omit<Placed, "id" | "box"> & { opacity: number },
+    box: Box,
+    paint: () => Box | undefined,
+  ) => {
+    const card = ctx;
+    if (opacity < 100) {
+      const apart = document.createElement("canvas");
+      apart.width = canvas.width;
+      apart.height = canvas.height;
+      const other = apart.getContext("2d");
+      if (!other) throw new Error("Dessin impossible");
+      other.setTransform(card.getTransform());
+      other.imageSmoothingQuality = "high";
+      ctx = other;
+    }
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    ctx.save();
+    ctx.translate(middle.x + x, middle.y + y);
+    ctx.rotate((angle * Math.PI) / 180);
+    ctx.scale(scale / 100, scale / 100);
+    ctx.translate(-middle.x, -middle.y);
+    const drawn = paint() ?? box;
+    ctx.restore();
+    if (ctx !== card) {
+      card.save();
+      card.globalAlpha = opacity / 100;
+      card.drawImage(ctx.canvas, 0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
+      card.restore();
+      ctx = card;
+    }
+    // La boîte dessinée peut être décentrée : son déplacement suit le même tour et la même échelle.
+    const offX = ((drawn.x + drawn.width / 2 - middle.x) * scale) / 100;
+    const offY = ((drawn.y + drawn.height / 2 - middle.y) * scale) / 100;
+    const turn = (angle * Math.PI) / 180;
+    const atX = middle.x + x + offX * Math.cos(turn) - offY * Math.sin(turn);
+    const atY = middle.y + y + offX * Math.sin(turn) + offY * Math.cos(turn);
+    placed.push({
+      id,
+      box: drawn,
+      x: atX - drawn.x - drawn.width / 2,
+      y: atY - drawn.y - drawn.height / 2,
+      scale,
+      angle,
+    });
+  };
+
+  /** Les capacités d'un planeswalker :  /** Les capacités d'un planeswalker : une bande par capacité, son coût pendu à gauche. */
   function abilities(paragraphs: TextWord[][]): boolean {
     const rows = paragraphs.map((words) => {
       const cost = words[0]?.[0]?.loyalty ? words[0][0].text : null;
       return { cost, words: cost ? words.slice(1) : words, left: cost ? 98 : MARGIN };
     });
-    const room = text.height - (scene.stats ? 70 : 30);
+    const room = text.height - (scene.stats || isShown("stamp") ? 70 : 30);
     const fitted = fitText(
       (size) => {
         const placed = rows.map((row) => {
@@ -426,72 +522,80 @@ export function paintScene(
     ctx.fillText(cost, badge.x + badge.width / 2, middle + shift + 21);
     ctx.textAlign = "left";
     font(60);
-    ctx.fillStyle = ink;
+    ctx.fillStyle = inkOf("text");
     ctx.fillText(":", badge.x + badge.width + 14, middle + 17);
   }
 
-  const { art: window, name, type, text, stats, credits } = sceneBoxes(scene);
-  const whole = [0, 0, SCENE_SIZE.width, SCENE_SIZE.height] as const;
-  ctx.drawImage(under, ...whole);
   const inset = isFull ? 0 : 4;
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(
-    window.x + inset,
-    window.y + inset,
-    window.width - 2 * inset,
-    window.height - 2 * inset,
-    isFull ? 24 : 0,
-  );
-  ctx.clip();
-  const place = [window.x, window.y, window.width, window.height] as const;
-  if (art) {
-    const crop = artCrop(art, window, scene.art);
-    if (scene.art.zoom < 1) paintSmallArt(ctx, art, window, crop);
-    else ctx.drawImage(art, crop.x, crop.y, crop.width, crop.height, ...place);
-  } else {
-    const fill = ctx.createLinearGradient(0, window.y, 0, window.y + window.height);
-    fill.addColorStop(0, material.low);
-    fill.addColorStop(1, "#15111a");
-    ctx.fillStyle = fill;
-    ctx.fillRect(...place);
-  }
-  ctx.restore();
-  ctx.drawImage(over, ...whole);
+  const paintArt = () => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(
+      window.x + inset,
+      window.y + inset,
+      window.width - 2 * inset,
+      window.height - 2 * inset,
+      isFull ? 24 : 0,
+    );
+    ctx.clip();
+    const place = [window.x, window.y, window.width, window.height] as const;
+    if (art) {
+      const crop = artCrop(art, window, scene.art);
+      const isShort =
+        crop.x < -1 ||
+        crop.y < -1 ||
+        crop.x + crop.width > art.width + 1 ||
+        crop.y + crop.height > art.height + 1;
+      if (isShort) paintSmallArt(ctx, art, window, crop);
+      else ctx.drawImage(art, crop.x, crop.y, crop.width, crop.height, ...place);
+    } else {
+      const fill = ctx.createLinearGradient(0, window.y, 0, window.y + window.height);
+      fill.addColorStop(0, material.low);
+      fill.addColorStop(1, "#15111a");
+      ctx.fillStyle = fill;
+      ctx.fillRect(...place);
+    }
+    ctx.restore();
+    return undefined;
+  };
 
   // En-tête : le coût à droite, le nom dans la place qui reste.
-  checkContrast(name);
   const cost = parseManaCost(readCost(scene.cost) ?? "") ?? [];
   const symbolSize = Math.min(72, 620 / Math.max(1, cost.length) - 6);
-  const costWidth = cost.length * (symbolSize + 6);
-  for (const [index, { code }] of cost.entries()) {
-    const x = name.x + name.width - 34 - costWidth + index * (symbolSize + 6) + 6;
-    const y = name.y + (name.height - symbolSize) / 2;
-    ctx.fillStyle = "#17120f";
-    ctx.beginPath();
-    ctx.arc(x + symbolSize / 2 - 3, y + symbolSize / 2 + 6, symbolSize / 2, 0, 7);
-    ctx.fill();
-    symbol(`{${code}}`, x, y, symbolSize);
-  }
-  const nameFits = line(
-    scene.name,
-    { ...name, x: name.x + 40, width: name.width - 72 - (costWidth ? costWidth + 24 : 0) },
-    { max: 85, min: 44 },
-  );
-
-  checkContrast(type);
-  const typeFits = line(
-    scene.typeText || labels.type,
-    { ...type, x: type.x + 40, width: type.width - 190 },
-    { max: 72, min: 40 },
-  );
-
-  mark(ctx, type.x + type.width - 88, type.y + type.height / 2, scene.rarity, isFull);
+  const costWidth = isPresent(scene, "cost") ? cost.length * (symbolSize + 6) : 0;
+  const costBox = {
+    x: name.x + name.width - 28 - costWidth,
+    y: name.y + (name.height - symbolSize) / 2,
+    width: costWidth,
+    height: symbolSize,
+  };
+  const paintCost = () => {
+    for (const [index, { code }] of cost.entries()) {
+      const x = name.x + name.width - 34 - costWidth + index * (symbolSize + 6) + 6;
+      const y = name.y + (name.height - symbolSize) / 2;
+      ctx.fillStyle = "#17120f";
+      ctx.beginPath();
+      ctx.arc(x + symbolSize / 2 - 3, y + symbolSize / 2 + 6, symbolSize / 2, 0, 7);
+      ctx.fill();
+      symbol(`{${code}}`, x, y, symbolSize);
+    }
+    return undefined;
+  };
+  const fits = { name: true, type: true, text: true, stats: true };
+  const written = (key: keyof typeof fits, { fits: isIn, box }: ReturnType<typeof line>) => {
+    fits[key] = isIn;
+    return box;
+  };
+  const symbolBox = {
+    x: type.x + type.width - 138,
+    y: type.y + type.height / 2 - 34,
+    width: 100,
+    height: 68,
+  };
 
   // Règles, filet, puis texte d'ambiance : un seul corps pour tous.
   const rules = readCardText(scene.rules, { loyalty: hasLoyalty(scene) });
   const flavor = readCardText(scene.flavor, { italic: true });
-  let textFits = true;
   /** Les lignes d'un texte, à partir de ce coin. */
   const lines = (placed: TextLine[], left: number, from: number, size: number) => {
     for (const { pieces, y } of placed)
@@ -507,18 +611,18 @@ export function paintScene(
           continue;
         }
         font(size, { italic: piece.italic });
-        ctx.fillStyle = ink;
+        ctx.fillStyle = inkOf("text");
         ctx.fillText(piece.text, x, baseline);
       }
   };
-  if (isWalker(scene)) {
-    checkContrast(text);
-    textFits = abilities([...rules, ...flavor]);
-  } else if (rules.length + flavor.length > 0) {
-    checkContrast(text);
+  const paintText = () => {
+    if (isWalker(scene)) {
+      fits.text = abilities([...rules, ...flavor]);
+      return undefined;
+    }
     const width = text.width - 2 * MARGIN;
-    const isUnderStats = scene.stats !== "" && stats.y < text.y + text.height;
-    const room = text.height - (isUnderStats ? 116 : 76);
+    const isCut = (scene.stats !== "" && stats.y < text.y + text.height) || isShown("stamp");
+    const room = text.height - (isCut ? 116 : 76);
     const gap = rules.length > 0 && flavor.length > 0 ? 46 : 0;
     const fitted = fitText(
       (size) => {
@@ -535,7 +639,7 @@ export function paintScene(
       room,
       { max: 74, min: 46, step: 2 },
     );
-    textFits = fitted.fits;
+    fits.text = fitted.fits;
     const { size, top, bottom } = fitted;
     const start = text.y + 38 + Math.max(0, (room - fitted.height) / 2);
     lines(top.lines, text.x + MARGIN, start, size);
@@ -556,73 +660,150 @@ export function paintScene(
       ctx.fillRect(text.x + 40, middle + 3, text.width - 80, 3);
     }
     lines(bottom.lines, text.x + MARGIN, start + top.height + gap, size);
-  }
-
-  let statsFit = true;
-  if (scene.stats) {
-    statsFit = line(
-      scene.stats,
-      { ...stats, x: stats.x + 16, width: stats.width - 32 },
-      { max: 88, min: 44 },
-      "center",
-      isWalker(scene) ? "#ffffff" : ink,
-    );
-  }
-
-  const put = (layer: Layer) => {
-    ctx.save();
-    ctx.globalAlpha = layer.opacity / 100;
-    ctx.translate(layer.x, layer.y);
-    ctx.rotate((layer.angle * Math.PI) / 180);
-    if (layer.kind === "image") {
-      const image = assets.get(layer.image);
-      if (image) {
-        const height = (layer.size * image.naturalHeight) / image.naturalWidth;
-        if (layer.shape !== "whole") {
-          ctx.beginPath();
-          const side = Math.min(layer.size, height);
-          if (layer.shape === "circle") ctx.arc(0, 0, side / 2, 0, 7);
-          else ctx.roundRect(-layer.size / 2, -height / 2, layer.size, height, side * 0.12);
-          ctx.clip();
-        }
-        if (layer.isFlipped) ctx.scale(-1, 1);
-        ctx.drawImage(image, -layer.size / 2, -height / 2, layer.size, height);
-      }
-    } else {
-      const rows = printedText(layer.text).split("\n");
-      font(layer.size, { title: true });
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.lineJoin = "round";
-      ctx.lineWidth = Math.max(4, layer.size * 0.09);
-      // Le contour prend le ton opposé : le texte se lit sur toute illustration.
-      ctx.strokeStyle = luminance(...hexToRgb(layer.color)) > 0.35 ? "#0b090d" : "#ffffff";
-      ctx.fillStyle = layer.color;
-      for (const [index, row] of rows.entries()) {
-        const y = (index - (rows.length - 1) / 2) * layer.size * 1.1;
-        if (layer.hasOutline) ctx.strokeText(row, 0, y);
-        ctx.fillText(row, 0, y);
-      }
-    }
-    ctx.restore();
+    return { ...text, y: start - 10, height: fitted.height + 20 };
   };
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
-  ctx.clip();
-  for (const layer of scene.layers) if (!layer.isHidden) put(layer);
-  ctx.restore();
 
-  // Les mentions restent au-dessus de tout ce que la personne pose.
   const baseline = credits.y + credits.height - 8;
-  ctx.fillStyle = "#f1ece6";
-  if (scene.artist) {
+  const artistBox = { ...credits, width: 640 };
+  const paintArtist = () => {
+    const color = partStyle(scene, "artist").color ?? "#f1ece6";
+    ctx.fillStyle = color;
     brush(ctx, credits.x, baseline);
     font(38, { title: true });
     ctx.fontVariantCaps = "small-caps";
     ctx.fillText(scene.artist, credits.x + 58, baseline);
+    const { width } = ctx.measureText(scene.artist);
     ctx.fontVariantCaps = "normal";
+    return { ...artistBox, y: baseline - 38, width: width + 58, height: 50 };
+  };
+
+  /** Un élément de matière, sur sa propre feuille. */
+  const frame = (part: FramePart, box: Box) => () => {
+    const sheet = framePart(part, scene, canvas.width, assets.get(LOGO) ?? null);
+    ctx.drawImage(sheet, 0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
+    // En pleine taille, neuf feuilles pèsent lourd : chacune rend sa mémoire aussitôt.
+    if (canvas.width >= SCENE_SIZE.width) sheet.width = 0;
+    return box;
+  };
+  /** Chaque élément : sa boîte et son dessin. Absent : il n'y a rien à montrer. */
+  const pieces = (part: Part): [Box, () => Box | undefined] | null => {
+    const inside = (box: Box): Box => ({ ...box, x: box.x + 40, width: box.width - 72 });
+    const plate = { x: 60, y: 57, width: 1380, height: isFull ? 1883 : 1823 };
+    switch (part) {
+      case "border":
+        return [WHOLE, frame(part, WHOLE)];
+      case "frame":
+      case "line":
+        return [plate, frame(part, plate)];
+      case "crown": {
+        const box = { x: 40, y: 40, width: 1420, height: 200 };
+        return [box, frame(part, box)];
+      }
+      case "nameBar":
+        return [name, frame(part, name)];
+      case "typeBar":
+        return [type, frame(part, type)];
+      case "textBox":
+        return [text, frame(part, text)];
+      case "statsBox":
+        return [stats, frame(part, stats)];
+      case "stamp":
+        return [STAMP_BOX, frame(part, STAMP_BOX)];
+      case "art":
+        return [window, paintArt];
+      case "cost":
+        return costWidth ? [costBox, paintCost] : null;
+      case "symbol":
+        return [
+          symbolBox,
+          () => {
+            const { color } = partStyle(scene, part);
+            mark(ctx, symbolBox.x + 50, type.y + type.height / 2, scene.rarity, isFull, color);
+            return undefined;
+          },
+        ];
+      case "text":
+        return rules.length + flavor.length > 0 ? [text, paintText] : null;
+      case "artist":
+        return scene.artist ? [artistBox, paintArtist] : null;
+      case "name": {
+        const box = inside(name);
+        const room = { ...box, width: box.width - (costWidth ? costWidth + 24 : 0) };
+        return scene.name
+          ? [name, () => written(part, line(scene.name, room, { max: 85, min: 44 }, inkOf(part)))]
+          : null;
+      }
+      case "type": {
+        const room = { ...type, x: type.x + 40, width: type.width - 190 };
+        const words = scene.typeText || labels.type;
+        return [type, () => written(part, line(words, room, { max: 72, min: 40 }, inkOf(part)))];
+      }
+      case "stats": {
+        const room = { ...stats, x: stats.x + 16, width: stats.width - 32 };
+        const color = partStyle(scene, part).color ?? (isWalker(scene) ? "#ffffff" : inkOf(part));
+        const sizes = { max: 88, min: 44 };
+        return scene.stats
+          ? [stats, () => written(part, line(scene.stats, room, sizes, color, "center"))]
+          : null;
+      }
+    }
+  };
+
+  const drawLayer = (layer: Layer): Box | undefined => {
+    if (layer.kind === "image") {
+      const image = assets.get(layer.image);
+      if (!image) return undefined;
+      const height = (layer.size * image.naturalHeight) / image.naturalWidth;
+      if (layer.shape !== "whole") {
+        ctx.beginPath();
+        const side = Math.min(layer.size, height);
+        if (layer.shape === "circle") ctx.arc(0, 0, side / 2, 0, 7);
+        else ctx.roundRect(-layer.size / 2, -height / 2, layer.size, height, side * 0.12);
+        ctx.clip();
+      }
+      if (layer.isFlipped) ctx.scale(-1, 1);
+      ctx.drawImage(image, -layer.size / 2, -height / 2, layer.size, height);
+      return { x: -layer.size / 2, y: -height / 2, width: layer.size, height };
+    }
+    const rows = printedText(layer.text).split("\n");
+    font(layer.size, { title: true });
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(4, layer.size * 0.09);
+    // Le contour prend le ton opposé : le texte se lit sur toute illustration.
+    ctx.strokeStyle = luminance(...hexToRgb(layer.color)) > 0.35 ? "#0b090d" : "#ffffff";
+    ctx.fillStyle = layer.color;
+    for (const [index, row] of rows.entries()) {
+      const y = (index - (rows.length - 1) / 2) * layer.size * 1.1;
+      if (layer.hasOutline) ctx.strokeText(row, 0, y);
+      ctx.fillText(row, 0, y);
+    }
+    const width = Math.max(1, ...rows.map((row) => ctx.measureText(row).width));
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    const height = rows.length * layer.size * 1.1;
+    return { x: -width / 2, y: -height / 2, width, height };
+  };
+
+  for (const id of stackOf(scene)) {
+    if (isPart(id)) {
+      const piece = isShown(id) ? pieces(id) : null;
+      if (!piece) continue;
+      if (id === "name" || id === "type" || id === "text") checkContrast(id, piece[0]);
+      put(id, partStyle(scene, id), ...piece);
+    } else {
+      const layer = scene.layers.find((each) => each.id === id);
+      if (!layer || layer.isHidden) continue;
+      // Un calque se dessine autour de son centre.
+      const { x, y, angle, opacity } = layer;
+      const origin = { x: 0, y: 0, width: 0, height: 0 };
+      put(id, { ...PLAIN_PART, x, y, angle, opacity }, origin, () => drawLayer(layer));
+    }
   }
+
+  // La mention reste au-dessus de tout : rien ne la déplace ni ne la cache.
+  ctx.fillStyle = "#f1ece6";
   font(36);
   ctx.textAlign = "right";
   ctx.fillText(labels.notice, credits.x + credits.width, baseline);
@@ -630,7 +811,8 @@ export function paintScene(
 
   return {
     isReadable,
-    fits: { name: nameFits, type: typeFits, text: textFits, stats: statsFit },
+    fits,
+    placed,
     unknown: [...assets].flatMap(([code, image]) => (image ? [] : [code])),
   };
 }

@@ -7,13 +7,13 @@ import {
   isWritableName,
   MAX_CREATION_NAME,
 } from "../domain/creation.ts";
-import { HEX, LAYER_LIMITS, LAYER_SHAPES, LAYER_SIZES, MAX_LAYERS } from "../domain/layers.ts";
+import { HEX, LAYER_LIMITS, LAYER_SHAPES, MAX_LAYERS } from "../domain/layers.ts";
+import { PART_LIMITS, PARTS } from "../domain/parts.ts";
 import type { ImageSize } from "../domain/resolution.ts";
 import {
+  ART_LIMITS,
   artResolution,
   EMPTY_SCENE,
-  MAX_ZOOM,
-  MIN_ZOOM,
   RARITIES,
   SCENE_COLORS,
   SCENE_LAYOUTS,
@@ -37,9 +37,9 @@ const text = (limit: number) => v.pipe(v.string(), v.maxLength(limit));
 const between = (min: number, max: number) => v.pipe(v.number(), v.minValue(min), v.maxValue(max));
 const Placed = {
   id: v.pipe(v.string(), v.regex(CREATION_ID)),
-  x: between(0, 1500),
-  y: between(0, 2100),
-  angle: between(-180, 180),
+  x: between(...PART_LIMITS.x),
+  y: between(...PART_LIMITS.y),
+  angle: between(...PART_LIMITS.angle),
   opacity: between(0, 100),
   isHidden: v.boolean(),
   isLocked: v.boolean(),
@@ -51,7 +51,7 @@ const LayerSchema = v.variant("kind", [
     text: text(LAYER_LIMITS.text),
     color: v.pipe(v.string(), v.regex(HEX)),
     hasOutline: v.boolean(),
-    size: between(...LAYER_SIZES.text),
+    size: between(1, LAYER_LIMITS.size),
   }),
   v.object({
     ...Placed,
@@ -61,12 +61,25 @@ const LayerSchema = v.variant("kind", [
       text(LAYER_LIMITS.image),
       v.regex(/^data:image\/(?:png|webp);base64,[A-Za-z0-9+/=]+$/),
     ),
-    size: between(...LAYER_SIZES.image),
+    size: between(1, LAYER_LIMITS.size),
     /** Absents des images posées avant la découpe. */
     shape: v.optional(v.picklist(LAYER_SHAPES), "whole"),
     isFlipped: v.optional(v.boolean(), false),
   }),
 ]);
+const PartSchema = v.partial(
+  v.object({
+    x: between(...PART_LIMITS.x),
+    y: between(...PART_LIMITS.y),
+    scale: between(...PART_LIMITS.scale),
+    angle: between(...PART_LIMITS.angle),
+    opacity: between(...PART_LIMITS.opacity),
+    isHidden: v.boolean(),
+    isLocked: v.boolean(),
+    isRemoved: v.boolean(),
+    color: v.nullable(v.pipe(v.string(), v.regex(HEX))),
+  }),
+);
 const SceneSchema = v.object({
   version: v.literal(1),
   layout: v.picklist(SCENE_LAYOUTS),
@@ -84,9 +97,17 @@ const SceneSchema = v.object({
   stats: text(SCENE_LIMITS.stats),
   artist: text(SCENE_LIMITS.artist),
   veil: between(0, 100),
-  art: v.object({ zoom: between(MIN_ZOOM, MAX_ZOOM), x: between(-1, 1), y: between(-1, 1) }),
+  art: v.object({
+    zoom: between(...ART_LIMITS.zoom),
+    x: between(...ART_LIMITS.place),
+    y: between(...ART_LIMITS.place),
+  }),
   /** Absents des cartes gardées avant les calques. */
   layers: v.optional(v.pipe(v.array(LayerSchema), v.maxLength(MAX_LAYERS)), []),
+  /** Absents des cartes gardées avant les calques de chaque élément. */
+  hasStamp: v.optional(v.nullable(v.boolean()), null),
+  parts: v.optional(v.partial(v.object(v.entriesFromList(PARTS, PartSchema))), {}),
+  order: v.optional(v.pipe(v.array(text(20)), v.maxLength(PARTS.length + MAX_LAYERS)), []),
 });
 
 const Info = {

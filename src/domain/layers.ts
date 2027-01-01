@@ -29,7 +29,7 @@ export type LayerShape = (typeof LAYER_SHAPES)[number];
 export type LayerOf<Kind extends Layer["kind"]> = Extract<Layer, { kind: Kind }>;
 
 export const MAX_LAYERS = 12;
-export const LAYER_LIMITS = { text: 200, name: 80, image: 6_000_000 } as const;
+export const LAYER_LIMITS = { text: 200, name: 80, image: 6_000_000, size: 20_000 } as const;
 export const LAYER_SIZES = { text: [30, 600], image: [60, 2200] } as const;
 /** Six chiffres : « #e5484d ». Rien d'autre n'entre dans un fichier. */
 export const HEX = /^#[0-9a-f]{6}$/;
@@ -63,18 +63,6 @@ export const resetLayer = (layer: Layer): Layer =>
 
 export const changeLayer = (layers: Layer[], id: string, next: Partial<Layer>): Layer[] =>
   layers.map((layer) => (layer.id === id ? ({ ...layer, ...next } as Layer) : layer));
-
-/** La liste va du fond vers le dessus. `step` vaut 1 pour monter, −1 pour descendre. */
-export function raiseLayer(layers: Layer[], id: string, step: 1 | -1): Layer[] {
-  const from = layers.findIndex((layer) => layer.id === id);
-  const moved = layers[from];
-  const other = layers[from + step];
-  if (!moved || !other) return layers;
-  const next = [...layers];
-  next[from] = other;
-  next[from + step] = moved;
-  return next;
-}
 
 /** Une copie juste au-dessus, un peu décalée pour qu'elle se voie. */
 export function copyLayer(layers: Layer[], id: string, copyId: string): Layer[] {

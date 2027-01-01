@@ -264,20 +264,121 @@ test("89 : la valeur d'un curseur s'écrit à la main, et compte pour une action
   const typed = field(page, "Angle °");
   await typed.fill("-45");
   await expect(angle).toHaveValue("-45");
-  // Trop loin : la valeur la plus proche, une fois la saisie finie.
+  // Au-delà du curseur, la valeur écrite passe ; démesurée, elle s'arrête à une borne de sécurité.
   await typed.fill("400");
-  await expect(angle).toHaveValue("-45");
   await typed.press("Enter");
   await expect(angle).toHaveValue("180");
-  await expect(typed).toHaveValue("180");
+  await expect(typed).toHaveValue("400");
   await typed.press("ArrowDown");
-  await expect(angle).toHaveValue("179");
+  await expect(typed).toHaveValue("399");
   await typed.fill("abc");
   await typed.blur();
-  await expect(typed).toHaveValue("179");
+  await expect(typed).toHaveValue("399");
+  await typed.fill("99999");
+  await typed.press("Enter");
+  await expect(typed).toHaveValue("3600");
   await field(page, "Position horizontale %").fill("12,5");
   await field(page, "Position horizontale %").blur();
   await expect(slider(page, "Position horizontale")).toHaveValue(/^18[5-9]|190$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.screenshot({ path: "test-results/valeurs-320.png", fullPage: true });
+});
+
+/** Un point de la carte à l'écran, en unités de la scène. */
+async function screen(page: Page) {
+  const box = await canvas(page).boundingBox();
+  if (!box) throw new Error("aperçu absent");
+  return (x: number, y: number) =>
+    [box.x + (x / 1500) * box.width, box.y + (y / 2100) * box.height] as const;
+}
+const row = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+test("90 E1 : un clic choisit un élément de la carte, un glissement le déplace, « Annuler » le rend", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1400 });
+  await start(page);
+  await expect(page.getByText("Clique sur une partie de la carte")).toBeVisible();
+  const at = await screen(page);
+  const mark = page.getByTestId("mark");
+  await page.mouse.click(...at(180, 156));
+  await expect(row(page, "Nom")).toHaveAttribute("aria-pressed", "true");
+  const before = await mark.boundingBox();
+
+  await page.mouse.move(...at(180, 156));
+  await page.mouse.down();
+  await page.mouse.move(...at(180, 856), { steps: 4 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => ((await mark.boundingBox())?.y ?? 0) - (before?.y ?? 0))
+    .toBeGreaterThan(100);
+  await button(page, "Annuler").click();
+  await expect.poll(async () => (await mark.boundingBox())?.y).toBeCloseTo(before?.y ?? 0, 0);
+
+  // À côté du nom, c'est son bandeau ; un double clic sur le nom mène à son champ.
+  await page.mouse.click(...at(900, 156));
+  await expect(row(page, "Contour du nom")).toHaveAttribute("aria-pressed", "true");
+  await page.mouse.dblclick(...at(180, 156));
+  await expect(field(page, "Nom")).toBeFocused();
+});
+
+test("90 E2 : chaque élément change de couleur, se masque, se retire et revient", async ({
+  page,
+}) => {
+  await start(page);
+  await row(page, "Bord").click();
+  await page.getByText("Sa propre couleur").click();
+  await field(page, "HEX").fill("#00ff00");
+  await expect.poll(() => pixel(page, 750, 20)).toBe("0,255,0");
+  await button(page, "Masquer Bord").click();
+  await expect.poll(() => pixel(page, 750, 20)).toBe("0,0,0");
+  await button(page, "Masquer Bord").click();
+
+  const inText = () => pixel(page, 750, 1880);
+  await expect.poll(inText).not.toBe("0,0,0");
+  await row(page, "Fond du texte").click();
+  await button(page, "Retirer").click();
+  await expect(row(page, "Fond du texte")).toHaveCount(0);
+  await button(page, "Remettre : Fond du texte").click();
+  await expect(row(page, "Fond du texte")).toHaveAttribute("aria-pressed", "true");
+
+  // La pastille vient avec une rare, et se pose aussi sur une commune.
+  const middle = () => pixel(page, 700, 1900);
+  const plain = await middle();
+  await button(page, "Remettre : Pastille brillante").click();
+  await expect.poll(middle).not.toBe(plain);
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(row(page, "Pastille brillante")).toBeVisible();
+  await expect.poll(() => pixel(page, 750, 20)).toBe("0,255,0");
+});
+
+test("90 E3 : un calque se range à la souris dans la liste, aussi haute que la carte", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1400 });
+  await start(page);
+  const list = page.getByRole("group", { name: "Calques" });
+  const [cardBox, listBox] = [await canvas(page).boundingBox(), await list.boundingBox()];
+  expect(Math.abs((cardBox?.height ?? 0) - (listBox?.height ?? 1))).toBeLessThan(3);
+  expect(cardBox?.x).toBeLessThan(listBox?.x ?? 0);
+  const fieldBox = await field(page, "Nom").boundingBox();
+  expect(fieldBox?.x).toBeLessThan(cardBox?.x ?? 0);
+
+  await button(page, "Ajouter un texte").click();
+  await field(page, "Texte du calque").fill("█");
+  await slider(page, "Taille").fill("400");
+  const [r, g, b] = [255, 255, 255];
+  await expect.poll(() => pixel(page, 750, 690)).toBe(`${r},${g},${b}`);
+  const names = () => list.locator("li").evaluateAll((all) => all.map((each) => each.textContent));
+  await row(page, "█").hover();
+  await page.mouse.down();
+  const target = await row(page, "Illustration").boundingBox();
+  if (!target) throw new Error("ligne absente");
+  await page.mouse.move(target.x + 40, target.y + target.height - 3, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(names).toContain("█");
+  const order = await names();
+  expect(order.indexOf("█")).toBe(order.indexOf("Illustration") + 1);
+  await expect.poll(() => pixel(page, 750, 690)).not.toBe("255,255,255");
 });

@@ -63,6 +63,8 @@ export function IncubatorPage() {
   const [edited, setEdited] = useState<{
     key: string;
     work: ComponentProps<typeof SceneForm>["initial"];
+    /** La carte qui existe, dont celle-ci est un nouveau visuel. */
+    of?: Creation["of"];
   }>({ key: "draft", work: null });
   const top = useRef<HTMLDivElement>(null);
   const cardInput = useRef<HTMLInputElement>(null);
@@ -103,6 +105,9 @@ export function IncubatorPage() {
       .catch(() => {});
     return () => controller.abort();
   }, [request]);
+
+  /** Ce qui s'écrit ensuite n'est plus un visuel de la carte reprise. */
+  const forget = () => setEdited(({ key, work }) => ({ key, work }));
 
   /** Oublie la carte du deck : l'éditeur sert de nouveau à une carte libre. */
   const leaveRemake = () => {
@@ -160,7 +165,7 @@ export function IncubatorPage() {
     try {
       const { images, scene, back, arts } = await render();
       const oracleId = request?.card?.oracleId;
-      const of = oracleId ? { oracleId, face: request.face } : undefined;
+      const of = oracleId ? { oracleId, face: request.face } : edited.of;
       const creation = await add(
         {
           name: written,
@@ -172,6 +177,8 @@ export function IncubatorPage() {
         images,
         arts,
       );
+      // La carte suivante repart de rien.
+      forget();
       if (request && quantity !== null) {
         useWorkshopStore.setState({ request: null });
         setNotice(null);
@@ -187,7 +194,7 @@ export function IncubatorPage() {
     }
   };
 
-  const edit = async ({ id, scene, back, typeLine }: Creation) => {
+  const edit = async ({ id, scene, back, typeLine, of }: Creation) => {
     if (!scene) return;
     useWorkshopStore.setState({ request: null });
     setNotice(null);
@@ -196,6 +203,7 @@ export function IncubatorPage() {
     setMessage(null);
     setEdited({
       key: `${id} ${Date.now()}`,
+      of,
       work: {
         scene,
         type: cardGroup(typeLine) as CreationType,
@@ -244,7 +252,8 @@ export function IncubatorPage() {
       if (!card) return setMessage({ kind: "error", reason: "unknown" });
       const { work, notice } = await readCardWork(card, undefined, { signal, isEnglish });
       setNotice(notice);
-      setEdited({ key: `from ${card.id} ${Date.now()}`, work });
+      const of = card.oracleId ? { oracleId: card.oracleId, face: 0 as const } : undefined;
+      setEdited({ key: `from ${card.id} ${Date.now()}`, work, of });
       setWanted("");
     } catch {
       if (!signal.aborted) setMessage({ kind: "error", reason: "network" });
@@ -366,6 +375,7 @@ export function IncubatorPage() {
           {...form}
           initial={edited.work}
           key={edited.key}
+          onEmpty={forget}
           oneFace={Boolean(request?.card)}
           target={request?.name}
         >

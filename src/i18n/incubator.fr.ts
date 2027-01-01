@@ -11,6 +11,12 @@ export type IncubatorTexts = {
   open: string;
   layers: Record<
     | "title"
+    | "drag"
+    | "pick"
+    | "chosen"
+    | "content"
+    | "ownColor"
+    | "partColor"
     | "addText"
     | "addImage"
     | "sample"
@@ -31,6 +37,27 @@ export type IncubatorTexts = {
   > & {
     shapes: { whole: string; rounded: string; circle: string };
     full: (count: number) => string;
+    parts: Record<
+      | "border"
+      | "frame"
+      | "line"
+      | "art"
+      | "crown"
+      | "nameBar"
+      | "typeBar"
+      | "textBox"
+      | "statsBox"
+      | "name"
+      | "cost"
+      | "type"
+      | "symbol"
+      | "text"
+      | "stats"
+      | "stamp"
+      | "artist",
+      string
+    >;
+    putBack: (name: string) => string;
     kinds: { text: string; image: string };
     hide: (name: string) => string;
     lock: (name: string) => string;
@@ -178,6 +205,32 @@ export type IncubatorTexts = {
 export const incubatorFr: IncubatorTexts = {
   newCard: "Créer une carte à toi",
   layers: {
+    parts: {
+      border: "Bord",
+      frame: "Cadre",
+      line: "Filet de couleur",
+      art: "Illustration",
+      crown: "Couronne",
+      nameBar: "Contour du nom",
+      typeBar: "Contour du type",
+      textBox: "Fond du texte",
+      statsBox: "Contour de la force",
+      name: "Nom",
+      cost: "Coût de mana",
+      type: "Type",
+      symbol: "Symbole d'extension",
+      text: "Texte",
+      stats: "Force et endurance",
+      stamp: "Pastille brillante",
+      artist: "Artiste",
+    },
+    putBack: (name: string) => `Remettre : ${name}`,
+    drag: "Glisse pour changer l'ordre",
+    pick: "Clique sur une partie de la carte ou sur un calque : ses réglages s'ouvrent ici.",
+    chosen: "Élément choisi",
+    content: "Modifier le contenu",
+    ownColor: "Sa propre couleur",
+    partColor: "Couleur de l'élément",
     title: "Calques",
     addText: "Ajouter un texte",
     addImage: "Poser une image",

@@ -1,12 +1,4 @@
-import {
-  Fragment,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   type Arts,
   cardFile,
@@ -24,39 +16,37 @@ import {
 import { useCreationsStore } from "../app/creations-store.ts";
 import { CREATION_TYPES, type CreationType } from "../domain/creation.ts";
 import { change, redo, settle, startHistory, undo } from "../domain/history.ts";
-import { changeLayer, placeLayer } from "../domain/layers.ts";
 import { readCost } from "../domain/mana.ts";
 import { LOW_DPI, printDpi } from "../domain/resolution.ts";
 import {
+  ART_LIMITS,
   artResolution,
   EMPTY_SCENE,
   MAX_ZOOM,
   MIN_ZOOM,
-  moveArt,
   RARITIES,
   SCENE_COLORS,
   SCENE_LAYOUTS,
   SCENE_LIMITS,
-  SCENE_SIZE,
   type Scene,
   withStyle,
 } from "../domain/scene.ts";
 import { useIncubatorTexts } from "../i18n/incubator.ts";
+import { CardBoard } from "./CardBoard.tsx";
 import { ColorField } from "./ColorField.tsx";
 import { downloadFile } from "./download.ts";
+import { ElementFields } from "./ElementFields.tsx";
 import styles from "./IncubatorPage.module.css";
 import type { SaveCard } from "./IncubatorPage.tsx";
 import { ActionIcon } from "./icons.tsx";
 import { LargeView } from "./LargeView.tsx";
-import { LayerPanel } from "./LayerPanel.tsx";
+import { LayerList } from "./LayerList.tsx";
 import { usePastedImage } from "./pasted-image.ts";
 import { Range } from "./Range.tsx";
 import { SaveBar } from "./SaveBar.tsx";
 import { Toggle } from "./Toggle.tsx";
 import { TypeSelect } from "./TypeSelect.tsx";
 
-/** L'aperçu se dessine à mi-taille : il reste fluide, et le rendu final repart de la scène. */
-const PREVIEW = 0.5;
 const DRAFT_DELAY_MS = 400;
 const MAX_ART_BYTES = 20_000_000;
 
@@ -90,6 +80,8 @@ type Props = {
   /** La carte du deck à remplacer. */
   target?: string | undefined;
   onSave: SaveCard;
+  /** La personne repart d'une carte vide. */
+  onEmpty: () => void;
   onFileError: (failed: boolean) => void;
   children: ReactNode;
 };
@@ -101,6 +93,7 @@ export function SceneForm({
   oneFace,
   target,
   onSave,
+  onEmpty,
   onFileError,
   children,
 }: Props) {
@@ -113,8 +106,9 @@ export function SceneForm({
   const [report, setReport] = useState<PaintReport | null>(null);
   const [failed, setFailed] = useState(false);
   const [quantity, setQuantity] = useState("1");
-  /** Le calque ouvert : c'est lui que le doigt déplace. */
-  const [layer, setLayer] = useState<string | null>(null);
+  /** L'élément choisi, sur la carte ou dans la liste. */
+  const [selected, setSelected] = useState<string | null>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const [isDropping, setDropping] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -122,7 +116,6 @@ export function SceneForm({
   const revision = useRef<string | undefined>(undefined);
   const writing = useRef(Promise.resolve());
   const pending = useRef<(() => void) | null>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
 
   const { type, back } = history.present;
   // « Annuler » peut retirer le verso affiché : le recto revient.
@@ -249,26 +242,25 @@ export function SceneForm({
 
   usePastedImage((image) => void chooseArt(image));
 
-  const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
-    const from = drag.current;
-    if (!from || !canDrag) return;
-    const scale = SCENE_SIZE.width / event.currentTarget.clientWidth;
-    const dx = (event.clientX - from.x) * scale;
-    const dy = (event.clientY - from.y) * scale;
-    drag.current = { x: event.clientX, y: event.clientY };
-    if (held) {
-      const { id, x, y } = held;
-      const layers = changeLayer(scene.layers, id, placeLayer(x + dx, y + dy));
-      updateSide((side) => ({ scene: { ...side.scene, layers } }), "drag");
-    } else if (bitmap)
-      updateSide(
-        (side) => ({ scene: { ...side.scene, art: moveArt(bitmap, side.scene, dx, dy) } }),
-        "drag",
-      );
-  };
-  const endDrag = () => {
-    drag.current = null;
+  const edit = (next: (scene: Scene) => Scene, gesture: string) =>
+    updateSide((side) => ({ scene: next(side.scene) }), gesture);
+  const act = (next: (scene: Scene) => Scene) => {
     finish();
+    edit(next, "action");
+    finish();
+  };
+  const select = (id: string | null) => {
+    setSelected(id);
+    // Les réglages de l'élément s'ouvrent en haut de leur colonne.
+    controls.current?.scrollTo({ top: 0 });
+  };
+  /** Mène au champ qui écrit cet élément, et l'ouvre. */
+  const goTo = (id: string) => {
+    const field = controls.current?.querySelector(`[data-part~="${id}"]`);
+    field?.scrollIntoView({ block: "center" });
+    field
+      ?.querySelector<HTMLElement>(":is(input, textarea, button):not([hidden])")
+      ?.focus({ preventScroll: true });
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -330,7 +322,7 @@ export function SceneForm({
   const statsLabel =
     type === "planeswalkers" ? t.loyalty : type === "battles" ? t.defense : t.fields.stats;
   const input = (key: "name" | "cost" | "typeText" | "stats" | "artist", placeholder = "") => (
-    <label>
+    <label data-part={key === "typeText" ? "type" : key}>
       <span>{key === "name" ? texts.name : key === "stats" ? statsLabel : t.fields[key]}</span>
       <input
         autoComplete="off"
@@ -343,7 +335,7 @@ export function SceneForm({
     </label>
   );
   const area = (key: "rules" | "flavor", rows: number) => (
-    <label>
+    <label data-part={key === "rules" ? "text" : undefined}>
       <span>{t.fields[key]}</span>
       <textarea
         aria-describedby={key === "rules" ? "rules-hint" : undefined}
@@ -361,8 +353,12 @@ export function SceneForm({
     steps: [number, number, number],
     onChange: (value: number) => void,
     shown: string,
+    scale: number,
+    limits: readonly [number, number],
   ) => (
     <Range
+      limits={[...limits]}
+      scale={scale}
       label={label}
       onChange={onChange}
       onFinish={finish}
@@ -373,9 +369,6 @@ export function SceneForm({
   );
   const models = useCreationsStore((state) => state.creations)?.filter(({ scene }) => scene) ?? [];
   const [model, setModel] = useState("");
-  const held = scene.layers.find(({ id }) => id === layer);
-  /** Un calque verrouillé reste en place, et l'illustration derrière lui aussi. */
-  const canDrag = held ? !held.isLocked : bitmap !== null;
 
   const dpi = bitmap ? printDpi(artResolution(bitmap, scene)) : null;
   const warnings = [
@@ -416,81 +409,99 @@ export function SceneForm({
         void save(true);
       }}
     >
-      <div className={styles.stage}>
-        <canvas
-          aria-label={t.preview(scene.name)}
-          className={styles.canvas}
-          data-draggable={canDrag || undefined}
-          height={SCENE_SIZE.height * PREVIEW}
-          onPointerCancel={endDrag}
-          onPointerDown={(event) => {
-            if (!canDrag) return;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            drag.current = { x: event.clientX, y: event.clientY };
-          }}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          ref={canvas}
-          role="img"
-          width={SCENE_SIZE.width * PREVIEW}
+      <div className={styles.workbench}>
+        <CardBoard
+          art={bitmap}
+          canvas={canvas}
+          label={t.preview(scene.name)}
+          onContent={goTo}
+          onDrag={(next) => edit(next, "drag")}
+          onFinish={finish}
+          onSelect={select}
+          placed={report?.placed ?? []}
+          scene={scene}
+          selected={selected}
         />
-        <div className={styles.actions}>
-          <button
-            aria-disabled={history.past.length === 0}
-            onClick={() => setHistory(undo)}
-            title="Ctrl + Z"
-            type="button"
-          >
-            <ActionIcon action="undo" />
-            {t.undo}
-          </button>
-          <button
-            aria-disabled={history.future.length === 0}
-            onClick={() => setHistory(redo)}
-            title="Ctrl + Y"
-            type="button"
-          >
-            <ActionIcon action="redo" />
-            {t.redo}
-          </button>
-          <button
-            onClick={() => setHistory((now) => settle(change(settle(now), { ...EMPTY }, "empty")))}
-            type="button"
-          >
-            <ActionIcon action="reset" />
-            {t.empty}
-          </button>
-          <button onClick={() => void exportCard()} title={t.exportHint} type="button">
-            <ActionIcon action="export" />
-            {t.export}
-          </button>
-          <LargeView
-            draw={() => renderScene(scene, art, { type: typeLabel, notice })}
-            label={t.preview(scene.name)}
-          />
-        </div>
-        {draftState === "conflict" && (
-          <div className={styles.warnings} role="alert">
-            <p>{t.conflict.text}</p>
-            <div className={styles.actions}>
-              <button onClick={() => void settleConflict(false)} type="button">
-                {t.conflict.keep}
-              </button>
-              <button onClick={() => void settleConflict(true)} type="button">
-                {t.conflict.take}
-              </button>
-            </div>
+        <div className={styles.under}>
+          <div className={styles.actions}>
+            <button
+              aria-disabled={history.past.length === 0}
+              onClick={() => setHistory(undo)}
+              title="Ctrl + Z"
+              type="button"
+            >
+              <ActionIcon action="undo" />
+              {t.undo}
+            </button>
+            <button
+              aria-disabled={history.future.length === 0}
+              onClick={() => setHistory(redo)}
+              title="Ctrl + Y"
+              type="button"
+            >
+              <ActionIcon action="redo" />
+              {t.redo}
+            </button>
+            <button
+              onClick={() => {
+                setHistory((now) => settle(change(settle(now), { ...EMPTY }, "empty")));
+                setSelected(null);
+                onEmpty();
+              }}
+              type="button"
+            >
+              <ActionIcon action="reset" />
+              {t.empty}
+            </button>
+            <button onClick={() => void exportCard()} title={t.exportHint} type="button">
+              <ActionIcon action="export" />
+              {t.export}
+            </button>
+            <LargeView
+              draw={() => renderScene(scene, art, { type: typeLabel, notice })}
+              label={t.preview(scene.name)}
+            />
           </div>
-        )}
-        {warnings.length > 0 && (
-          <ul aria-label={t.warnings.title} className={styles.warnings}>
-            {warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
-        )}
+          {draftState === "conflict" && (
+            <div className={styles.warnings} role="alert">
+              <p>{t.conflict.text}</p>
+              <div className={styles.actions}>
+                <button onClick={() => void settleConflict(false)} type="button">
+                  {t.conflict.keep}
+                </button>
+                <button onClick={() => void settleConflict(true)} type="button">
+                  {t.conflict.take}
+                </button>
+              </div>
+            </div>
+          )}
+          {warnings.length > 0 && (
+            <ul aria-label={t.warnings.title} className={styles.warnings}>
+              {warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <LayerList
+          key={face}
+          onAction={act}
+          onFileError={onFileError}
+          onSelect={select}
+          scene={scene}
+          selected={selected}
+        />
       </div>
-      <div className={styles.fields}>
+      <div className={`${styles.fields} ${styles.controls}`} ref={controls}>
+        <ElementFields
+          onAction={act}
+          onChange={edit}
+          onContent={goTo}
+          onFinish={finish}
+          onSelect={select}
+          scene={scene}
+          selected={selected}
+        />
         {!oneFace && (
           <div className={styles.actions}>
             {back ? (
@@ -504,6 +515,7 @@ export function SceneForm({
                         name="face"
                         onChange={() => {
                           finish();
+                          setSelected(null);
                           setFace(each);
                         }}
                         type="radio"
@@ -559,7 +571,7 @@ export function SceneForm({
           />
           {input("typeText", typeLabel)}
         </div>
-        <div className={styles.actions}>
+        <div className={styles.actions} data-part="art">
           <button onClick={() => file.current?.click()} type="button">
             <ActionIcon action="fullArt" />
             {art ? t.changeArt : t.chooseArt}
@@ -587,6 +599,8 @@ export function SceneForm({
               [MIN_ZOOM, MAX_ZOOM, 0.05],
               (zoom) => set("art", { ...scene.art, zoom }),
               `${Math.round(scene.art.zoom * 100)} %`,
+              100,
+              ART_LIMITS.zoom,
             )}
             <div className={styles.pair}>
               {(["x", "y"] as const).map((axis) => (
@@ -597,6 +611,8 @@ export function SceneForm({
                     [-1, 1, 0.02],
                     (value) => set("art", { ...scene.art, [axis]: value }),
                     `${Math.round(scene.art[axis] * 100)} %`,
+                    100,
+                    ART_LIMITS.place,
                   )}
                 </Fragment>
               ))}
@@ -617,7 +633,7 @@ export function SceneForm({
                 setModel(value);
                 const source = models.find(({ id }) => id === value)?.scene;
                 if (!source) return;
-                setLayer(null);
+                setSelected(null);
                 updateSide(
                   (side) => ({ scene: withStyle(side.scene, source, newCreationId) }),
                   "style",
@@ -651,7 +667,7 @@ export function SceneForm({
             </label>
           ))}
         </fieldset>
-        <fieldset className={styles.choices}>
+        <fieldset className={styles.choices} data-part="border frame line nameBar typeBar">
           <legend>{t.color}</legend>
           {(["auto", ...SCENE_COLORS, "custom"] as const).map((each) => (
             <label key={each}>
@@ -712,7 +728,7 @@ export function SceneForm({
             {t.crown}
           </Toggle>
         </div>
-        <fieldset className={styles.choices}>
+        <fieldset className={styles.choices} data-part="symbol">
           <legend>{t.rarity}</legend>
           {RARITIES.map((each) => (
             <label key={each}>
@@ -729,7 +745,17 @@ export function SceneForm({
             </label>
           ))}
         </fieldset>
-        {range(t.veil, scene.veil, [0, 100, 1], (veil) => set("veil", veil), `${scene.veil} %`)}
+        <div data-part="textBox">
+          {range(
+            t.veil,
+            scene.veil,
+            [0, 100, 1],
+            (veil) => set("veil", veil),
+            `${scene.veil} %`,
+            1,
+            [0, 100],
+          )}
+        </div>
         {area("rules", 4)}
         <p className={styles.hint} id="rules-hint">
           {t.rulesHint} {type === "planeswalkers" && t.loyaltyHint}
@@ -740,20 +766,7 @@ export function SceneForm({
           {input("stats", type === "planeswalkers" || type === "battles" ? "4" : "3/3")}
         </div>
       </div>
-      <div className={`${styles.fields} ${styles.extras}`}>
-        <LayerPanel
-          key={face}
-          layers={scene.layers}
-          onChange={(layers, gesture) =>
-            updateSide((side) => ({ scene: { ...side.scene, layers } }), gesture)
-          }
-          onFileError={onFileError}
-          onFinish={finish}
-          onSelect={setLayer}
-          selected={layer}
-        />
-      </div>
-      <div className={styles.fields}>
+      <div className={`${styles.fields} ${styles.save}`}>
         <SaveBar
           isBusy={isBusy}
           onKeep={() => void save(false)}

@@ -5,7 +5,6 @@ import {
   hexToRgb,
   imageLayer,
   placeLayer,
-  raiseLayer,
   readHex,
   resetLayer,
   rgbToHex,
@@ -14,14 +13,6 @@ import {
 
 const layers = ["a", "b", "c"].map((id) => textLayer(id, id));
 const ids = (list: typeof layers) => list.map(({ id }) => id).join("");
-
-test("60 : un calque monte, descend, et s'arrête aux bouts", () => {
-  expect(ids(raiseLayer(layers, "a", 1))).toBe("bac");
-  expect(ids(raiseLayer(layers, "c", -1))).toBe("acb");
-  expect(raiseLayer(layers, "c", 1)).toBe(layers);
-  expect(raiseLayer(layers, "a", -1)).toBe(layers);
-  expect(raiseLayer(layers, "z", 1)).toBe(layers);
-});
 
 test("60 : changer un calque laisse les autres intacts", () => {
   const next = changeLayer(layers, "b", { opacity: 40 });

@@ -1,6 +1,7 @@
 import { hasLoyaltyCost } from "./card-text.ts";
 import type { Layer } from "./layers.ts";
 import { readCost } from "./mana.ts";
+import type { PartStyles } from "./parts.ts";
 
 /**
  * « longText » donne au texte la moitié de la carte, « shortText » la donne à l'image, « column » les
@@ -36,8 +37,14 @@ export type Scene = {
   veil: number;
   /** Agrandissement de l'illustration, puis sa position : 0 au centre, −1 et 1 aux bords. */
   art: { zoom: number; x: number; y: number };
-  /** Textes et images posés par-dessus, du fond vers le dessus. */
+  /** Textes et images posés par la personne, du fond vers le dessus. */
   layers: Layer[];
+  /** La pastille brillante du bas. `null` : selon la rareté. */
+  hasStamp: boolean | null;
+  /** Ce que la personne a changé sur chaque élément de la carte. */
+  parts: PartStyles;
+  /** L'ordre choisi entre les éléments et les calques, du fond vers le dessus. Vide : celui d'origine. */
+  order: string[];
 };
 
 export const SCENE_COLORS = [
@@ -70,8 +77,13 @@ export const EMPTY_SCENE: Scene = {
   veil: 85,
   art: { zoom: 1, x: 0, y: 0 },
   layers: [],
+  hasStamp: null,
+  parts: {},
+  order: [],
 };
 export const MAX_ZOOM = 4;
+/** À la main, on dépasse le curseur. */
+export const ART_LIMITS = { zoom: [0.01, 100], place: [-50, 50] } as const;
 /** Sous 1, l'illustration ne couvre plus sa fenêtre : un fond flou, tiré d'elle, remplit le reste. */
 export const MIN_ZOOM = 0.3;
 /** Longueurs admises, pour l'écran comme pour un fichier importé. */
@@ -88,18 +100,24 @@ export const SCENE_LIMITS = {
 /** La présentation d'une autre carte sur celle-ci : les textes et l'illustration restent. */
 export const withStyle = (
   scene: Scene,
-  { layout, color, tint, secondTint, hasCrown, veil, layers }: Scene,
+  { layout, color, tint, secondTint, hasCrown, hasStamp, veil, layers, parts, order }: Scene,
   newId: () => string,
-): Scene => ({
-  ...scene,
-  layout,
-  color,
-  tint,
-  secondTint,
-  hasCrown,
-  veil,
-  layers: layers.map((layer) => ({ ...layer, id: newId() })),
-});
+): Scene => {
+  const ids = new Map(layers.map(({ id }) => [id, newId()]));
+  return {
+    ...scene,
+    layout,
+    color,
+    tint,
+    secondTint,
+    hasCrown,
+    hasStamp,
+    veil,
+    parts,
+    order: order.map((id) => ids.get(id) ?? id),
+    layers: layers.map((layer) => ({ ...layer, id: ids.get(layer.id) ?? layer.id })),
+  };
+};
 
 /** La carte entière, en pixels à 600 DPI. Tous les repères ci-dessous sont dans cette unité. */
 export const SCENE_SIZE = { width: 1500, height: 2100 } as const;
@@ -286,10 +304,14 @@ export function moveArt(
     const room = whole - part;
     return Math.abs(room) < 1 ? 0 : (-2 * delta * (part / size)) / room;
   };
-  const clamp = (value: number) => Math.min(1, Math.max(-1, value));
+  // Une place écrite à la main peut dépasser le bord : le doigt repart d'elle.
+  const clamp = (value: number, from: number) => {
+    const edge = Math.max(1, Math.abs(from));
+    return Math.min(edge, Math.max(-edge, value));
+  };
   return {
     zoom: scene.art.zoom,
-    x: clamp(scene.art.x + step(dx, image.width, crop.width, box.width)),
-    y: clamp(scene.art.y + step(dy, image.height, crop.height, box.height)),
+    x: clamp(scene.art.x + step(dx, image.width, crop.width, box.width), scene.art.x),
+    y: clamp(scene.art.y + step(dy, image.height, crop.height, box.height), scene.art.y),
   };
 }

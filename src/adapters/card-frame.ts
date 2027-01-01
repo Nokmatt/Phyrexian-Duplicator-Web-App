@@ -1,3 +1,4 @@
+import { type Part, partStyle, STAMP_BOX } from "../domain/parts.ts";
 import {
   type Box,
   hasText,
@@ -12,8 +13,19 @@ import {
 } from "../domain/scene.ts";
 import { MATERIALS, type Material, materialOf, mixed, tileOf } from "./card-material.ts";
 
-/** Ce qui se pose sous l'illustration, et ce qui se pose par-dessus. Les textes viennent après. */
-export type Frame = { under: HTMLCanvasElement; over: HTMLCanvasElement; material: Material };
+/** Les éléments de matière. Les textes et l'illustration se dessinent à part. */
+export const FRAME_PARTS = [
+  "border",
+  "frame",
+  "line",
+  "crown",
+  "nameBar",
+  "typeBar",
+  "textBox",
+  "statsBox",
+  "stamp",
+] as const satisfies readonly Part[];
+export type FramePart = (typeof FRAME_PARTS)[number];
 
 type Colors = {
   /** La matière du cadre et des bandeaux. */
@@ -21,7 +33,9 @@ type Colors = {
   /** Deux couleurs se partagent le filet et le papier, de gauche à droite. */
   halves: [Material, Material] | null;
 };
-function colorsOf(scene: Scene): Colors {
+function colorsOf(scene: Scene, part: FramePart): Colors {
+  const own = partStyle(scene, part).color;
+  if (own) return { main: materialOf(own), halves: null };
   const color = sceneColor(scene);
   if (color !== "custom") {
     const land = landColors(scene);
@@ -166,12 +180,13 @@ function sheet(width: number): [HTMLCanvasElement, CanvasRenderingContext2D, num
   return [canvas, context, scale];
 }
 
-function draw(scene: Scene, width: number): Frame {
+/** Un seul élément, sur une feuille transparente au format de la carte. */
+function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSource | null) {
   const boxes = sceneBoxes(scene);
   const isFull = scene.layout === "fullArt";
-  const { main, halves } = colorsOf(scene);
-  const [under, below, scale] = sheet(width);
-  const [over, above] = sheet(width);
+  const { main, halves } = colorsOf(scene, part);
+  const [canvas, above, scale] = sheet(width);
+  const below = above;
 
   /** La matière, répétée. Un carreau vaut un peu plus que sa taille : le grain reste fin à l'impression. */
   const textured = (ctx: CanvasRenderingContext2D, material: Material) => {
@@ -239,8 +254,10 @@ function draw(scene: Scene, width: number): Frame {
   };
 
   const { frame, name, art, type, text, stats } = boxes;
-  below.fillStyle = "#16120f";
-  below.fillRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
+  if (part === "border") {
+    below.fillStyle = partStyle(scene, part).color ?? "#16120f";
+    below.fillRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
+  }
 
   const walker = isWalker(scene);
   /** Le filet : une seule forme, qui suit les bandeaux et descend autour du texte. */
@@ -259,12 +276,14 @@ function draw(scene: Scene, width: number): Frame {
   if (walker) line.addPath(rectangle(text, LINE));
   if (type.y >= bottom) line.addPath(bar(type, LINE));
 
-  if (!isFull) {
+  if (part === "frame") {
     const plate = new Path2D();
     plate.roundRect(frame.x, frame.y, frame.width, frame.height, [24, 24, 110, 110]);
     lay(below, plate);
     inner(below, plate, { x: 3, y: 5, blur: 5, color: "rgb(255 255 255 / 55%)" });
     inner(below, plate, { x: -5, y: -6, blur: 12, color: "rgb(0 0 0 / 50%)" });
+  }
+  if (part === "line") {
     shadowed(below, 22, 6, () => {
       below.fillStyle = tone(below, "line");
       below.fill(line);
@@ -275,8 +294,7 @@ function draw(scene: Scene, width: number): Frame {
     below.fill(rectangle(art, 1));
   }
 
-  // La couronne passe derrière le bandeau du nom.
-  if (scene.hasCrown) {
+  if (part === "crown") {
     const shape = crown(name);
     shadowed(above, 18, 5, () => lay(above, shape));
     inner(above, shape, { x: 4, y: 7, blur: 5, color: "rgb(255 255 255 / 80%)" });
@@ -326,10 +344,10 @@ function draw(scene: Scene, width: number): Frame {
     inner(above, shape, { x: -5, y: -10, blur: 8, color: "rgb(30 24 22 / 72%)" });
     outline(above, shape, 4);
   };
-  strip(name);
-  strip(type);
+  if (part === "nameBar") strip(name);
+  if (part === "typeBar") strip(type);
 
-  if (text.height > 0 && (!isFull || hasText(scene))) {
+  if (part === "textBox") {
     const shape = rectangle(text);
     if (isFull) {
       above.lineWidth = 2 * LINE;
@@ -346,7 +364,7 @@ function draw(scene: Scene, width: number): Frame {
     inner(above, shape, { x: -5, y: 9, blur: 10, color: "rgb(30 24 22 / 60%)" });
   }
 
-  if (scene.stats && walker) {
+  if (part === "statsBox" && walker) {
     const shape = loyaltyShield(stats);
     shadowed(above, 18, 6, () => metal(above, shape, stats));
     inner(above, shape, { x: 3, y: 5, blur: 4, color: "rgb(255 255 255 / 75%)" });
@@ -359,7 +377,7 @@ function draw(scene: Scene, width: number): Frame {
     });
     above.fillStyle = WELL;
     above.fill(well);
-  } else if (scene.stats) {
+  } else if (part === "statsBox") {
     const shape = bar(stats);
     shadowed(above, 20, 5, () => {
       lay(above, shape);
@@ -382,32 +400,121 @@ function draw(scene: Scene, width: number): Frame {
     inner(above, well, { x: 6, y: 9, blur: 8, color: "rgb(20 16 14 / 72%)" });
     if (!isFull) inner(above, well, { x: -3, y: -5, blur: 4, color: "rgb(255 255 255 / 90%)" });
   }
-  return { under, over, material: main };
+  if (part === "stamp") stamp(above, scale, partStyle(scene, part).color, logo);
+  return canvas;
 }
 
-const kept = new Map<string, Frame>();
-/** Le cadre ne dépend d'aucun texte : il se redessine seulement quand la présentation change. */
-export function frameOf(scene: Scene, width: number): Frame {
+const oval = ({ x, y, width, height }: Box, less = 0): Path2D => {
+  const path = new Path2D();
+  path.ellipse(x + width / 2, y + height / 2, width / 2 - less, height / 2 - less, 0, 0, 7);
+  return path;
+};
+/** Notre pastille : un ovale irisé au logo de Phyrexian Foundry. Ce n'est pas le sceau des vraies cartes. */
+function stamp(
+  ctx: CanvasRenderingContext2D,
+  scale: number,
+  color: string | null,
+  logo: CanvasImageSource | null,
+) {
+  const box = STAMP_BOX;
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  ctx.fillStyle = WELL;
+  ctx.fill(oval(box));
+  const shape = oval(box, 9);
+  ctx.save();
+  ctx.clip(shape);
+  ctx.fillStyle = color ?? "#c9ced6";
+  ctx.fillRect(box.x, box.y, box.width, box.height);
+  // Les reflets tournent autour du centre, comme sur un métal strié.
+  const shine = ctx.createConicGradient(0.6, middle.x, middle.y);
+  const hues = color
+    ? [0.62, 0, 0.4, 0, 0.7, 0.1, 0.45, 0, 0.62].map((part) => mixed(color, "#ffffff", part))
+    : [
+        "#ffffff",
+        "#6fcbe8",
+        "#8fe6a8",
+        "#f6ec7c",
+        "#ffffff",
+        "#f58fb6",
+        "#9a92ee",
+        "#b8dff2",
+        "#ffffff",
+      ];
+  for (const [index, hue] of hues.entries()) shine.addColorStop(index / (hues.length - 1), hue);
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = shine;
+  ctx.fillRect(box.x, box.y, box.width, box.height);
+  // De fines rayures, comme gravées.
+  ctx.globalAlpha = 0.16;
+  ctx.lineWidth = 2;
+  for (let angle = 0; angle < 360; angle += 5) {
+    const turn = (angle * Math.PI) / 180;
+    ctx.strokeStyle = angle % 10 === 0 ? "#ffffff" : "#1d2733";
+    ctx.beginPath();
+    ctx.moveTo(middle.x, middle.y);
+    ctx.lineTo(middle.x + Math.cos(turn) * box.width, middle.y + Math.sin(turn) * box.width);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  if (logo) {
+    const size = box.height * 0.74;
+    const at = [middle.x - size / 2, middle.y - size / 2, size, size] as const;
+    const [inked, context] = sheet(Math.round(SCENE_SIZE.width * scale));
+    context.drawImage(logo, ...at);
+    context.globalCompositeOperation = "source-in";
+    context.fillStyle = "#2b2f3a";
+    context.fillRect(...at);
+    ctx.globalAlpha = 0.82;
+    ctx.drawImage(inked, 0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
+  }
+  ctx.restore();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgb(255 255 255 / 55%)";
+  ctx.stroke(oval(box, 11));
+}
+
+const kept = new Map<string, HTMLCanvasElement>();
+/** Ce que gardent l'aperçu du recto et celui du verso : au-delà, la mémoire d'un téléphone compte davantage. */
+const MAX_KEPT = FRAME_PARTS.length + 4;
+/** Un élément ne dépend d'aucun texte ni de sa place : il se redessine seulement quand son aspect change. */
+export function framePart(
+  part: FramePart,
+  scene: Scene,
+  width: number,
+  logo: CanvasImageSource | null,
+): HTMLCanvasElement {
   const key = JSON.stringify([
+    part,
     width,
-    scene.layout,
-    sceneColor(scene),
-    splitColors(scene),
-    landColors(scene),
-    scene.color === "custom" && [scene.tint, scene.secondTint],
-    scene.hasCrown,
-    scene.veil,
-    scene.stats !== "",
-    hasText(scene),
-    isWalker(scene),
+    partStyle(scene, part).color,
+    part === "stamp"
+      ? logo !== null
+      : [
+          scene.layout,
+          sceneColor(scene),
+          splitColors(scene),
+          landColors(scene),
+          scene.color === "custom" && [scene.tint, scene.secondTint],
+          scene.veil,
+          scene.stats !== "",
+          hasText(scene),
+          isWalker(scene),
+        ],
   ]);
   const known = kept.get(key);
-  if (known) return known;
-  const made = draw(scene, width);
-  // L'aperçu du recto et celui du verso : au-delà, la mémoire d'un téléphone compte davantage.
+  if (known) {
+    // Le plus récent à la fin : le plus ancien part en premier.
+    kept.delete(key);
+    kept.set(key, known);
+    return known;
+  }
+  const made = draw(part, scene, width, logo);
   if (width < SCENE_SIZE.width) {
-    for (const old of [...kept.keys()].slice(0, -1)) kept.delete(old);
     kept.set(key, made);
+    for (const old of [...kept.keys()].slice(0, -MAX_KEPT)) kept.delete(old);
   }
   return made;
 }
+
+/** La matière du cadre, pour ce qui s'accorde avec lui. */
+export const frameMaterial = (scene: Scene): Material => colorsOf(scene, "frame").main;

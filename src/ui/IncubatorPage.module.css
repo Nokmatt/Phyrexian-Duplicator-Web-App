@@ -7,43 +7,104 @@
   margin-bottom: 2.5rem;
 }
 
-/* L'éditeur : la carte, les réglages, puis les calques, sur trois colonnes dès que l'écran le permet. */
+/* L'éditeur : les réglages à gauche, la carte en grand au milieu, ses calques à droite. */
 .editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4) 2.5rem;
-  align-items: start;
+  gap: var(--space-4) 1.5rem;
   margin-bottom: 2.5rem;
 }
 
+.workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3) 1.5rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.board {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 36rem);
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4.75% / 3.4%;
+  cursor: pointer;
+  /* Le doigt déplace l'illustration ; en hauteur, la page défile encore. */
+  touch-action: pan-y;
+}
+
+.canvas[data-held] {
+  cursor: grab;
+  touch-action: none;
+}
+
+/* Le contour de l'élément choisi : il se voit à l'écran, jamais sur la carte imprimée. */
+.marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 4.75% / 3.4%;
+  pointer-events: none;
+}
+
+.marks span {
+  position: absolute;
+  outline: 2px dashed #ffffff;
+  box-shadow: 0 0 0 3px rgb(0 0 0 / 65%);
+}
+
+.under {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  min-width: 0;
+}
+
+/* Une seule colonne, ou deux : les réglages défilent à côté de la carte, aussi hauts qu'elle. */
 @media (min-width: 48rem) {
   .editor {
-    grid-template-columns: minmax(0, 24rem) minmax(0, 32rem);
-    grid-template-rows: auto auto 1fr;
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
 
-  .editor > :first-child {
-    grid-row: 1 / span 3;
+  .controls {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+    align-content: start;
+    padding: 4px 0.75rem 4px 4px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    contain: size;
   }
 
-  .editor > :not(:first-child) {
+  .workbench,
+  .save {
     grid-column: 2;
+  }
+
+  .workbench {
+    grid-row: 1;
   }
 }
 
 @media (min-width: 76rem) {
   .editor {
-    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 23rem) minmax(0, 1fr);
   }
 
-  .editor > :first-child,
-  .editor > .extras {
-    grid-row: 1 / span 2;
+  .workbench {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
   }
 
-  .editor > .extras {
-    grid-column: 3;
+  .under {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
 }
 
@@ -131,6 +192,10 @@
   gap: var(--space-2);
 }
 
+.under > .actions {
+  justify-content: center;
+}
+
 .hint {
   margin: 0;
   color: var(--text-muted);
@@ -177,43 +242,26 @@
   overflow-wrap: anywhere;
 }
 
-/* La carte reste en vue pendant que les réglages défilent. */
-.stage {
-  display: grid;
-  gap: var(--space-3);
-  justify-items: start;
-}
-
-@media (min-width: 48rem) {
-  .stage {
-    position: sticky;
-    top: var(--space-3);
-  }
-}
-
-.canvas {
-  width: min(100%, 26rem);
-  height: auto;
-  border-radius: 4.75% / 3.4%;
-}
-
 /* Sur un téléphone, une petite carte reste en haut : on voit ce qu'on écrit. */
 @media (max-width: 47.99rem) and (min-height: 30rem) {
-  .stage {
+  .workbench {
     display: contents;
   }
 
-  .canvas {
+  .board {
     position: sticky;
     z-index: 1;
     top: var(--space-2);
-    justify-self: center;
     width: auto;
-    max-width: 100%;
-    height: 38svh;
     /* Une bande pleine largeur : les réglages passent dessous sans se mêler à la carte. */
     box-shadow: 0 0 0 100vmax var(--bg);
     clip-path: inset(calc(-1 * var(--space-2)) -100vmax);
+  }
+
+  .canvas {
+    width: auto;
+    max-width: 100%;
+    height: 38svh;
   }
 
   .fields :is(input, textarea, select, button) {
@@ -224,12 +272,6 @@
 .editor[data-dragging] .canvas {
   outline: 3px dashed var(--accent);
   outline-offset: 4px;
-}
-
-/* Le doigt déplace l'illustration ; en hauteur, la page défile encore. */
-.canvas[data-draggable] {
-  cursor: grab;
-  touch-action: pan-y;
 }
 
 .warnings {
@@ -340,21 +382,24 @@
   outline-offset: 2px;
 }
 
+/* Aussi haute que la carte, et elle défile au-delà. */
 .layers {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   min-width: 0;
+  max-height: 24rem;
   margin: 0;
-  padding: var(--space-3) 0 0;
+  padding: 0;
   border: 0;
-  border-top: 1px solid var(--rim);
 }
 
 @media (min-width: 76rem) {
   .layers {
-    padding-top: 0;
-    border-top: 0;
+    grid-row: 1;
+    grid-column: 2;
+    max-height: none;
+    contain: size;
   }
 }
 
@@ -365,35 +410,100 @@
   font-weight: 600;
 }
 
+.layers button {
+  font-size: var(--text-small);
+}
+
+.layers .putBack {
+  border-style: dashed;
+}
+
 .layerList {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
+  position: relative;
+  flex: 1;
+  min-height: 0;
   margin: 0;
-  padding: 0;
+  padding: 2px 0.25rem 2px 2px;
+  overflow-y: auto;
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
   list-style: none;
+  scrollbar-gutter: stable;
 }
 
 .layerList li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: var(--space-1);
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  border-block: 2px solid transparent;
+  user-select: none;
 }
 
-.layerList li[data-selected] > :first-child {
-  border-color: var(--accent);
+.layerList li[data-drop="above"] {
+  border-top-color: var(--accent);
+}
+
+.layerList li[data-drop="below"] {
+  border-bottom-color: var(--accent);
+}
+
+.layerList li[data-selected] {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+}
+
+.layerList button {
+  border-color: transparent;
+  background: none;
+}
+
+.layerList button:not(.layerName) {
+  width: var(--control);
+  padding: 0;
+  justify-content: center;
+}
+
+/* Six points : la poignée qui range les calques. */
+.handle {
+  align-self: center;
+  box-sizing: border-box;
+  width: 1.5rem;
+  height: var(--control);
+  border: solid transparent;
+  border-width: calc((var(--control) - 18px) / 2) 6px;
+  background:
+    radial-gradient(circle, var(--text-muted) 1.2px, transparent 1.6px) 0 0 / 6px 6px padding-box;
+  cursor: grab;
+  touch-action: none;
 }
 
 .layerName {
   justify-content: start;
   min-width: 0;
   max-width: 100%;
+  padding-inline: var(--space-1);
+  text-align: start;
+}
+
+.layerList li[data-hidden] .layerName {
+  opacity: 0.6;
 }
 
 .layerName > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.element {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rim);
+}
+
+.element h3 {
+  margin: 0;
 }
 
 .layerFields {
