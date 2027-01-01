@@ -1,1 +1,0 @@
-export{s as readCardName}from"./IncubatorPage-B_UZzLvY.js";
