@@ -198,8 +198,10 @@ export const en: Texts = {
     },
     noGroupToPrint: "No card to print: tick “Also print” for a group to create the PDF.",
     deckSet: {
-      title: "One set for the whole deck",
-      choose: "Choose",
+      title: "Visuals for the whole deck",
+      choose: "Choose a set",
+      random: "All at random",
+      randomHint: "A random visual for each copy, in French and sharp when there is one",
       count: (code, cards) => `${code} · ${plural(cards, "card", "cards")} in the deck`,
       reading: (left) =>
         `Looking for editions: ${plural(left, "card", "cards")} to go. The list and the numbers will change.`,

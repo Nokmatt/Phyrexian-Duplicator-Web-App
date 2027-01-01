@@ -12,7 +12,7 @@ import { Toggle } from "./Toggle.tsx";
 export function DeckSetDialog({ onClose }: { onClose: () => void }) {
   const all = useTexts();
   const texts = all.duplicator.deckSet;
-  const { entries, manualLines, readEditions, applyDeckSet } = useDeckStore();
+  const { entries, manualLines, readEditions, applyDeckSet, randomDeck } = useDeckStore();
   // Chaque édition lue met à jour la liste et les nombres.
   const { total, done } = deckProgress(usePrintingsStore());
   const [set, setSet] = useState("");
@@ -76,6 +76,17 @@ export function DeckSetDialog({ onClose }: { onClose: () => void }) {
         <div className={styles.foot}>
           <button onClick={close} type="button">
             {all.library.cancel}
+          </button>
+          <button
+            disabled={sets.length === 0}
+            onClick={() => {
+              randomDeck(keepChosen);
+              close();
+            }}
+            title={texts.randomHint}
+            type="button"
+          >
+            {texts.random}
           </button>
           <button
             data-variant="primary"

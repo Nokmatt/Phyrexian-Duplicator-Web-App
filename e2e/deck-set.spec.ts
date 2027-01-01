@@ -57,9 +57,8 @@ async function prepare(page: Page, list: string) {
   await expect(page.getByRole("button", { name: "Créer le PDF" })).toBeVisible();
 }
 
-const opener = (page: Page) =>
-  page.getByRole("button", { name: "Une extension pour tout le deck" });
-const panel = (page: Page) => page.getByRole("dialog", { name: "Une extension pour tout le deck" });
+const opener = (page: Page) => page.getByRole("button", { name: "Visuels de tout le deck" });
+const panel = (page: Page) => page.getByRole("dialog", { name: "Visuels de tout le deck" });
 const undo = (page: Page) => page.getByRole("button", { name: "Revenir aux visuels d'avant" });
 const visuals = (page: Page) =>
   page
@@ -199,4 +198,20 @@ test("un deck rechargé lit ses éditions à l'ouverture de la fenêtre, et tien
   expect(list.x).toBeGreaterThanOrEqual(0);
   expect(list.x + list.width).toBeLessThanOrEqual(320);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test("86 : « Tout au hasard » change chaque exemplaire, garde les choix, et se défait", async ({
+  page,
+}) => {
+  await mock(page);
+  await prepare(page, "1 Alpha\n1 Beta (OLD) 1\n2 Gamma");
+  await expect.poll(() => visuals(page)).toEqual(BEFORE);
+  await opener(page).click();
+  await panel(page).getByRole("button", { name: "Tout au hasard" }).click();
+  await expect(panel(page)).toHaveCount(0);
+  // « Alpha » n'a qu'un visuel français, « Beta » est choisie dans la liste.
+  await expect(page.getByText("2 visuels", { exact: false })).toBeVisible();
+  expect((await visuals(page)).slice(0, 2)).toEqual(BEFORE.slice(0, 2));
+  await undo(page).click();
+  await expect.poll(() => visuals(page)).toEqual(BEFORE);
 });

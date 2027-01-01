@@ -8,7 +8,7 @@ const DeckSetDialog = lazy(async () => ({
   default: (await import("./DeckSetDialog.tsx")).DeckSetDialog,
 }));
 
-/** Le bouton « Une extension pour tout le deck », et le retour en arrière. */
+/** Le bouton « Visuels de tout le deck », et le retour en arrière. */
 export function DeckSet() {
   const texts = useTexts().duplicator.deckSet;
   const canUndo = useDeckStore((state) => state.deckSetUndo !== null);

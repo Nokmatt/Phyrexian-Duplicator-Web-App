@@ -17,7 +17,13 @@ import {
   replaceWithCreation,
 } from "../domain/creation.ts";
 import { type DeckLink, parseDeckLink } from "../domain/deck-link.ts";
-import { planDeckSet, restoreVisuals, type SavedVisuals, saveVisuals } from "../domain/deck-set.ts";
+import {
+  planDeckSet,
+  planRandom,
+  restoreVisuals,
+  type SavedVisuals,
+  saveVisuals,
+} from "../domain/deck-set.ts";
 import { appendTokens, missingTokens, withMakers } from "../domain/deck-tokens.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
 import type { OnlyFace } from "../domain/faces.ts";
@@ -84,7 +90,7 @@ type DeckState = {
   manualLines: number[];
   /** Monte à chaque visuel changé par la lecture des éditions, donc sans geste de la personne. */
   betterCount: number;
-  /** Les visuels d'avant « Une extension pour tout le deck ». */
+  /** Les visuels d'avant « Visuels de tout le deck ». */
   deckSetUndo: SavedVisuals[] | null;
   toggleList: () => void;
   setText: (text: string) => void;
@@ -116,6 +122,8 @@ type DeckState = {
   readEditions: () => void;
   /** Donne à toutes les cartes leur visuel de cette extension. */
   applyDeckSet: (set: string, keepChosen: boolean) => void;
+  /** Un visuel au hasard pour chaque exemplaire de chaque carte. */
+  randomDeck: (keepChosen: boolean) => void;
   undoDeckSet: () => void;
 };
 
@@ -697,6 +705,33 @@ export const useDeckStore = create<DeckState>((set) => ({
       ),
       // Une extension posée d'un coup n'est pas un choix carte par carte : une autre peut la remplacer.
       manualLines: manualLines.filter((each) => !changes.some(({ line }) => line === each)),
+    });
+    scheduleSave();
+  },
+  randomDeck: (keepChosen) => {
+    const { entries, manualLines, deckSetUndo } = useDeckStore.getState();
+    const changes = planRandom(entries, knownPrintings, {
+      keepChosen,
+      manualLines: new Set(manualLines),
+      drawn: new Set(deckSetUndo?.map(({ line }) => line)),
+    });
+    if (changes.length === 0) return;
+    const lines = changes.map(({ line }) => line);
+    for (const line of lines) settledLines.add(line);
+    set({
+      entries: changes.reduce(
+        (all, { line, cards: [first, ...others] }) =>
+          others.reduce(
+            (drawn, card, index) =>
+              drawn.map((entry) =>
+                entry.line.line === line ? chooseCopyCard(entry, index + 1, card) : entry,
+              ),
+            first ? chooseCard(all, line, first) : all,
+          ),
+        entries,
+      ),
+      deckSetUndo: saveVisuals(entries, lines),
+      manualLines: manualLines.filter((each) => !lines.includes(each)),
     });
     scheduleSave();
   },

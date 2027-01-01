@@ -3,6 +3,7 @@ import type { CardSet } from "./card-set.ts";
 import { type CopyChoices, cardOfCopy, resizeCopies } from "./copies.ts";
 import type { Printing } from "./printing.ts";
 import { withType } from "./project.ts";
+import { drawRandom } from "./random.ts";
 
 export type DeckSetEntry = CopyChoices & {
   line: { line: number; quantity: number; section: string; set?: string | undefined };
@@ -91,6 +92,39 @@ export function planDeckSet<E extends DeckSetEntry>(
     else plan.changes.push({ line: entry.line.line, card });
   }
   return plan;
+}
+
+/**
+ * Un visuel au hasard pour chaque exemplaire, différents tant qu'il en reste : en français quand il
+ * existe, net quand il existe. `drawn` : les lignes déjà tirées au hasard, qui ne sont pas des choix.
+ */
+export function planRandom<E extends DeckSetEntry>(
+  entries: E[],
+  printingsOf: (entry: E) => Printing[],
+  {
+    keepChosen,
+    manualLines,
+    drawn = new Set(),
+  }: { keepChosen: boolean; manualLines: ReadonlySet<number>; drawn?: ReadonlySet<number> },
+  random?: () => number,
+): { line: number; cards: Card[] }[] {
+  const concerned = entries.filter(isConcerned);
+  const isWrittenChosen = hasFewWrittenSets(concerned);
+  return concerned.flatMap((entry) => {
+    const { line, quantity } = entry.line;
+    const isFree = drawn.has(line) && !manualLines.has(line);
+    if (keepChosen && !isFree && isChosen(entry, manualLines, isWrittenChosen)) return [];
+    const all = printingsOf(entry);
+    const languages = ["fr", "en"].map((lang) => all.filter(({ card }) => card.lang === lang));
+    const pool = languages.find((each) => each.length > 0) ?? all;
+    const sharp = pool.filter(({ highRes }) => highRes !== false);
+    const shown = new Set(shownCards(entry).map((card) => card?.id));
+    const cards = drawRandom(sharp.length > 0 ? sharp : pool, Math.max(quantity, 1), {
+      avoid: ({ card }) => shown.has(card.id),
+      ...(random ? { random } : {}),
+    }).map(({ card }) => card);
+    return cards.some(({ id }) => !shown.has(id)) ? [{ line, cards }] : [];
+  });
 }
 
 /** Les extensions où au moins une carte du deck existe, la plus fournie d'abord. */

@@ -184,6 +184,8 @@ export type Texts = {
     deckSet: {
       title: string;
       choose: string;
+      random: string;
+      randomHint: string;
       count: (code: string, cards: number) => string;
       reading: (left: number) => string;
       none: string;
@@ -593,8 +595,10 @@ export const fr = {
     noGroupToPrint:
       "Aucune carte à imprimer : coche « Imprimer aussi » pour un groupe afin de créer le PDF.",
     deckSet: {
-      title: "Une extension pour tout le deck",
-      choose: "Choisir",
+      title: "Visuels de tout le deck",
+      choose: "Choisir une extension",
+      random: "Tout au hasard",
+      randomHint: "Un visuel au hasard pour chaque exemplaire, en français et net quand il existe",
       count: (code: string, cards: number) =>
         `${code} · ${plural(cards, "carte", "cartes")} du deck`,
       reading: (left: number) =>

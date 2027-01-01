@@ -5,6 +5,7 @@ import {
   type DeckSetEntry,
   pickSetPrinting,
   planDeckSet,
+  planRandom,
   restoreVisuals,
   saveVisuals,
 } from "../src/domain/deck-set.ts";
@@ -169,4 +170,32 @@ it("E5 : revenir remet chaque exemplaire, avec la quantité et la face d'aujourd
   expect(first?.copyChoices).toEqual([0, 1]);
   expect(first?.alternates?.map(({ id }) => id)).toEqual(["b"]);
   expect(second).toBe(after[1]);
+});
+
+describe("86 : un visuel au hasard pour tout le deck", () => {
+  const all = [
+    printing(card("fr1", "fr")),
+    printing(card("fr2", "fr"), "gatherer"),
+    printing(card("flou", "fr"), "scryfall", false),
+    printing(card("en")),
+  ];
+  const cardsOf = (each: DeckSetEntry, options: Parameters<typeof planRandom>[2] = keep) =>
+    planRandom([each], () => all, options)[0]
+      ?.cards.map(({ id }) => id)
+      .sort();
+
+  it("prend des visuels français et nets, tous différents tant qu'il en reste", () => {
+    expect(cardsOf(entry(1, old("x"), { quantity: 2 }))).toEqual(["fr1", "fr2"]);
+    expect(cardsOf(entry(1, card("fr1", "fr")))).toEqual(["fr2"]);
+    expect(cardsOf(entry(1, old("x"), { section: "tokens" }))).toBeUndefined();
+  });
+
+  it("garde un choix, sauf demande contraire ou tirage précédent", () => {
+    const two = entry(1, old("x"), { quantity: 2, alternates: [old("y")], copyChoices: [0, 1] });
+    expect(cardsOf(two)).toBeUndefined();
+    expect(cardsOf(two, replace)).toEqual(["fr1", "fr2"]);
+    const again = { ...keep, drawn: new Set([1]) };
+    expect(cardsOf(two, again)).toEqual(["fr1", "fr2"]);
+    expect(cardsOf(two, { ...again, manualLines: new Set([1]) })).toBeUndefined();
+  });
 });
