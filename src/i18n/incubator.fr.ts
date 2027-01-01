@@ -3,7 +3,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count >
 export type IncubatorTexts = {
   newCard: string;
   modes: { draw: string; image: string };
-  from: { label: string; placeholder: string; start: string; english: string };
+  from: Record<"label" | "placeholder" | "start" | "english" | "photo" | "comparing", string>;
   straighten: Record<
     "open" | "title" | "hint" | "photo" | "crossed" | "apply" | "cancel",
     string
@@ -230,6 +230,7 @@ export type IncubatorTexts = {
     | "file"
     | "card"
     | "unknown"
+    | "photo"
     | "network",
     string
   >;
@@ -340,6 +341,8 @@ export const incubatorFr: IncubatorTexts = {
     placeholder: "Nom français ou anglais",
     start: "Reprendre",
     english: "Texte anglais",
+    photo: "Depuis l'image d'une carte",
+    comparing: "Recherche de l'édition de cette image…",
   },
   modes: { draw: "Dessiner la carte", image: "Partir d'une image" },
   open: "Ouvrir un fichier",
@@ -507,6 +510,8 @@ export const incubatorFr: IncubatorTexts = {
   errors: {
     name: "Donne un nom à la carte.",
     unknown: "Aucune carte ne porte ce nom. Vérifie l'orthographe.",
+    photo:
+      "Je n'ai pas reconnu le nom de cette carte. Écris-le, puis « Reprendre » : l'image servira à retrouver la bonne édition.",
     network: "Scryfall ne répond pas. Réessaie dans un instant.",
     card: "Ce fichier ne contient pas de carte exportée depuis Incubator.",
     nameFormat:

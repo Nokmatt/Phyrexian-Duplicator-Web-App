@@ -1,5 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { findPrinting } from "../adapters/card-photo.ts";
 import { type CardNotice, readCardWork } from "../adapters/card-scene.ts";
 import { type Arts, importCreations, readArts } from "../adapters/creations.ts";
 import { findCards } from "../adapters/scryfall.ts";
@@ -38,6 +39,7 @@ type Reason =
   | "file"
   | "card"
   | "unknown"
+  | "photo"
   | "network";
 type Message =
   | { kind: "error"; reason: Reason }
@@ -248,13 +250,17 @@ export function IncubatorPage() {
 
   const [wanted, setWanted] = useState("");
   const [isEnglish, setEnglish] = useState(false);
+  /** L'image d'une carte dont le nom manque encore. */
+  const [photo, setPhoto] = useState<File | null>(null);
+  /** La part des tirages déjà comparés à l'image. */
+  const [found, setFound] = useState<number | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
   const search = useRef<AbortController | null>(null);
   useEffect(() => () => search.current?.abort(), []);
 
   /** Une carte qui existe, sans passer par un deck : son texte et son illustration servent de départ. */
-  const startFrom = async () => {
-    const name = wanted.trim();
-    if (!name) return;
+  const startFrom = async (names: string[], image: File | null) => {
+    if (names.length === 0) return;
     search.current?.abort();
     const controller = new AbortController();
     search.current = controller;
@@ -263,20 +269,29 @@ export function IncubatorPage() {
     setNotice(null);
     setReading(true);
     try {
-      const find = async (isToken: boolean) =>
-        (await findCards([{ name, isToken }], { signal })).results[0]?.card;
       // « Treasure » n'est le nom d'aucune carte, mais celui d'un jeton.
-      const card = (await find(false)) ?? (await find(true));
-      if (!card) return setMessage({ kind: "error", reason: "unknown" });
+      const asked = names.flatMap((name) => [{ name }, { name, isToken: true }]);
+      let named: Card | null = null;
+      for (const each of asked)
+        named ??= (await findCards([each], { signal })).results[0]?.card ?? null;
+      if (!named) {
+        setPhoto(image);
+        return setMessage({ kind: "error", reason: image ? "photo" : "unknown" });
+      }
+      // L'image dit de quelle édition il s'agit : son cadre et son illustration.
+      const card =
+        (image && (await findPrinting(image, named, { signal, onProgress: setFound }))) || named;
       const { work, notice } = await readCardWork(card, undefined, { signal, isEnglish });
       setNotice(notice);
       const of = card.oracleId ? { oracleId: card.oracleId, face: 0 as const } : undefined;
       setEdited({ key: `from ${card.id} ${Date.now()}`, work, of, source: card });
       setWanted("");
+      setPhoto(null);
     } catch {
       if (!signal.aborted) setMessage({ kind: "error", reason: "network" });
     } finally {
       if (!signal.aborted) setReading(false);
+      setFound(null);
     }
   };
 
@@ -360,7 +375,8 @@ export function IncubatorPage() {
           className={`${styles.fields} ${styles.from}`}
           onSubmit={(event) => {
             event.preventDefault();
-            void startFrom();
+            const name = wanted.trim();
+            void startFrom(name ? [name] : [], photo);
           }}
         >
           <label>
@@ -378,7 +394,31 @@ export function IncubatorPage() {
             <ActionIcon action="open" />
             {texts.from.start}
           </button>
-          <div className={styles.language}>
+          <div className={`${styles.language} ${styles.actions}`}>
+            <button disabled={isReading} onClick={() => photoInput.current?.click()} type="button">
+              <ActionIcon action="fullArt" />
+              {texts.from.photo}
+            </button>
+            <input
+              accept="image/png,image/jpeg,image/webp"
+              aria-label={texts.from.photo}
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                setPhoto(file);
+                // « Sol Ring (C21).jpg » : le nom du fichier est souvent celui de la carte.
+                const name = file.name
+                  .replace(/\.[^.]+$/, "")
+                  .replace(/[_+]/g, " ")
+                  .replace(/[([].*$/, "")
+                  .trim();
+                void startFrom(wanted.trim() ? [wanted.trim(), name] : [name], file);
+              }}
+              ref={photoInput}
+              type="file"
+            />
             <Toggle checked={isEnglish} icon="rename" onChange={setEnglish}>
               {texts.from.english}
             </Toggle>
@@ -387,7 +427,11 @@ export function IncubatorPage() {
         </form>
       )}
       {isReading ? (
-        <LoadingBar label={texts.remake.reading} detail={texts.remake.reading} />
+        <LoadingBar
+          detail={found === null ? texts.remake.reading : texts.from.comparing}
+          label={found === null ? texts.remake.reading : texts.from.comparing}
+          value={found ?? undefined}
+        />
       ) : mode === "draw" ? (
         <SceneForm
           {...form}

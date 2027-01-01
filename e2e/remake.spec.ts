@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 
 const SOL = { id: "sol-en", oracle_id: "oracle-sol", name: "Sol Ring", set: "cmm", lang: "en" };
@@ -102,7 +103,9 @@ async function mock(page: Page, { french = true } = {}) {
             ? []
             : /^(Man|loup)/.test(name + id)
               ? DOUBLE
-              : ENGLISH,
+              : id === OTHER.id
+                ? OTHER
+                : ENGLISH,
       ),
     );
   });
@@ -339,4 +342,30 @@ test("92 E1+E2 : une carte prend une illustration officielle, et son texte chang
     .click();
   await expect(dialog).toHaveCount(0);
   await expect(field(page, "Artiste")).toHaveValue("Une autre main");
+});
+
+test("93 E1+E2 : l'image d'une carte retrouve son édition, et demande le nom si elle ne le sait pas", async ({
+  page,
+}) => {
+  await mock(page);
+  // Deux tirages, deux images : celle qui est donnée est la seconde.
+  await page.route("https://cards.scryfall.io/small/**", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      path: `tests/fixtures/${route.request().url().includes("sol-ltc") ? "card" : "portrait"}.png`,
+    }),
+  );
+  await page.goto("/incubator");
+  const photo = page.locator("input[aria-label=\"Depuis l'image d'une carte\"]");
+  await photo.setInputFiles({
+    name: "Zz_scan.png",
+    mimeType: "image/png",
+    buffer: readFileSync("tests/fixtures/card.png"),
+  });
+  await expect(page.getByRole("alert")).toContainText("Je n'ai pas reconnu le nom");
+  const art = page.waitForRequest(/art_crop\/sol-ltc/);
+  await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
+  await page.getByRole("button", { name: "Reprendre" }).click();
+  await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
+  await art;
 });

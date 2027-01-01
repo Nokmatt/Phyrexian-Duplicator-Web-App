@@ -107,6 +107,8 @@ export const incubatorEn: IncubatorTexts = {
     placeholder: "French or English name",
     start: "Use it",
     english: "English text",
+    photo: "From a picture of a card",
+    comparing: "Looking for the edition in this picture…",
   },
   modes: { draw: "Draw the card", image: "Start from an image" },
   open: "Open a file",
@@ -272,6 +274,8 @@ export const incubatorEn: IncubatorTexts = {
   errors: {
     name: "Give the card a name.",
     unknown: "No card has this name. Check the spelling.",
+    photo:
+      "I could not recognise the name of this card. Type it, then “Use it”: the picture will help find the right edition.",
     network: "Scryfall is not answering. Try again in a moment.",
     card: "This file holds no card exported from Incubator.",
     nameFormat: "This name cannot be written in a list: remove the brackets at the end.",

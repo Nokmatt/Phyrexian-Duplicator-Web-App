@@ -1,0 +1,14 @@
+# 93 — Partir de l'image d'une carte
+
+Demande du 1er janvier 2027 : reprendre une carte à partir de son image, et retrouver son édition.
+
+## Exigences
+
+- E1 : l'image d'une carte donne sa version refaite : même édition, même cadre, même illustration.
+- E2 : si le nom n'est pas reconnu, la page le demande, puis se sert quand même de l'image.
+- E3 : une barre montre la part des tirages déjà comparés.
+
+## Décisions
+
+- Le nom du fichier sert d'abord. L'image reste dans le navigateur : seules les petites images des tirages se téléchargent.
+- Chaque image se réduit à 16 × 22 points, sans sa clarté ni son contraste : un scan plus clair reste reconnu.
