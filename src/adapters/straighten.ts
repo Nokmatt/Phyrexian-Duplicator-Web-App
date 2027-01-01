@@ -24,6 +24,12 @@ export async function findCorners(photo: Blob): Promise<Corners> {
   return findCard(small) ?? INSET_CORNERS;
 }
 
+/** La carte trouvée sur une photo, remise à plat. `null` : aucun bord de carte en vue. */
+export async function flatten(photo: Blob): Promise<Blob | null> {
+  const corners = await findCorners(photo);
+  return corners === INSET_CORNERS ? null : straighten(photo, corners);
+}
+
 /** La carte vue de face, au format d'une carte. */
 export async function straighten(photo: Blob, corners: Corners): Promise<Blob> {
   const image = await createImageBitmap(photo);

@@ -1,6 +1,7 @@
 import type { Card } from "../domain/card.ts";
-import { distance, MAX_DISTANCE, SIGNATURE, signatureOf } from "../domain/likeness.ts";
+import { distance, SIGNATURE, SURE_DISTANCE, signatureOf } from "../domain/likeness.ts";
 import { listPrintings, type PrintingOptions } from "./printings.ts";
+import { flatten } from "./straighten.ts";
 
 const CARD_RATIO = 63.5 / 88.9;
 /** Assez pour aller vite, sans noyer le site d'images. */
@@ -32,7 +33,7 @@ async function readSignature(image: Blob): Promise<number[]> {
   return signatureOf(context.getImageData(0, 0, canvas.width, canvas.height).data);
 }
 
-/** Le tirage que montre cette image, parmi tous ceux de la carte. `null` : aucun ne lui ressemble. */
+/** Le tirage qui ressemble le plus à cette image. `null` : aucun n'a pu se lire. */
 export async function findPrinting(
   image: Blob,
   card: Card,
@@ -40,8 +41,10 @@ export async function findPrinting(
     onProgress,
     ...options
   }: Omit<PrintingOptions, "onPage"> & { onProgress?: (part: number) => void } = {},
-): Promise<Card | null> {
-  const wanted = await readSignature(image);
+): Promise<{ card: Card; isSure: boolean } | null> {
+  // Une photo prise de travail se compare aussi une fois la carte remise à plat.
+  const flat = await flatten(image).catch(() => null);
+  const wanted = await Promise.all([image, ...(flat ? [flat] : [])].map(readSignature));
   const waiting = await listPrintings(card, options);
   const { length: total } = waiting;
   let best: { card: Card; away: number } | null = null;
@@ -53,7 +56,8 @@ export async function findPrinting(
       const response = await (options.fetch ?? fetch)(url, init).catch(() => null);
       options.signal?.throwIfAborted();
       if (response?.ok) {
-        const away = distance(wanted, await readSignature(await response.blob()));
+        const shown = await readSignature(await response.blob());
+        const away = Math.min(...wanted.map((each) => distance(each, shown)));
         if (!best || away < best.away) best = { card: next.card, away };
       }
       done += 1;
@@ -62,5 +66,5 @@ export async function findPrinting(
   };
   await Promise.all(Array.from({ length: AT_ONCE }, work));
   const found = best as { card: Card; away: number } | null;
-  return found && found.away <= MAX_DISTANCE ? found.card : null;
+  return found && { card: found.card, isSure: found.away <= SURE_DISTANCE };
 }

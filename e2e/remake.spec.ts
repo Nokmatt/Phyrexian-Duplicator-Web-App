@@ -356,7 +356,7 @@ test("93 E1+E2 : l'image d'une carte retrouve son édition, et demande le nom si
     }),
   );
   await page.goto("/incubator");
-  const photo = page.locator("input[aria-label=\"Depuis l'image d'une carte\"]");
+  const photo = page.locator('input[aria-label="Reconnaître une image"]');
   await photo.setInputFiles({
     name: "Zz_scan.png",
     mimeType: "image/png",

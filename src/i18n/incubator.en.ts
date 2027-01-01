@@ -107,7 +107,7 @@ export const incubatorEn: IncubatorTexts = {
     placeholder: "French or English name",
     start: "Use it",
     english: "English text",
-    photo: "From a picture of a card",
+    photo: "Recognise a picture",
     comparing: "Looking for the edition in this picture…",
   },
   modes: { draw: "Draw the card", image: "Start from an image" },
@@ -119,6 +119,8 @@ export const incubatorEn: IncubatorTexts = {
     target: (name) => `This visual will replace the one of ${name} in the deck.`,
     english: "No printed French text found for this card: the text is in English. You can edit it.",
     failed: "The card text could not be read. You can write it yourself.",
+    noMatch:
+      "I am not sure which edition is in your picture: here is the closest one. You can pick another in “Official artworks”.",
     moved: "This card is no longer at its place in the deck: the visual is kept in your cards.",
     apply: "Put in the deck",
     cancel: "Create another card",

@@ -124,7 +124,10 @@ function printedOf(face: Face, prints: Face[]) {
   const french = prints.filter((each) => !each.printed_type_line?.trim().endsWith("."));
   const printed = (key: "printed_name" | "printed_type_line" | "printed_text" | "flavor_text") =>
     french.find((each) => each[key])?.[key];
-  const isFrench = Boolean(printed("printed_name") || printed("printed_text"));
+  // Un nom français sur des règles en anglais ne fait pas une carte en français.
+  const isFrench = Boolean(
+    printed("printed_text") || (!face.oracle_text && printed("printed_name")),
+  );
   return {
     // Scryfall écrit parfois le nom anglais sur un tirage français : un autre tirage a le vrai.
     name: french.find(isTranslated)?.printed_name ?? printed("printed_name") ?? face.name ?? "",

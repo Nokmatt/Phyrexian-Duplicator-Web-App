@@ -80,7 +80,7 @@ export function IncubatorPage() {
   const [isReading, setReading] = useState(
     () => request !== null && !useWorkshopStore.getState().isOpen,
   );
-  const [notice, setNotice] = useState<CardNotice>(null);
+  const [notice, setNotice] = useState<CardNotice | "noMatch">(null);
 
   useEffect(() => {
     if (!request || useWorkshopStore.getState().isOpen) return;
@@ -279,10 +279,10 @@ export function IncubatorPage() {
         return setMessage({ kind: "error", reason: image ? "photo" : "unknown" });
       }
       // L'image dit de quelle édition il s'agit : son cadre et son illustration.
-      const card =
-        (image && (await findPrinting(image, named, { signal, onProgress: setFound }))) || named;
+      const match = image && (await findPrinting(image, named, { signal, onProgress: setFound }));
+      const card = match?.card ?? named;
       const { work, notice } = await readCardWork(card, undefined, { signal, isEnglish });
-      setNotice(notice);
+      setNotice(image && !match?.isSure ? "noMatch" : notice);
       const of = card.oracleId ? { oracleId: card.oracleId, face: 0 as const } : undefined;
       setEdited({ key: `from ${card.id} ${Date.now()}`, work, of, source: card });
       setWanted("");

@@ -84,7 +84,10 @@ export type IncubatorTexts = {
     channels: { red: string; green: string; blue: string };
   };
   edit: (name: string) => string;
-  remake: Record<"reading" | "english" | "failed" | "moved" | "apply" | "cancel", string> & {
+  remake: Record<
+    "reading" | "english" | "failed" | "noMatch" | "moved" | "apply" | "cancel",
+    string
+  > & {
     target: (name: string) => string;
     missing: (name: string) => string;
   };
@@ -341,7 +344,7 @@ export const incubatorFr: IncubatorTexts = {
     placeholder: "Nom français ou anglais",
     start: "Reprendre",
     english: "Texte anglais",
-    photo: "Depuis l'image d'une carte",
+    photo: "Reconnaître une image",
     comparing: "Recherche de l'édition de cette image…",
   },
   modes: { draw: "Dessiner la carte", image: "Partir d'une image" },
@@ -354,6 +357,8 @@ export const incubatorFr: IncubatorTexts = {
     english:
       "Aucun texte français imprimé trouvé pour cette carte : le texte est en anglais. Tu peux le modifier.",
     failed: "Le texte de la carte n'a pas pu être lu. Tu peux l'écrire toi-même.",
+    noMatch:
+      "Je ne suis pas sûr de l'édition de ton image : voici la plus proche. Tu peux en choisir une autre dans « Illustrations officielles ».",
     moved: "Cette carte n'est plus à sa place dans le deck : le visuel est gardé dans tes cartes.",
     apply: "Mettre dans le deck",
     cancel: "Créer une autre carte",

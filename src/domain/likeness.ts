@@ -18,5 +18,5 @@ export const distance = (one: readonly number[], other: readonly number[]): numb
   one.reduce((sum, value, index) => sum + (value - (other[index] ?? 0)) ** 2, 0) /
   Math.max(1, one.length);
 
-/** Au-delà, l'image montre autre chose que cette carte. */
-export const MAX_DISTANCE = 1;
+/** Au-delà, rien ne dit que c'est le bon tirage : sur de vrais scans, le bon reste sous 0,4. */
+export const SURE_DISTANCE = 0.45;

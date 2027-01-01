@@ -12,3 +12,5 @@ Demande du 1er janvier 2027 : reprendre une carte à partir de son image, et ret
 
 - Le nom du fichier sert d'abord. L'image reste dans le navigateur : seules les petites images des tirages se téléchargent.
 - Chaque image se réduit à 16 × 22 points, sans sa clarté ni son contraste : un scan plus clair reste reconnu.
+- Une photo prise de travail est remise à plat avant d'être comparée. Si la ressemblance est faible, la page le dit.
+- Un nom français sur des règles en anglais ne compte plus comme un texte français.
