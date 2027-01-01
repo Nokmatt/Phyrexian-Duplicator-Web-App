@@ -455,6 +455,9 @@ test("une nouvelle liste arrête l'export en cours", async ({ page }) => {
   await page.getByRole("button", { name: "Préparer les visuels" }).click();
   await expect(page.getByRole("img", { name: "Island" })).toBeVisible();
   await page.waitForTimeout(1200);
+  await expect(
+    page.getByText("La liste a changé pendant la création : relance le PDF."),
+  ).toHaveCount(0);
   expect(downloads).toHaveLength(0);
 });
 
@@ -568,4 +571,71 @@ test("Exemplaires E4+E5 : deux visuels sur une ligne donnent un PDF avec les deu
   await create(page).click();
   await again;
   expect(network.originals).toBe(3);
+});
+
+const goTo = (page: Page, name: string) =>
+  page.getByRole("navigation").first().getByRole("link", { name, exact: true }).click();
+
+test("Onglets E1 : le PDF continue dans Vault, sans repartir de zéro", async ({ page }) => {
+  const network = await mockScryfall(page, { imageDelay: 1500 });
+  await prepare(page, "1 Sol Ring\n1 Island");
+  const downloads = recordDownloads(page);
+  await create(page).click();
+  await expect.poll(() => network.originals).toBeGreaterThan(0);
+
+  await goTo(page, "Vault");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Vault");
+  await expect(page.getByRole("progressbar", { name: "Création du PDF" })).toBeVisible();
+  await expect(page.getByText(READY)).toBeVisible();
+  await expect.poll(() => downloads.length).toBe(1);
+  expect(network.originals).toBe(2);
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations).toEqual([]);
+
+  await goTo(page, "Duplicator");
+  await expect(page.getByText(READY)).toBeVisible();
+  expect(downloads).toHaveLength(1);
+});
+
+test("Onglets E2 : la préparation continue dans Vault et le temps n'y repart pas", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("https://api.scryfall.com/cards/collection", async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  await page.goto("/");
+  await page.getByLabel("Liste de cartes").fill("2 Sol Ring");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  const bar = page.getByRole("progressbar").first();
+  await expect(bar).toBeVisible();
+  await page.waitForTimeout(2100);
+
+  await goTo(page, "Vault");
+  await expect(bar).toBeVisible();
+  await expect(page.getByRole("main").getByText(/ · [2-9] s$/)).toBeVisible();
+  release();
+  await expect(bar).toHaveCount(0);
+
+  await goTo(page, "Duplicator");
+  await expect(create(page)).toBeVisible();
+  await expect(page.getByText("2 cartes prêtes", { exact: true })).toBeVisible();
+});
+
+test("Onglets E3 : le PDF s'arrête depuis un autre onglet", async ({ page }) => {
+  await mockScryfall(page, { imageDelay: 3000 });
+  await prepare(page, "1 Sol Ring");
+  const downloads = recordDownloads(page);
+  await create(page).click();
+  await goTo(page, "Vault");
+  await stop(page).click();
+  await expect(page.getByRole("progressbar", { name: "Création du PDF" })).toHaveCount(0);
+  await goTo(page, "Duplicator");
+  await expect(create(page)).toBeVisible();
+  expect(downloads).toHaveLength(0);
 });

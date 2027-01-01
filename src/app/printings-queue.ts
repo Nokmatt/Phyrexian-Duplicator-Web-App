@@ -26,6 +26,8 @@ export type PrintingsState = {
   deck: string[];
   /** La dernière carte qui a avancé. */
   last: string | null;
+  /** Début de la lecture du deck, selon `performance.now()`. */
+  since?: number | undefined;
 };
 
 export const NO_SEARCH: PrintingsState = { cards: {}, deck: [], last: null };
@@ -172,7 +174,7 @@ export function createPrintingsQueue({
       stop();
       onRead = whenRead;
       const deck = [...new Set(cards.map(printingsKey))];
-      publish({ cards: withCards(cards), deck });
+      publish({ cards: withCards(cards), deck, since: performance.now() });
       // Les cartes sans image française passent d'abord : ce sont elles qui peuvent changer.
       const french = new Set(cards.filter(({ lang }) => lang === "fr").map(printingsKey));
       for (const key of [

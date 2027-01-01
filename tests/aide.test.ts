@@ -1,11 +1,11 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import { createAide } from "../aide/server.ts";
+import { type AideOptions, createAide } from "../aide/server.ts";
 import {
   cardJson,
   HASH_A,
@@ -33,7 +33,10 @@ type Started = {
   close: () => Promise<void>;
 };
 
-async function start(handler?: FakeHandler): Promise<Started> {
+async function start(
+  handler?: FakeHandler,
+  options: Pick<AideOptions, "pythonApp" | "publicHost"> = {},
+): Promise<Started> {
   const dist = await mkdtemp(join(tmpdir(), "aide-dist-"));
   await writeFile(join(dist, "index.html"), "<h1>accueil</h1>");
   await mkdir(join(dist, "assets"));
@@ -48,6 +51,7 @@ async function start(handler?: FakeHandler): Promise<Started> {
     return handler(url, init, calls.length - 1);
   };
   const server = createAide({
+    ...options,
     dist,
     fetch: fakeFetch,
     wait: async (ms) => {
@@ -728,5 +732,76 @@ test("40 E4+E7 : absence, refus et panne sont transmis sans nouvel essai", async
     } finally {
       await aide.close();
     }
+  }
+});
+
+const PYTHON = process.env.FOUNDRY_PYTHON ?? "python3";
+const hasPython = spawnSync(PYTHON, ["--version"]).status === 0;
+
+/** Une fausse application : mêmes noms que la vraie, aucune demande au réseau. */
+async function fakePythonApp(status: number) {
+  const folder = await mkdtemp(join(tmpdir(), "aide-python-"));
+  await writeFile(
+    join(folder, "requests.py"),
+    `class Session:
+    def __init__(self):
+        self.headers, self.hooks = {}, {"response": []}
+`,
+  );
+  await writeFile(
+    join(folder, "gatherer.py"),
+    `HEADERS = {"User-Agent": "Essai/1.0"}
+class Answer:
+    status_code = ${status}
+    def __init__(self, url, session): self.url, self.agent = url, session.headers["User-Agent"]
+    def json(self): return {"url": self.url, "agent": self.agent, "nom": "É"}
+def parse_moxfield(url, session, logger=None):
+    print("[MOXFIELD] journal")
+    for hook in session.hooks["response"]: hook(Answer(url, session))
+    raise ValueError("refus")
+`,
+  );
+  return { python: PYTHON, folder };
+}
+
+test.skipIf(!hasPython)("52 : sur le PC, l'application Python lit le deck Moxfield", async () => {
+  for (const [status, expected] of [
+    [200, 200],
+    [404, 404],
+    [403, 403],
+    [500, 502],
+  ] as const) {
+    const aide = await start(undefined, { pythonApp: await fakePythonApp(status) });
+    try {
+      const answer = await fetch(`${aide.base}/aide/deck/moxfield/-abcDEF_123`);
+      expect(answer.status).toBe(expected);
+      if (status === 200)
+        expect(await answer.json()).toEqual({
+          url: "https://moxfield.com/decks/-abcDEF_123",
+          agent: "Essai/1.0",
+          nom: "É",
+        });
+      expect(aide.calls).toEqual([]);
+    } finally {
+      await aide.close();
+    }
+  }
+});
+
+test("52 : application absente du PC, une panne claire ; en ligne, elle n'est jamais lancée", async () => {
+  const pythonApp = { python: "/absent/python", folder: "/absent" };
+  const local = await start(undefined, { pythonApp });
+  const online = await start(() => new Response("non", { status: 403 }), {
+    pythonApp,
+    publicHost: "127.0.0.1",
+  });
+  try {
+    expect((await fetch(`${local.base}/aide/deck/moxfield/abcDEF_123`)).status).toBe(502);
+    expect(local.calls).toEqual([]);
+    await fetch(`${online.base}/aide/deck/moxfield/abcDEF_123`);
+    expect(online.calls).toHaveLength(1);
+  } finally {
+    await local.close();
+    await online.close();
   }
 });

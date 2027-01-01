@@ -1,7 +1,7 @@
 import type { FormEvent } from "react";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
-import type { SearchStep } from "../adapters/scryfall.ts";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
+import { isPrinted, printedEntries } from "../app/pdf-store.ts";
 import { deckProgress } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import { useViewStore } from "../app/view-store.ts";
@@ -10,13 +10,13 @@ import type { Card } from "../domain/card.ts";
 import { type CardGroup, cardGroup } from "../domain/card-type.ts";
 import { cardOfCopy, printRuns } from "../domain/copies.ts";
 import { csvToDeckList, readDeckFile } from "../domain/deck-file.ts";
+import { parseDeckLink } from "../domain/deck-link.ts";
 import type { DeckProblem } from "../domain/decklist.ts";
-import { hasBlurryFace, printedFaces } from "../domain/faces.ts";
+import { hasBlurryFace } from "../domain/faces.ts";
 import { NO_FILTERS } from "../domain/printing.ts";
-import { isPrintGroup, type PrintChoices } from "../domain/project.ts";
+import { isPrintGroup } from "../domain/project.ts";
 import { totalQuantity } from "../domain/quantity.ts";
 import { SOURCE_NAMES } from "../domain/source.ts";
-import type { Texts } from "../i18n/fr.ts";
 import { useTexts } from "../i18n/language.ts";
 import { ArrangeBar } from "./ArrangeBar.tsx";
 import { CardTile } from "./CardTile.tsx";
@@ -29,9 +29,9 @@ import { LoadingBar } from "./LoadingBar.tsx";
 import { RemoveCard } from "./RemoveCard.tsx";
 import { SaveAlerts } from "./SaveStatus.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
-import { describeSearch } from "./search-text.ts";
 import { Toggle } from "./Toggle.tsx";
 import { TypeFilters } from "./TypeFilters.tsx";
+import { EditionsProgress, LinkProgress, PreparationProgress, SITE_NAMES } from "./WorkStatus.tsx";
 
 /** À part : la page s'ouvre sans attendre la fenêtre des visuels. */
 const loadGallery = () => import("./PrintingGallery.tsx");
@@ -73,8 +73,6 @@ export function DuplicatorPage() {
   );
 }
 
-const SITE_NAMES = { archidekt: "Archidekt", moxfield: "Moxfield", edhrec: "EDHREC" };
-
 /** Le deck gardé revient en général en moins d'un dixième de seconde. Au-delà de ce délai, on n'attend plus. */
 const READING_LIMIT_MS = 3_000;
 
@@ -91,6 +89,7 @@ function DeckForm({ isReading }: { isReading: boolean }) {
   const [fileLoaded, setFileLoaded] = useState(false);
   const [isDragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const listField = useRef<HTMLTextAreaElement>(null);
 
   const forgetFile = () => {
     setPreviousText(null);
@@ -101,6 +100,21 @@ function DeckForm({ isReading }: { isReading: boolean }) {
     event.preventDefault();
     forgetFile();
     void prepare(text);
+  };
+
+  // Moxfield refuse souvent : la même solution vaut pour tous ses échecs.
+  const isMoxfieldRefused = linkError?.site === "moxfield" && linkError.reason !== "missing";
+  const link = isMoxfieldRefused ? parseDeckLink(text) : null;
+  const pasteList = async () => {
+    const pasted = await navigator.clipboard.readText().catch(() => "");
+    if (pasted.trim() && !parseDeckLink(pasted)) {
+      setText(pasted);
+      void prepare(pasted);
+    } else {
+      // Presse-papiers vide ou interdit : le lien est sélectionné, prêt à être remplacé.
+      listField.current?.focus();
+      listField.current?.select();
+    }
   };
 
   const loadFile = async (file: File) => {
@@ -133,6 +147,7 @@ function DeckForm({ isReading }: { isReading: boolean }) {
       <textarea
         className={`${styles.list} ${isDragging ? styles.dragging : ""}`}
         id="deck-list"
+        ref={listField}
         aria-describedby="deck-list-hint"
         readOnly={isReading}
         rows={12}
@@ -160,16 +175,25 @@ function DeckForm({ isReading }: { isReading: boolean }) {
         </p>
       )}
       {fileLoaded && !fileError && <p role="status">{texts.fileLoaded}</p>}
-      {linkSite && (
-        <LoadingBar detail={texts.link.reading(SITE_NAMES[linkSite])} label={texts.link.label} />
-      )}
+      {linkSite && <LinkProgress site={linkSite} />}
       {linkError && (
         <p className={styles.error} role="alert">
-          {/* Moxfield refuse souvent : la même solution vaut pour tous ses échecs. */}
-          {linkError.site === "moxfield" && linkError.reason !== "missing"
+          {isMoxfieldRefused
             ? texts.link.moxfield
             : texts.link.errors[linkError.reason](SITE_NAMES[linkError.site])}
         </p>
+      )}
+      {isMoxfieldRefused && (
+        <div className={styles.fileRow}>
+          {link?.site === "moxfield" && (
+            <a href={`https://moxfield.com/decks/${link.id}`} rel="noreferrer" target="_blank">
+              {texts.link.openMoxfield}
+            </a>
+          )}
+          <button onClick={() => void pasteList()} type="button">
+            {texts.link.paste}
+          </button>
+        </div>
       )}
       {/* Un seul bouton rouge à la fois : ici tant que les cartes ne suivent pas la liste. */}
       <div className={styles.commandsRow}>
@@ -255,9 +279,6 @@ function DeckForm({ isReading }: { isReading: boolean }) {
   );
 }
 
-const isPrinted = ({ line }: DeckEntry, printChoices: PrintChoices) =>
-  !isPrintGroup(line.section) || printChoices[line.section];
-
 /** Tout ce que la liste range dans les jetons reste sous le filtre des jetons. */
 const entryGroup = ({ card, line }: DeckEntry): CardGroup =>
   line.section === "tokens" ? "tokens" : cardGroup(card?.typeLine);
@@ -305,12 +326,7 @@ function PrintBar() {
       </p>
       {canPrint && (
         <ExportPanel
-          entries={printable.flatMap((entry) =>
-            printRuns(entry, entry.line.quantity).map(({ quantity, card }) => ({
-              quantity,
-              faces: printedFaces(card, entry.onlyFace).map(({ face }) => face),
-            })),
-          )}
+          entries={printedEntries(entries, printChoices)}
           isStale={isChanged}
           missingCount={missingCount}
         />
@@ -326,35 +342,13 @@ function PrintBar() {
   );
 }
 
-function describeStep(step: SearchStep, texts: Texts["duplicator"]["searchSteps"]): string {
-  if (step.kind === "pause") return texts.pause(step.seconds);
-  const { from, to, total, names, page } = step;
-  return [
-    texts[step.kind],
-    texts.position(from, to, total),
-    ...(page ? [texts.page(page.number, page.total)] : []),
-    names.join(", "),
-  ].join(" · ");
-}
-
 /** La lecture de toutes les éditions, qui continue une fois le deck affiché. */
 function EditionsSearch() {
   const texts = useTexts().duplicator;
   const search = usePrintingsStore();
-  const { total, done, value, current, failed, noAide } = deckProgress(search);
+  const { total, done, failed, noAide } = deckProgress(search);
   if (total === 0) return null;
-  if (done < total)
-    return (
-      <LoadingBar
-        detail={[
-          texts.editions.title,
-          texts.searchSteps.position(done + 1, done + 1, total),
-          ...(current ? [describeSearch(current, texts)] : []),
-        ].join(" · ")}
-        label={texts.editions.label}
-        value={value}
-      />
-    );
+  if (done < total) return <EditionsProgress />;
   const incomplete = (["scryfall", "gatherer"] as const).filter((source) => failed[source] > 0);
   return (
     <>
@@ -380,8 +374,6 @@ function Results() {
   const texts = useTexts().duplicator;
   const {
     status,
-    searchProgress,
-    searchStep,
     infoProgress,
     entries,
     problems,
@@ -499,13 +491,7 @@ function Results() {
           text: `${line.name} (${texts.fallbackNote})`,
         }))}
       />
-      {status === "loading" && (
-        <LoadingBar
-          detail={searchStep ? describeStep(searchStep, texts.searchSteps) : texts.loading}
-          label={texts.loading}
-          value={searchProgress}
-        />
-      )}
+      {status === "loading" && <PreparationProgress />}
       {status === "ready" && <EditionsSearch />}
       {status === "loading" && entries.some(({ card }) => !card) && (
         <ul className={styles.grid} aria-hidden="true">

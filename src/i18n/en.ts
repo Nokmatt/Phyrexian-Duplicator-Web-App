@@ -59,7 +59,9 @@ export const en: Texts = {
       label: "Reading the deck…",
       reading: (site) => `${site} · reading the deck`,
       moxfield:
-        "Moxfield did not give this deck. On Moxfield, open “More”, then “Export”, copy the list and paste it here.",
+        "Moxfield did not give this deck. On Moxfield, open “More”, then “Export”, copy the list and come back to paste it here.",
+      openMoxfield: "Open the deck on Moxfield",
+      paste: "Paste the list",
       errors: {
         helper: (site) =>
           `A ${site} link can only be read with the local helper, on your PC. Copy the list from the site and paste it here.`,

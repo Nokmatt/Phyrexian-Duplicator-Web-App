@@ -604,3 +604,31 @@ test("40 E4+E5+E7 : un lien non lu reste dans le champ, et les cartes prêtes au
     await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
   }
 });
+
+test("52 : après un refus de Moxfield, la liste copiée se colle et se prépare d'un geste", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route("**/aide/etat", (route) => route.fulfill({ json: { app: "aide", version: 1 } }));
+  await page.route("**/aide/deck/moxfield/abcDEF_123", (route) =>
+    route.fulfill({ status: 403, json: { erreur: "refus" } }),
+  );
+  await page.goto("/");
+  await list(page).fill("https://moxfield.com/decks/abcDEF_123");
+  await button(page).click();
+  await expect(page.getByRole("link", { name: "Ouvrir le deck sur Moxfield" })).toHaveAttribute(
+    "href",
+    "https://moxfield.com/decks/abcDEF_123",
+  );
+  const paste = page.getByRole("button", { name: "Coller la liste" });
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await paste.click();
+  await expect(list(page)).toBeFocused();
+
+  await page.evaluate(() => navigator.clipboard.writeText("4 Sol Ring"));
+  await paste.click();
+  await expect(list(page)).toHaveValue("4 Sol Ring");
+  await expect(status(page)).toHaveText("4 cartes prêtes");
+  await expect(paste).toHaveCount(0);
+});

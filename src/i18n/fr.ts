@@ -66,6 +66,8 @@ export type Texts = {
       label: string;
       reading: (site: string) => string;
       moxfield: string;
+      openMoxfield: string;
+      paste: string;
       errors: Record<
         "helper" | "missing" | "refused" | "down" | "malformed",
         (site: string) => string
@@ -423,7 +425,9 @@ export const fr = {
       label: "Lecture du deck…",
       reading: (site: string) => `${site} · lecture du deck`,
       moxfield:
-        "Moxfield n'a pas donné ce deck. Sur Moxfield, ouvre « More », puis « Export », copie la liste et colle-la ici.",
+        "Moxfield n'a pas donné ce deck. Sur Moxfield, ouvre « More », puis « Export », copie la liste et reviens la coller ici.",
+      openMoxfield: "Ouvrir le deck sur Moxfield",
+      paste: "Coller la liste",
       errors: {
         helper: (site: string) =>
           `Un lien ${site} se lit seulement avec l'aide locale, sur ton PC. Copie la liste depuis le site et colle-la ici.`,

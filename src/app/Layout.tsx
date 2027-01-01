@@ -4,6 +4,7 @@ import { sitePath } from "../adapters/site-path.ts";
 import type { Texts } from "../i18n/fr.ts";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
 import { BritishFlag, FrenchFlag, MoonIcon, SunIcon } from "../ui/icons.tsx";
+import { WorkStatus } from "../ui/WorkStatus.tsx";
 import { Footer } from "./Footer.tsx";
 import styles from "./Layout.module.css";
 import { applyTheme, readTheme } from "./theme.ts";
@@ -64,6 +65,7 @@ export function Layout() {
         </div>
       </header>
       <main id="contenu" tabIndex={-1}>
+        {pathname !== "/" && <WorkStatus />}
         <Outlet />
       </main>
       <Footer />

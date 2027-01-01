@@ -57,6 +57,8 @@ type DeckState = {
   tokenSearch: { value: number } | { added: number } | "failed" | null;
   /** Texte des cartes à l'écran ; `null` s'il n'est pas connu. */
   preparedText: string | null;
+  /** Début de la recherche, selon `performance.now()`. */
+  searchSince: number;
   /** Liste dépliée à côté des cartes. */
   listOpen: boolean;
   entries: DeckEntry[];
@@ -365,6 +367,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   linkSite: null,
   linkError: null,
   preparedText: null,
+  searchSince: 0,
   listOpen: true,
   entries: [],
   problems: [],
@@ -420,6 +423,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     const manual = lines.filter((_, index) => manualLines.includes(kept[index]?.line.line ?? -1));
     set({
       status: "loading",
+      searchSince: performance.now(),
       manualLines: manual.map(({ line }) => line),
       deckSetUndo: null,
       searchProgress: 0,

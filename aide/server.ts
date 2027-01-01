@@ -3,11 +3,14 @@ import { createServer } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import type { GathererPrinting } from "./gatherer.ts";
 import { readPrintings, readTotalPages } from "./gatherer.ts";
+import { type PythonApp, readMoxfieldDeck } from "./moxfield.ts";
 
 export type AideOptions = {
   dist: string;
   /** Nom public du site quand il est en ligne. Absent : l'aide ne répond qu'à ce PC. */
   publicHost?: string | undefined;
+  /** Présente sur ce PC, elle lit les decks Moxfield. Jamais utilisée quand le site est en ligne. */
+  pythonApp?: PythonApp | undefined;
   fetch?: typeof fetch;
   wait?: (ms: number) => Promise<void>;
   now?: () => number;
@@ -242,17 +245,26 @@ export function createAide(options: AideOptions): import("node:http").Server {
   }
 
   /** Un seul essai : si le site refuse la lecture, ce refus est transmis, jamais contourné. */
-  async function sendDeck(res: import("node:http").ServerResponse, url: string): Promise<void> {
+  async function fetchDeck(url: string): Promise<{ status: number; body: unknown }> {
+    const response = await fetchImpl(url, {
+      headers: { "User-Agent": "PhyrexianFoundry/1.0", Accept: "application/json" },
+      redirect: "error",
+      signal: AbortSignal.timeout(DECK_TIMEOUT_MS),
+    });
+    const { status } = response;
+    return { status, body: status === 200 ? await response.json() : null };
+  }
+
+  async function sendDeck(
+    res: import("node:http").ServerResponse,
+    read: () => Promise<{ status: number; body: unknown }>,
+  ): Promise<void> {
     try {
-      const response = await fetchImpl(url, {
-        headers: { "User-Agent": "PhyrexianFoundry/1.0", Accept: "application/json" },
-        redirect: "error",
-        signal: AbortSignal.timeout(DECK_TIMEOUT_MS),
-      });
-      if (response.status === 404) return sendJson(res, 404, { erreur: "deck" });
-      if ([401, 403, 429].includes(response.status)) return sendJson(res, 403, { erreur: "refus" });
-      if (response.status !== 200) throw new Error("Site indisponible");
-      sendJson(res, 200, await response.json());
+      const { status, body } = await read();
+      if (status === 404) return sendJson(res, 404, { erreur: "deck" });
+      if ([401, 403, 429].includes(status)) return sendJson(res, 403, { erreur: "refus" });
+      if (status !== 200) throw new Error("Site indisponible");
+      sendJson(res, 200, body);
     } catch {
       sendJson(res, 502, { erreur: "site" });
     }
@@ -390,10 +402,16 @@ export function createAide(options: AideOptions): import("node:http").Server {
       }
       const deck = DECKS.flatMap(({ pattern, url: address }) => {
         const id = pattern.exec(path)?.[1];
-        return id === undefined ? [] : address(id);
+        return id === undefined ? [] : [{ id, url: address(id) }];
       })[0];
       if (deck !== undefined) {
-        await sendDeck(res, deck);
+        const { pythonApp } = options;
+        const isMoxfield = path.startsWith("/aide/deck/moxfield/");
+        await sendDeck(res, () =>
+          isMoxfield && pythonApp && !options.publicHost
+            ? readMoxfieldDeck(pythonApp, deck.id)
+            : fetchDeck(deck.url),
+        );
         return;
       }
       if (path.startsWith("/aide/")) {
