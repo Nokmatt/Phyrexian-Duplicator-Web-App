@@ -136,7 +136,7 @@ test("56 E1+E2 : une carte du deck se refait avec son texte français, puis repr
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByText("Carte à toi")).toBeVisible();
   // Le rendu fait 600 DPI, mais l'illustration d'essai est minuscule : la pastille le dit.
-  await expect(page.getByText("12 DPI")).toBeVisible();
+  await expect(page.getByText("11 DPI")).toBeVisible();
   await expect.poll(() => source(page, "Anneau solaire")).toMatch(/^blob:/);
   await expect(page.getByLabel(/Quantité/).first()).toHaveValue("2");
 

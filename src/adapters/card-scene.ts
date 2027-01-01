@@ -35,6 +35,7 @@ async function readSide(
     scene.art = { ...EMPTY_SCENE.art, y: -0.6 };
   }
   scene.hasCrown = details?.isLegendary ?? false;
+  scene.rarity = details?.rarity ?? "common";
   return {
     side: { scene, art: details?.art ?? null },
     notice: details ? (details.isFrench ? null : "english") : "failed",

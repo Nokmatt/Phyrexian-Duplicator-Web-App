@@ -126,6 +126,8 @@ export const incubatorEn: IncubatorTexts = {
     split: "Two colors",
     secondTint: "Right color",
     crown: "Legendary crown",
+    rarity: "Rarity",
+    rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", mythic: "Mythic" },
     veil: "Opacity of text backgrounds",
     notice: "Personal card, not official",
     warnings: {

@@ -92,6 +92,8 @@ export type IncubatorTexts = {
     split: string;
     secondTint: string;
     crown: string;
+    rarity: string;
+    rarities: Record<"common" | "uncommon" | "rare" | "mythic", string>;
     veil: string;
     /** Écrits sur la carte. */
     notice: string;
@@ -298,6 +300,8 @@ export const incubatorFr: IncubatorTexts = {
     split: "Deux couleurs",
     secondTint: "Couleur de droite",
     crown: "Couronne de légende",
+    rarity: "Rareté",
+    rarities: { common: "Commune", uncommon: "Peu commune", rare: "Rare", mythic: "Mythique" },
     veil: "Opacité des fonds de texte",
     notice: "Carte personnelle, non officielle",
     warnings: {

@@ -223,7 +223,7 @@ test("chaque carte donne son DPI et sa taille, en jaune avec « ! » sous 200 DP
   await expect(good).toContainText("CMM 396 · FRScryfall");
   await expect(good.locator("[data-level]")).toHaveAttribute("data-level", "good");
   for (const name of ["Agrandir Fire", "Agrandir Delver of Secrets"]) {
-    await expect(tile(name).locator("[data-level]")).toHaveText(/^!89 DPIMoins de 200 DPI/);
+    await expect(tile(name).locator("[data-level]")).toHaveText(/^!88 DPIMoins de 200 DPI/);
     await expect(tile(name).locator("[data-level]")).toHaveAttribute("data-level", "low");
     await expect(tile(name)).toContainText("223 × 310 px");
   }

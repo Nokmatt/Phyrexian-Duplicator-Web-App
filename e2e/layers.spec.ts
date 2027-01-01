@@ -204,6 +204,19 @@ test("66 E1+E2 : le cadre se partage en deux, selon le coût ou au choix", async
   await expect(page.getByRole("group", { name: "Couleur de droite" })).toHaveCount(0);
 });
 
+test("78 E1 : la rareté colore le symbole, et se retrouve après un rechargement", async ({
+  page,
+}) => {
+  await start(page);
+  const symbol = () => pixel(page, 1322, 1237);
+  await expect.poll(symbol).toBe("22,17,15");
+  await page.getByText("Mythique", { exact: true }).click();
+  await expect.poll(async () => Number((await symbol()).split(",")[0])).toBeGreaterThan(180);
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Mythique" })).toBeChecked();
+});
+
 test("67 E1 : une image collée ou déposée devient l'illustration, un texte collé reste au champ", async ({
   page,
 }) => {

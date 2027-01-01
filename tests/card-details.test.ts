@@ -173,6 +173,14 @@ test("72 : une saga ou une classe s'annonce haute, une autre carte non", async (
   expect(await isTall("Enchantment Creature — Saga Dragon")).toBe(false);
 });
 
+test("78 : la rareté suit la carte, et les éditions spéciales prennent l'or", async () => {
+  const rarity = async (shown: object) =>
+    (await readCardDetails(card, 0, site({ shown: [{ ...FRENCH, ...shown }] }).options))?.rarity;
+  expect(await rarity({ rarity: "mythic" })).toBe("mythic");
+  expect(await rarity({ rarity: "special" })).toBe("rare");
+  expect(await rarity({})).toBe("common");
+});
+
 test("69 : ni repères de mise en page, ni rappel anglais sur un terrain de base", async () => {
   const rules = async (shown: object) =>
     (await readCardDetails(card, 0, site({ shown: [shown] }).options))?.rules;

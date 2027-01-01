@@ -7,6 +7,10 @@ import { parseManaCost } from "./mana.ts";
  */
 export const SCENE_LAYOUTS = ["framed", "longText", "shortText", "column", "fullArt"] as const;
 
+/** La rareté donne sa couleur au symbole d'extension. */
+export const RARITIES = ["common", "uncommon", "rare", "mythic"] as const;
+export type Rarity = (typeof RARITIES)[number];
+
 /** Une carte dessinée par la personne, décrite sans aucun pixel : l'écran et le PDF la dessinent pareil. */
 export type Scene = {
   version: 1;
@@ -19,6 +23,7 @@ export type Scene = {
   secondTint: string | null;
   /** Une couronne au-dessus du nom. */
   hasCrown: boolean;
+  rarity: Rarity;
   name: string;
   cost: string;
   typeText: string;
@@ -53,6 +58,7 @@ export const EMPTY_SCENE: Scene = {
   tint: "#7a5ac8",
   secondTint: null,
   hasCrown: false,
+  rarity: "common",
   name: "",
   cost: "",
   typeText: "",

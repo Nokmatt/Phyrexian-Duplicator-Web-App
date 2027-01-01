@@ -32,6 +32,7 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   moveArt,
+  RARITIES,
   readCost,
   SCENE_COLORS,
   SCENE_LAYOUTS,
@@ -711,6 +712,23 @@ export function SceneForm({
             {t.crown}
           </Toggle>
         </div>
+        <fieldset className={styles.choices}>
+          <legend>{t.rarity}</legend>
+          {RARITIES.map((each) => (
+            <label key={each}>
+              <input
+                checked={scene.rarity === each}
+                name="rarity"
+                onChange={() => {
+                  set("rarity", each);
+                  finish();
+                }}
+                type="radio"
+              />
+              {t.rarities[each]}
+            </label>
+          ))}
+        </fieldset>
         {range(t.veil, scene.veil, [0, 100, 1], (veil) => set("veil", veil), `${scene.veil} %`)}
         {area("rules", 4)}
         <p className={styles.hint} id="rules-hint">

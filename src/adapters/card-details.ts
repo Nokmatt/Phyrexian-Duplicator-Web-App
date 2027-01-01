@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { CARD_IMAGE_ORIGIN, type Card } from "../domain/card.ts";
 import { faceOrigin } from "../domain/faces.ts";
-import { frameColor, type Scene } from "../domain/scene.ts";
+import { frameColor, RARITIES, type Rarity, type Scene } from "../domain/scene.ts";
 import { imageSource } from "../domain/source.ts";
 import { createClient, type LookupOptions } from "./scryfall.ts";
 
@@ -31,6 +31,8 @@ type Face = v.InferOutput<typeof Face>;
 const Raw = v.object({
   ...Face.entries,
   lang: v.string(),
+  /** Scryfall connaît aussi « special » et « bonus » : elles prennent l'or des rares. */
+  rarity: v.optional(v.fallback(v.picklist(RARITIES), "rare"), "common"),
   set: Text,
   collector_number: Text,
   image_status: Text,
@@ -50,6 +52,7 @@ export type CardDetails = {
   color: Scene["color"];
   /** L'illustration seule, sans le cadre. */
   art: Blob | null;
+  rarity: Rarity;
   isLegendary: boolean;
   /** Saga, classe, enquête : l'illustration est haute, le texte à côté. */
   isTall: boolean;
@@ -192,6 +195,7 @@ export async function readCardDetails(
     artist: face.artist ?? "",
     art: await readArt(await sharpArt(), options),
     color: cost || !face.colors ? "auto" : frameColor(face.colors),
+    rarity: shown.rarity,
     isLegendary: /\blegendary\b/i.test(face.type_line ?? ""),
     // Une créature-saga garde une illustration large.
     isTall: /^(?!.*\bcreature\b).*\b(?:saga|class|case)\b/i.test(face.type_line ?? ""),

@@ -12,6 +12,7 @@ import {
   artCrop,
   type Box,
   hasLoyalty,
+  type Rarity,
   readCost,
   SCENE_SIZE,
   type Scene,
@@ -179,8 +180,21 @@ function paintSmallArt(
   ctx.drawImage(front.canvas, window.x + placed.x, window.y + placed.y);
 }
 
+/** L'argent, l'or et l'orangé des raretés. Une commune reste noire. */
+const METALS: Partial<Record<Rarity, [string, string, string]>> = {
+  uncommon: ["#5c737d", "#d5e6ec", "#5c737d"],
+  rare: ["#7a5514", "#f3d37a", "#7a5514"],
+  mythic: ["#a8300e", "#fba32a", "#a8300e"],
+};
+
 /** Notre symbole d'extension : une enclume, et non celui d'une édition qui existe. */
-function mark(ctx: CanvasRenderingContext2D, x: number, y: number, isLight: boolean) {
+function mark(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rarity: Rarity,
+  isLight: boolean,
+) {
   ctx.save();
   ctx.translate(x, y);
   ctx.beginPath();
@@ -195,10 +209,20 @@ function mark(ctx: CanvasRenderingContext2D, x: number, y: number, isLight: bool
   ctx.quadraticCurveTo(-34, -2, -44, -25);
   ctx.closePath();
   ctx.lineJoin = "round";
-  ctx.lineWidth = 7;
-  ctx.strokeStyle = isLight ? "#000000" : "#ffffff";
+  ctx.lineWidth = METALS[rarity] ? 13 : 7;
+  const metal = METALS[rarity];
+  ctx.strokeStyle = isLight && !metal ? "#000000" : "#ffffff";
   ctx.stroke();
   ctx.fillStyle = isLight ? "#ffffff" : INK;
+  if (metal) {
+    // Un liseré noir, puis un métal qui brille en son milieu.
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    const shine = ctx.createLinearGradient(-44, -25, 44, 29);
+    for (const [index, color] of metal.entries()) shine.addColorStop(index / 2, color);
+    ctx.fillStyle = shine;
+  }
   ctx.fill();
   ctx.restore();
 }
@@ -388,7 +412,7 @@ export function paintScene(
     { max: 72, min: 40 },
   );
 
-  mark(ctx, type.x + type.width - 88, type.y + type.height / 2, isFull);
+  mark(ctx, type.x + type.width - 88, type.y + type.height / 2, scene.rarity, isFull);
 
   // Règles, filet, puis texte d'ambiance : un seul corps pour tous.
   const rules = readCardText(scene.rules, { loyalty: hasLoyalty(scene) });
