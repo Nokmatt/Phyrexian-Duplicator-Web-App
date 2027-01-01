@@ -413,7 +413,8 @@ export function paintScene(
   if (rules.length + flavor.length > 0) {
     checkContrast(text);
     const width = text.width - 80;
-    const room = text.height - (scene.stats ? 116 : 76);
+    const isUnderStats = scene.stats !== "" && stats.y < text.y + text.height;
+    const room = text.height - (isUnderStats ? 116 : 76);
     const gap = rules.length > 0 && flavor.length > 0 ? 46 : 0;
     const fitted = fitText(
       (size) => {
@@ -453,7 +454,7 @@ export function paintScene(
     lines(top.lines, start);
     if (gap) {
       ctx.fillStyle = isFull ? "rgb(255 255 255 / 45%)" : "rgb(0 0 0 / 35%)";
-      ctx.fillRect(text.x + 200, start + top.height + gap / 2, text.width - 400, 3);
+      ctx.fillRect(text.x + text.width * 0.16, start + top.height + gap / 2, text.width * 0.68, 3);
     }
     lines(bottom.lines, start + top.height + gap);
   }

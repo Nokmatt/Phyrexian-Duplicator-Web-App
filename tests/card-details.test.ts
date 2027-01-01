@@ -164,10 +164,21 @@ test("69 : un tirage français aux lignes décalées est écarté", async () => 
   expect(details).toMatchObject({ typeText: "Artefact", rules: FRENCH.printed_text });
 });
 
+test("72 : une saga ou une classe s'annonce haute, une autre carte non", async () => {
+  const isTall = async (type_line: string) =>
+    (await readCardDetails(card, 0, site({ shown: [{ ...ENGLISH, type_line }] }).options))?.isTall;
+  expect(await isTall("Enchantment — Saga")).toBe(true);
+  expect(await isTall("Enchantment — Class")).toBe(true);
+  expect(await isTall("Creature — Human")).toBe(false);
+  expect(await isTall("Enchantment Creature — Saga Dragon")).toBe(false);
+});
+
 test("69 : ni repères de mise en page, ni rappel anglais sur un terrain de base", async () => {
   const rules = async (shown: object) =>
     (await readCardDetails(card, 0, site({ shown: [shown] }).options))?.rules;
-  expect(await rules({ ...FRENCH, printed_text: "Un.\n//Level_2//\nDeux." })).toBe("Un.\nDeux.");
+  expect(await rules({ ...FRENCH, printed_text: "Un.\n//Level_2//\nDeux.\n//" })).toBe(
+    "Un.\nDeux.\n",
+  );
   const { options } = site({ shown: [{ ...FRENCH, flavor_text: "À bord du <i>Bounty</i>." }] });
   expect((await readCardDetails(card, 0, options))?.flavor).toBe("À bord du *Bounty*.");
   expect(await rules({ ...ENGLISH, type_line: "Basic Land — Forest" })).toBe("");

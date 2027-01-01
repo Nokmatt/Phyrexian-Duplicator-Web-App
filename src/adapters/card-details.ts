@@ -51,6 +51,8 @@ export type CardDetails = {
   /** L'illustration seule, sans le cadre. */
   art: Blob | null;
   isLegendary: boolean;
+  /** Saga, classe, enquête : l'illustration est haute, le texte à côté. */
+  isTall: boolean;
   /** Faux : aucun texte français imprimé n'existe, le texte est anglais. */
   isFrench: boolean;
 };
@@ -73,7 +75,7 @@ const secondPart = (raw: Raw) => (raw.image_uris ? raw.card_faces?.[1] : undefin
 
 /** Scryfall laisse parfois ses repères de mise en page, et `<i>` là où nous écrivons `*`. */
 const withoutMarks = (text: string) =>
-  text.replace(/^\/\/\w+\/\/\n?/gm, "").replace(/<\/?i>/gi, "*");
+  text.replace(/^\/\/(?:\w+\/\/)?\s*?(?:\n|$)/gm, "").replace(/<\/?i>/gi, "*");
 const statsOf = ({ power, toughness, loyalty, defense }: Face) =>
   power && toughness ? `${power}/${toughness}` : (loyalty ?? defense ?? "");
 
@@ -186,6 +188,8 @@ export async function readCardDetails(
     art: await readArt(await sharpArt(), options),
     color: cost || !face.colors ? "auto" : frameColor(face.colors),
     isLegendary: /\blegendary\b/i.test(face.type_line ?? ""),
+    // Une créature-saga garde une illustration large.
+    isTall: /^(?!.*\bcreature\b).*\b(?:saga|class|case)\b/i.test(face.type_line ?? ""),
     isFrench: main.isFrench,
   };
 

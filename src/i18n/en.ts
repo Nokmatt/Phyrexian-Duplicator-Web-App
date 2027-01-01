@@ -458,7 +458,12 @@ export const en: Texts = {
       style: "Style of another of your cards",
       noStyle: "Choose a card",
       layout: "Layout",
-      layouts: { framed: "With a frame", longText: "Long text", fullArt: "Large illustration" },
+      layouts: {
+        framed: "With a frame",
+        longText: "Long text",
+        column: "Column",
+        fullArt: "Large illustration",
+      },
       color: "Color",
       colors: {
         auto: "From the cost",

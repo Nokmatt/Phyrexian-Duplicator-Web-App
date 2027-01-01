@@ -26,7 +26,8 @@ async function readSide(
     if (text) scene[key] = text.slice(0, SCENE_LIMITS[key]);
   }
   if (cardGroup(card.typeLine) === "lands") scene.color = "land";
-  if (isLongText(scene)) {
+  if (details?.isTall) scene.layout = "column";
+  else if (isLongText(scene)) {
     scene.layout = "longText";
     // Une fenêtre basse couperait les têtes : on garde plutôt le haut de l'illustration.
     scene.art = { ...EMPTY_SCENE.art, y: -0.6 };

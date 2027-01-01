@@ -176,6 +176,16 @@ test("69 : « Texte long » donne au texte ce que l'illustration cède, sans tro
   expect(text.height).toBeGreaterThan(usual.text.height * 1.5);
 });
 
+test("72 : en colonne, l'image et le texte se partagent la largeur, le type laisse la force lisible", () => {
+  const { art, text, type, name } = sceneBoxes({ layout: "column" });
+  expect(art.y).toBeGreaterThan(name.y + name.height);
+  expect(text.x).toBeGreaterThan(art.x + art.width);
+  expect(text.x + text.width).toBe(SCENE_BOXES.text.x + SCENE_BOXES.text.width);
+  expect(type.y).toBeGreaterThan(text.y + text.height);
+  const withStats = sceneBoxes({ layout: "column", stats: "3/3" });
+  expect(withStats.type.x + withStats.type.width).toBeLessThan(withStats.stats.x);
+});
+
 test("69 : seul un texte long demande ce cadre", () => {
   const short = "Vol\nQuand cette créature arrive, piochez une carte.";
   expect(isLongText({ rules: short, flavor: "Une phrase." })).toBe(false);

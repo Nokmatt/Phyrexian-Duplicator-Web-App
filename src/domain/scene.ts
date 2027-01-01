@@ -1,8 +1,8 @@
 import type { Layer } from "./layers.ts";
 import { parseManaCost } from "./mana.ts";
 
-/** « longText » donne au texte la moitié de la carte. */
-export const SCENE_LAYOUTS = ["framed", "longText", "fullArt"] as const;
+/** « longText » donne au texte la moitié de la carte, « column » le pose à côté d'une image haute. */
+export const SCENE_LAYOUTS = ["framed", "longText", "column", "fullArt"] as const;
 
 /** Une carte dessinée par la personne, décrite sans aucun pixel : l'écran et le PDF la dessinent pareil. */
 export type Scene = {
@@ -104,12 +104,19 @@ export const SCENE_BOXES = {
 } as const;
 /** La hauteur que l'illustration cède au texte. */
 const GIVEN = 400;
-export function sceneBoxes({
-  layout,
-}: Pick<Scene, "layout">): Record<keyof typeof SCENE_BOXES, Box> {
+type Placed = Pick<Scene, "layout"> & Partial<Pick<Scene, "stats">>;
+export function sceneBoxes({ layout, stats }: Placed): Record<keyof typeof SCENE_BOXES, Box> {
   const { art, type, text } = SCENE_BOXES;
   if (layout === "fullArt") return { ...SCENE_BOXES, art: FRAME };
   if (layout === "framed") return SCENE_BOXES;
+  if (layout === "column")
+    return {
+      ...SCENE_BOXES,
+      art: { ...art, width: 600, height: 1610 },
+      text: { ...text, x: 732, y: art.y, width: 648, height: 1610 },
+      // Le type descend en bas, et laisse sa place à la force et à l'endurance.
+      type: { ...type, y: 1858, width: stats ? 1000 : type.width },
+    };
   return {
     ...SCENE_BOXES,
     art: { ...art, height: art.height - GIVEN },
@@ -117,7 +124,7 @@ export function sceneBoxes({
     text: { ...text, y: text.y - GIVEN, height: text.height + GIVEN },
   };
 }
-export const artBox = (scene: Pick<Scene, "layout">): Box => sceneBoxes(scene).art;
+export const artBox = (scene: Placed): Box => sceneBoxes(scene).art;
 
 /** Une estimation, avant tout dessin : au-delà, le texte d'un cadre ordinaire serait minuscule. */
 export function isLongText({ rules, flavor }: Pick<Scene, "rules" | "flavor">): boolean {
