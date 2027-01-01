@@ -68,6 +68,7 @@ export const legalFr: LegalTexts = {
           paragraphs: [
             "Il n'y a pas de compte. Aucun serveur de Phyrexian Foundry ne traite vos listes : elles restent dans votre navigateur.",
             "Des données sont néanmoins transmises : les noms de cartes et les images sont demandés à Scryfall, qui reçoit donc votre adresse IP, comme l'hébergeur du site.",
+            "Quand vous demandez la traduction d'une carte et que votre navigateur ne sait pas la faire, son texte est envoyé à MyMemory (Translated), qui reçoit aussi votre adresse IP et peut conserver ce texte.",
           ],
         },
         {

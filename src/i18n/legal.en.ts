@@ -48,6 +48,7 @@ export const legalEn: LegalTexts = {
           paragraphs: [
             "There is no account. No Phyrexian Foundry server processes your lists: they stay in your browser.",
             "Data is nevertheless transmitted: card names and images are requested from Scryfall, which therefore receives your IP address, like the site's host.",
+            "When you ask for a card to be translated and your browser cannot do it, its text is sent to MyMemory (Translated), which also receives your IP address and may keep that text.",
           ],
         },
         {
