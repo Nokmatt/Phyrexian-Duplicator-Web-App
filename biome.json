@@ -6,6 +6,7 @@
       "!dist",
       "!dist-pages",
       "!public/mana",
+      "!public/ocr",
       "!node_modules",
       "!playwright-report",
       "!test-results"

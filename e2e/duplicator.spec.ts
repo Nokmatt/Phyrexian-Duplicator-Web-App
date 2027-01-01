@@ -609,6 +609,7 @@ test("52 : après un refus de Moxfield, la liste copiée se colle et se prépare
   page,
   context,
 }) => {
+  await mockScryfall(page);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.route("**/aide/etat", (route) => route.fulfill({ json: { app: "aide", version: 1 } }));
   await page.route("**/aide/deck/moxfield/abcDEF_123", (route) =>
