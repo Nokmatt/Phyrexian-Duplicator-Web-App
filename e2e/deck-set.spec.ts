@@ -170,7 +170,10 @@ test("E2 et E8 : la fenêtre dit que la recherche continue, puis la liste se rem
   await prepare(page, "1 Alpha\n1 Beta");
   await opener(page).click();
   await expect(panel(page).getByText(/^Recherche des éditions : encore 2 cartes/)).toBeVisible();
+  const random = panel(page).getByRole("button", { name: "Tout au hasard" });
+  await expect(random).toBeDisabled();
   release();
+  await expect(random).toBeEnabled();
   await expect(panel(page).getByText(/^Recherche des éditions/)).toHaveCount(0);
   await choose(page, "new");
   await expect(panel(page).getByRole("status")).toContainText("1 carte change");

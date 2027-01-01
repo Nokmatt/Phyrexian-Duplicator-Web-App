@@ -78,7 +78,8 @@ export function DeckSetDialog({ onClose }: { onClose: () => void }) {
             {all.library.cancel}
           </button>
           <button
-            disabled={sets.length === 0}
+            // Avant la fin, seules les cartes déjà lues changeraient.
+            disabled={sets.length === 0 || done < total}
             onClick={() => {
               randomDeck(keepChosen);
               close();
