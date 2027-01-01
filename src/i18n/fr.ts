@@ -370,6 +370,8 @@ export type Texts = {
       artDpi: (dpi: number) => string;
       zoom: string;
       position: { x: string; y: string };
+      style: string;
+      noStyle: string;
       layout: string;
       layouts: { framed: string; fullArt: string };
       color: string;
@@ -979,6 +981,8 @@ export const fr = {
       artDpi: (dpi: number) => `Illustration à ${dpi} DPI`,
       zoom: "Zoom",
       position: { x: "Gauche ou droite", y: "Haut ou bas" },
+      style: "Présentation d'une autre de tes cartes",
+      noStyle: "Choisir une carte",
       layout: "Présentation",
       layouts: { framed: "Avec cadre", fullArt: "Grande illustration" },
       color: "Couleur",

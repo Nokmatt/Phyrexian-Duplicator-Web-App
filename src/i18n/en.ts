@@ -451,6 +451,8 @@ export const en: Texts = {
       artDpi: (dpi) => `Illustration at ${dpi} DPI`,
       zoom: "Zoom",
       position: { x: "Left or right", y: "Up or down" },
+      style: "Style of another of your cards",
+      noStyle: "Choose a card",
       layout: "Layout",
       layouts: { framed: "With a frame", fullArt: "Large illustration" },
       color: "Color",

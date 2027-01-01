@@ -67,6 +67,21 @@ export const SCENE_LIMITS = {
   artist: 80,
 } as const;
 
+/** La présentation d'une autre carte sur celle-ci : les textes et l'illustration restent. */
+export const withStyle = (
+  scene: Scene,
+  { layout, color, tint, hasCrown, veil, layers }: Scene,
+  newId: () => string,
+): Scene => ({
+  ...scene,
+  layout,
+  color,
+  tint,
+  hasCrown,
+  veil,
+  layers: layers.map((layer) => ({ ...layer, id: newId() })),
+});
+
 /** La carte entière, en pixels à 600 DPI. Tous les repères ci-dessous sont dans cette unité. */
 export const SCENE_SIZE = { width: 1500, height: 2100 } as const;
 export type Box = { x: number; y: number; width: number; height: number };

@@ -140,3 +140,32 @@ test("61 E3 : le cadre prend la couleur choisie, et la couronne se pose au-dessu
   await expect(field(page, "HEX")).toHaveValue("#00c800");
   await expect(page.getByRole("checkbox", { name: "Couronne de légende" })).toBeChecked();
 });
+
+test("65 E1+E2 : une carte prend la présentation d'une autre, et l'annulation la rend", async ({
+  page,
+}) => {
+  await start(page);
+  await expect(page.getByRole("combobox", { name: "Présentation d'une autre" })).toHaveCount(0);
+  await page.getByText("Grande illustration").click();
+  await page.getByText("Ma couleur", { exact: true }).click();
+  await field(page, "HEX").fill("#00ff00");
+  await button(page, "Ajouter un texte").click();
+  await field(page, "Texte du calque").fill("Série");
+  await button(page, "Garder sans l'ajouter").click();
+  await expect(page.getByText("Essai est dans tes cartes.")).toBeVisible();
+
+  await field(page, "Nom").fill("Seconde");
+  await page
+    .getByRole("combobox", { name: "Présentation d'une autre" })
+    .selectOption({ label: "Essai" });
+  await expect(field(page, "Nom")).toHaveValue("Seconde");
+  await expect(page.getByRole("radio", { name: "Grande illustration" })).toBeChecked();
+  await expect(field(page, "HEX")).toHaveValue("#00ff00");
+  await expect(button(page, "Masquer Série")).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await button(page, "Annuler").click();
+  await expect(page.getByRole("radio", { name: "Avec cadre" })).toBeChecked();
+  await expect(button(page, "Masquer Série")).toHaveCount(0);
+  await expect(field(page, "Nom")).toHaveValue("Seconde");
+});

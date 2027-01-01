@@ -7,13 +7,21 @@ import {
   useRef,
   useState,
 } from "react";
-import { type Arts, cardFile, type Draft, readDraft, writeDraft } from "../adapters/creations.ts";
+import {
+  type Arts,
+  cardFile,
+  type Draft,
+  newCreationId,
+  readDraft,
+  writeDraft,
+} from "../adapters/creations.ts";
 import {
   loadSceneAssets,
   type PaintReport,
   paintScene,
   renderScene,
 } from "../adapters/scene-painter.ts";
+import { useCreationsStore } from "../app/creations-store.ts";
 import { CREATION_TYPES, type CreationType } from "../domain/creation.ts";
 import { change, redo, settle, startHistory, undo } from "../domain/history.ts";
 import { changeLayer, placeLayer } from "../domain/layers.ts";
@@ -28,6 +36,7 @@ import {
   SCENE_LIMITS,
   SCENE_SIZE,
   type Scene,
+  withStyle,
 } from "../domain/scene.ts";
 import { useTexts } from "../i18n/language.ts";
 import { ColorField } from "./ColorField.tsx";
@@ -355,6 +364,8 @@ export function SceneForm({
       value={value}
     />
   );
+  const models = useCreationsStore((state) => state.creations)?.filter(({ scene }) => scene) ?? [];
+  const [model, setModel] = useState("");
   const held = scene.layers.find(({ id }) => id === layer);
   /** Un calque verrouillé reste en place, et l'illustration derrière lui aussi. */
   const canDrag = held ? !held.isLocked : bitmap !== null;
@@ -565,6 +576,37 @@ export function SceneForm({
               ))}
             </div>
           </>
+        )}
+        {models.length > 0 && (
+          <label>
+            <span>{t.style}</span>
+            <select
+              onBlur={() => {
+                // Le choix est un geste, pas un lien : la même carte peut resservir.
+                setModel("");
+                finish();
+              }}
+              onChange={(event) => {
+                const { value } = event.target;
+                setModel(value);
+                const source = models.find(({ id }) => id === value)?.scene;
+                if (!source) return;
+                setLayer(null);
+                updateSide(
+                  (side) => ({ scene: withStyle(side.scene, source, newCreationId) }),
+                  "style",
+                );
+              }}
+              value={model}
+            >
+              <option value="">{t.noStyle}</option>
+              {models.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
         <fieldset className={styles.choices}>
           <legend>{t.layout}</legend>

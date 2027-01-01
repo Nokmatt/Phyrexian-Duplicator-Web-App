@@ -7,6 +7,7 @@ import {
   readCardText,
 } from "../src/domain/card-text.ts";
 import { change, MAX_HISTORY, redo, settle, startHistory, undo } from "../src/domain/history.ts";
+import { textLayer } from "../src/domain/layers.ts";
 import {
   artBox,
   artCrop,
@@ -14,7 +15,9 @@ import {
   EMPTY_SCENE,
   moveArt,
   readCost,
+  type Scene,
   sceneColor,
+  withStyle,
 } from "../src/domain/scene.ts";
 
 const plain = (text: string) =>
@@ -123,4 +126,30 @@ test("58 : « +1 : » en début de ligne devient un écusson, seulement si la ca
   for (const text of ["Choisissez : piochez.", "{T} : ajoutez {G}.", "1 blessure : rien."])
     expect(badge(text)?.loyalty).toBeUndefined();
   expect(readCardText("+1 : Piochez.")[0]?.[0]?.[0]?.loyalty).toBeUndefined();
+});
+
+test("65 : la présentation d'une autre carte arrive sans ses textes ni son illustration", () => {
+  const source: Scene = {
+    ...EMPTY_SCENE,
+    name: "Modèle",
+    rules: "Vol",
+    layout: "fullArt",
+    color: "custom",
+    tint: "#123456",
+    hasCrown: true,
+    veil: 40,
+    art: { zoom: 2, x: 1, y: 1 },
+    layers: [textLayer("aaaaaaaa", "Série")],
+  };
+  const mine: Scene = { ...EMPTY_SCENE, name: "La mienne", cost: "{R}" };
+  const styled = withStyle(mine, source, () => "bbbbbbbb");
+  expect(styled).toEqual({
+    ...source,
+    name: "La mienne",
+    cost: "{R}",
+    rules: "",
+    art: EMPTY_SCENE.art,
+    layers: [{ ...textLayer("aaaaaaaa", "Série"), id: "bbbbbbbb" }],
+  });
+  expect(source.layers[0]?.id).toBe("aaaaaaaa");
 });
