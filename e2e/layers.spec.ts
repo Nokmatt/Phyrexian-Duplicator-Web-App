@@ -169,3 +169,62 @@ test("65 E1+E2 : une carte prend la présentation d'une autre, et l'annulation l
   await expect(button(page, "Masquer Série")).toHaveCount(0);
   await expect(field(page, "Nom")).toHaveValue("Seconde");
 });
+
+test("66 E1+E2 : le cadre se partage en deux, selon le coût ou au choix", async ({ page }) => {
+  await start(page);
+  // Deux points du cadre, tout à gauche et tout à droite, à mi-hauteur.
+  const sides = async () => [await pixel(page, 76, 700), await pixel(page, 1424, 700)];
+  await expect.poll(async () => new Set(await sides()).size).toBe(1);
+  await field(page, "Coût de mana").fill("2BR");
+  await expect.poll(async () => new Set(await sides()).size).toBe(2);
+  await page.getByText("Multicolore", { exact: true }).click();
+  await expect.poll(async () => new Set(await sides()).size).toBe(1);
+
+  await page.getByText("Ma couleur", { exact: true }).click();
+  await page.getByText("Deux couleurs", { exact: true }).click();
+  await page
+    .getByRole("group", { name: "Couleur de droite" })
+    .getByRole("textbox", { name: "HEX" })
+    .fill("#00ff00");
+  await expect
+    .poll(async () => (await pixel(page, 1424, 700)).split(",").map(Number)[1])
+    .toBeGreaterThan(150);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await button(page, "Annuler").click();
+  await button(page, "Annuler").click();
+  await expect(page.getByRole("group", { name: "Couleur de droite" })).toHaveCount(0);
+});
+
+test("67 E1 : une image collée ou déposée devient l'illustration, un texte collé reste au champ", async ({
+  page,
+}) => {
+  await start(page);
+  /** Colle ou dépose une image unie, comme le ferait le système. */
+  const give = (kind: "paste" | "drop", color: string, text?: string) =>
+    field(page, "Nom").evaluate(
+      async (target, [kind, color, text]) => {
+        const canvas = new OffscreenCanvas(300, 300);
+        const context = canvas.getContext("2d");
+        if (!context) return;
+        context.fillStyle = color ?? "";
+        context.fillRect(0, 0, 300, 300);
+        const data = new DataTransfer();
+        data.items.add(new File([await canvas.convertToBlob()], "a.png", { type: "image/png" }));
+        if (text) data.setData("text/plain", text);
+        const options = { bubbles: true, cancelable: true };
+        target.dispatchEvent(
+          kind === "paste"
+            ? new ClipboardEvent("paste", { ...options, clipboardData: data })
+            : new DragEvent("drop", { ...options, dataTransfer: data }),
+        );
+      },
+      [kind, color, text] as const,
+    );
+  await give("paste", "#00ff00");
+  await expect.poll(() => pixel(page, 750, 690)).toBe("0,255,0");
+  await give("drop", "#0000ff");
+  await expect.poll(() => pixel(page, 750, 690)).toBe("0,0,255");
+  await give("paste", "#ff0000", "Un nom");
+  await page.waitForTimeout(300);
+  expect(await pixel(page, 750, 690)).toBe("0,0,255");
+});

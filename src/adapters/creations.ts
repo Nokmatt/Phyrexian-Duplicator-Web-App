@@ -65,6 +65,7 @@ const SceneSchema = v.object({
   color: v.picklist(["auto", "custom", ...SCENE_COLORS]),
   /** Absents des premières cartes gardées. */
   tint: v.optional(v.pipe(v.string(), v.regex(HEX)), EMPTY_SCENE.tint),
+  secondTint: v.optional(v.nullable(v.pipe(v.string(), v.regex(HEX))), null),
   hasCrown: v.optional(v.boolean(), false),
   name: text(SCENE_LIMITS.name),
   cost: text(SCENE_LIMITS.cost),

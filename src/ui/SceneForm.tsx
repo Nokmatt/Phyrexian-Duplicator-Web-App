@@ -45,6 +45,7 @@ import styles from "./IncubatorPage.module.css";
 import type { SaveCard } from "./IncubatorPage.tsx";
 import { ActionIcon } from "./icons.tsx";
 import { LayerPanel } from "./LayerPanel.tsx";
+import { usePastedImage } from "./pasted-image.ts";
 import { Range } from "./Range.tsx";
 import { SaveBar } from "./SaveBar.tsx";
 import { Toggle } from "./Toggle.tsx";
@@ -111,6 +112,7 @@ export function SceneForm({
   const [quantity, setQuantity] = useState("1");
   /** Le calque ouvert : c'est lui que le doigt déplace. */
   const [layer, setLayer] = useState<string | null>(null);
+  const [isDropping, setDropping] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [draftState, setDraftState] = useState<"saved" | "failed" | "conflict">("saved");
@@ -241,6 +243,8 @@ export function SceneForm({
       onFileError(true);
     }
   };
+
+  usePastedImage((image) => void chooseArt(image));
 
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const from = drag.current;
@@ -388,7 +392,21 @@ export function SceneForm({
   return (
     <form
       className={styles.editor}
+      data-dragging={isDropping || undefined}
       noValidate
+      onDragLeave={() => setDropping(false)}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDropping(true);
+      }}
+      onDrop={(event) => {
+        setDropping(false);
+        const dropped = event.dataTransfer.files[0];
+        if (!dropped) return;
+        event.preventDefault();
+        void chooseArt(dropped);
+      }}
       onKeyDown={onKeyDown}
       onSubmit={(event) => {
         event.preventDefault();
@@ -552,6 +570,7 @@ export function SceneForm({
             type="file"
           />
           {dpi !== null && <span className={styles.value}>{t.artDpi(dpi)}</span>}
+          {!art && <span className={styles.hint}>{t.pasteHint}</span>}
         </div>
         {bitmap && (
           <>
@@ -643,12 +662,36 @@ export function SceneForm({
           ))}
         </fieldset>
         {scene.color === "custom" && (
-          <ColorField
-            color={scene.tint}
-            label={t.tint}
-            onChange={(tint) => set("tint", tint)}
-            onFinish={finish}
-          />
+          <>
+            <ColorField
+              color={scene.tint}
+              label={t.tint}
+              onChange={(tint) => set("tint", tint)}
+              onFinish={finish}
+            />
+            <div className={styles.actions}>
+              <Toggle
+                checked={scene.secondTint !== null}
+                icon="duplex"
+                onChange={(isSplit) => {
+                  // Une autre couleur d'emblée, tirée de la première : le partage se voit aussitôt.
+                  const { tint } = scene;
+                  set("secondTint", isSplit ? `#${tint.slice(3)}${tint.slice(1, 3)}` : null);
+                  finish();
+                }}
+              >
+                {t.split}
+              </Toggle>
+            </div>
+            {scene.secondTint !== null && (
+              <ColorField
+                color={scene.secondTint}
+                label={t.secondTint}
+                onChange={(tint) => set("secondTint", tint)}
+                onFinish={finish}
+              />
+            )}
+          </>
         )}
         <div className={styles.actions}>
           <Toggle

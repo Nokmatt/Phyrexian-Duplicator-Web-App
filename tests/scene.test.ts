@@ -17,6 +17,7 @@ import {
   readCost,
   type Scene,
   sceneColor,
+  splitColors,
   withStyle,
 } from "../src/domain/scene.ts";
 
@@ -152,4 +153,13 @@ test("65 : la présentation d'une autre carte arrive sans ses textes ni son illu
     layers: [{ ...textLayer("aaaaaaaa", "Série"), id: "bbbbbbbb" }],
   });
   expect(source.layers[0]?.id).toBe("aaaaaaaa");
+});
+
+test("66 : deux couleurs dans le coût partagent le cadre, une ou trois non", () => {
+  const colors = (cost: string) => splitColors({ color: "auto", cost });
+  expect(colors("1WU")).toEqual(["white", "blue"]);
+  expect(colors("{B/R}{B/R}")).toEqual(["black", "red"]);
+  expect(colors("2RR")).toBeNull();
+  expect(colors("WUB")).toBeNull();
+  expect(splitColors({ color: "gold", cost: "1WU" })).toBeNull();
 });

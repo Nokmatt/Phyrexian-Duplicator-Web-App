@@ -5,6 +5,7 @@ import { useTexts } from "../i18n/language.ts";
 import { type FaceImage, FaceSlot } from "./FaceSlot.tsx";
 import styles from "./IncubatorPage.module.css";
 import type { SaveCard } from "./IncubatorPage.tsx";
+import { usePastedImage } from "./pasted-image.ts";
 import { SaveBar } from "./SaveBar.tsx";
 import { Straighten } from "./Straighten.tsx";
 import { Toggle } from "./Toggle.tsx";
@@ -59,6 +60,9 @@ export function ImageForm({ isBusy, target, onSave, onFileError, children }: Pro
       onFileError(true);
     }
   };
+  usePastedImage((image) => {
+    if (!tilted) void choose(isDouble && front.image ? back : front)(image);
+  });
   const save = async (toDeck: boolean) => {
     const images = [front.image, ...(isDouble ? [back.image] : [])];
     const blobs = images.flatMap((image) => (image ? [image.blob] : []));

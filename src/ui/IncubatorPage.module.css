@@ -221,6 +221,11 @@
   }
 }
 
+.editor[data-dragging] .canvas {
+  outline: 3px dashed var(--accent);
+  outline-offset: 4px;
+}
+
 /* Le doigt déplace l'illustration ; en hauteur, la page défile encore. */
 .canvas[data-draggable] {
   cursor: grab;
@@ -376,6 +381,10 @@
 /* Palette et HEX, puis rouge, vert et bleu. */
 .color {
   display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--space-2);
   align-items: end;

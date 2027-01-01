@@ -24,7 +24,7 @@ export function ColorField({
   useEffect(() => setHex(color), [color]);
   const rgb = hexToRgb(color);
   return (
-    <div className={styles.color}>
+    <fieldset aria-label={label} className={styles.color}>
       <label>
         <span>{label}</span>
         <input
@@ -70,6 +70,6 @@ export function ColorField({
           />
         </label>
       ))}
-    </div>
+    </fieldset>
   );
 }

@@ -19,6 +19,7 @@ import {
   type Scene,
   type SceneColor,
   sceneColor,
+  splitColors,
 } from "../domain/scene.ts";
 import { sitePath } from "./site-path.ts";
 
@@ -116,6 +117,11 @@ function paletteOf(tint: string): Palette {
     rgbToHex(hexToRgb(tint).map((value) => Math.round(value + (towards - value) * part)));
   return { light: mix(255, 0.3), dark: mix(0, 0.5), paper: mix(255, 0.86) };
 }
+/** La couleur à mi-chemin, pour ce qui ne se partage pas : couronne, écussons. */
+const between = (one: string, other: string) => {
+  const end = hexToRgb(other);
+  return rgbToHex(hexToRgb(one).map((value, index) => Math.round((value + (end[index] ?? 0)) / 2)));
+};
 const INK = "#19151c";
 const linear = (value: number) => ((value / 255 + 0.055) / 1.055) ** 2.4;
 const luminance = (red: number, green: number, blue: number) =>
@@ -147,7 +153,23 @@ export function paintScene(
   ctx.setTransform(canvas.width / SCENE_SIZE.width, 0, 0, canvas.height / SCENE_SIZE.height, 0, 0);
   ctx.imageSmoothingQuality = "high";
   const color = sceneColor(scene);
-  const palette = color === "custom" ? paletteOf(scene.tint) : PALETTES[color];
+  const split = splitColors(scene);
+  const halves: [Palette, Palette] | null =
+    color === "custom" && scene.secondTint
+      ? [paletteOf(scene.tint), paletteOf(scene.secondTint)]
+      : split && [PALETTES[split[0]], PALETTES[split[1]]];
+  const palette =
+    color !== "custom"
+      ? PALETTES[color]
+      : paletteOf(scene.secondTint ? between(scene.tint, scene.secondTint) : scene.tint);
+  /** Un ton du cadre ; à deux couleurs, il passe de l'une à l'autre au milieu de la carte. */
+  const tone = (key: keyof Palette): string | CanvasGradient => {
+    if (!halves) return palette[key];
+    const fill = ctx.createLinearGradient(0, 0, SCENE_SIZE.width, 0);
+    fill.addColorStop(0.35, halves[0][key]);
+    fill.addColorStop(0.65, halves[1][key]);
+    return fill;
+  };
   const isFull = scene.layout === "fullArt";
   const ink = isFull ? "#ffffff" : INK;
 
@@ -204,7 +226,12 @@ export function paintScene(
     ctx.textAlign = "left";
   };
   /** Un fond de texte. Son opacité ne touche ni son liseré, ni le texte. */
-  const panel = (box: Box, radius: number, fill: string, opacity = scene.veil / 100) => {
+  const panel = (
+    box: Box,
+    radius: number,
+    fill: string | CanvasGradient,
+    opacity = scene.veil / 100,
+  ) => {
     ctx.beginPath();
     ctx.roundRect(box.x, box.y, box.width, box.height, radius);
     ctx.globalAlpha = opacity;
@@ -212,10 +239,10 @@ export function paintScene(
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.lineWidth = 5;
-    ctx.strokeStyle = palette.dark;
+    ctx.strokeStyle = tone("dark");
     ctx.stroke();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = palette.light;
+    ctx.strokeStyle = tone("light");
     ctx.stroke();
   };
   /** La clarté moyenne sous un texte, comparée à celle de l'encre (règle WCAG, grand texte : 3). */
@@ -269,9 +296,15 @@ export function paintScene(
   ctx.fillRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
   const { frame, name, type, text, stats, credits } = SCENE_BOXES;
   if (!isFull) {
-    ctx.fillStyle = gradient(frame, palette.light, palette.dark);
     ctx.beginPath();
     ctx.roundRect(frame.x, frame.y, frame.width, frame.height, 36);
+    ctx.fillStyle = gradient(frame, palette.light, palette.dark);
+    if (halves) {
+      // Le même dégradé de haut en bas, avec ses deux moitiés fondues l'une dans l'autre.
+      ctx.fillStyle = tone("light");
+      ctx.fill();
+      ctx.fillStyle = gradient(frame, "rgb(0 0 0 / 0%)", "rgb(0 0 0 / 55%)");
+    }
     ctx.fill();
   }
 
@@ -294,12 +327,14 @@ export function paintScene(
       window.height,
     );
   } else {
-    ctx.fillStyle = gradient(window, palette.dark, "#15111a");
+    ctx.fillStyle = tone("dark");
+    ctx.fillRect(window.x, window.y, window.width, window.height);
+    ctx.fillStyle = gradient(window, "#15111a00", "#15111a");
     ctx.fillRect(window.x, window.y, window.width, window.height);
   }
   ctx.restore();
   ctx.lineWidth = 6;
-  ctx.strokeStyle = isFull ? palette.dark : INK;
+  ctx.strokeStyle = isFull ? tone("dark") : INK;
   ctx.beginPath();
   ctx.roundRect(window.x, window.y, window.width, window.height, isFull ? 36 : 6);
   ctx.stroke();
@@ -342,7 +377,7 @@ export function paintScene(
   }
 
   // En-tête : le coût à droite, le nom dans la place qui reste.
-  panel(name, 30, palette.paper);
+  panel(name, 30, tone("paper"));
   checkContrast(name);
   const cost = parseManaCost(readCost(scene.cost) ?? "") ?? [];
   const symbolSize = Math.min(76, 620 / Math.max(1, cost.length) - 6);
@@ -362,7 +397,7 @@ export function paintScene(
     { max: 80, min: 44 },
   );
 
-  panel(type, 26, palette.paper);
+  panel(type, 26, tone("paper"));
   checkContrast(type);
   const typeFits = line(
     scene.typeText || labels.type,
@@ -374,7 +409,7 @@ export function paintScene(
   const rules = readCardText(scene.rules, { loyalty: hasLoyalty(scene) });
   const flavor = readCardText(scene.flavor, { italic: true });
   let textFits = true;
-  if (!isFull || rules.length + flavor.length > 0) panel(text, 10, palette.paper);
+  if (!isFull || rules.length + flavor.length > 0) panel(text, 10, tone("paper"));
   if (rules.length + flavor.length > 0) {
     checkContrast(text);
     const width = text.width - 80;
@@ -426,7 +461,7 @@ export function paintScene(
   let statsFit = true;
   if (scene.stats) {
     // Posée sur le cadre de texte : opaque, sinon son bord se verrait au travers.
-    panel(stats, 26, palette.paper, 1);
+    panel(stats, 26, tone("paper"), 1);
     statsFit = line(
       scene.stats,
       { ...stats, x: stats.x + 16, width: stats.width - 32 },

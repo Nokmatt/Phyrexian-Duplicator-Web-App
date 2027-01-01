@@ -367,6 +367,7 @@ export type Texts = {
       removeBack: string;
       chooseArt: string;
       changeArt: string;
+      pasteHint: string;
       artDpi: (dpi: number) => string;
       zoom: string;
       position: { x: string; y: string };
@@ -389,6 +390,8 @@ export type Texts = {
         string
       >;
       tint: string;
+      split: string;
+      secondTint: string;
       crown: string;
       veil: string;
       /** Écrits sur la carte. */
@@ -989,6 +992,7 @@ export const fr = {
       rulesHint: "Symboles entre accolades : {T}, {2}, {R}. Italique entre deux étoiles : *mot*.",
       chooseArt: "Choisir l'illustration",
       changeArt: "Changer l'illustration",
+      pasteHint: "ou colle-la, ou dépose-la ici",
       artDpi: (dpi: number) => `Illustration à ${dpi} DPI`,
       zoom: "Zoom",
       position: { x: "Gauche ou droite", y: "Haut ou bas" },
@@ -1010,6 +1014,8 @@ export const fr = {
         custom: "Ma couleur",
       },
       tint: "Couleur du cadre",
+      split: "Deux couleurs",
+      secondTint: "Couleur de droite",
       crown: "Couronne de légende",
       veil: "Opacité des fonds de texte",
       credit: "Illustration :",
@@ -1037,7 +1043,7 @@ export const fr = {
     back: "Verso",
     choose: (face: string) => `Choisir une image : ${face}`,
     change: (face: string) => `Changer l'image : ${face}`,
-    drop: "Clique ou dépose un fichier PNG, JPEG ou WebP",
+    drop: "Clique, colle ou dépose un fichier PNG, JPEG ou WebP",
     name: "Nom",
     type: "Type",
     types: {

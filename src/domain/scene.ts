@@ -9,6 +9,8 @@ export type Scene = {
   color: "auto" | "custom" | SceneColor;
   /** La couleur choisie par la personne, pour « custom ». */
   tint: string;
+  /** La seconde moitié du cadre, pour « custom ». Absente : une seule couleur. */
+  secondTint: string | null;
   /** Une couronne au-dessus du nom. */
   hasCrown: boolean;
   name: string;
@@ -43,6 +45,7 @@ export const EMPTY_SCENE: Scene = {
   layout: "framed",
   color: "auto",
   tint: "#7a5ac8",
+  secondTint: null,
   hasCrown: false,
   name: "",
   cost: "",
@@ -70,13 +73,14 @@ export const SCENE_LIMITS = {
 /** La présentation d'une autre carte sur celle-ci : les textes et l'illustration restent. */
 export const withStyle = (
   scene: Scene,
-  { layout, color, tint, hasCrown, veil, layers }: Scene,
+  { layout, color, tint, secondTint, hasCrown, veil, layers }: Scene,
   newId: () => string,
 ): Scene => ({
   ...scene,
   layout,
   color,
   tint,
+  secondTint,
   hasCrown,
   veil,
   layers: layers.map((layer) => ({ ...layer, id: newId() })),
@@ -121,10 +125,23 @@ export function readCost(raw: string): string | null {
 /** Une créature, avec « 3/3 », n'a jamais de capacité de loyauté. */
 export const hasLoyalty = ({ stats }: Pick<Scene, "stats">) => !stats.includes("/");
 
+const costColors = (cost: string) => [...new Set((readCost(cost) ?? "").match(/[WUBRG]/g) ?? [])];
+
+/** Un coût de deux couleurs partage le cadre entre elles, dans l'ordre du coût. */
+export function splitColors({
+  color,
+  cost,
+}: Pick<Scene, "color" | "cost">): [SceneColor, SceneColor] | null {
+  if (color !== "auto") return null;
+  const colors = costColors(cost);
+  const [left, right] = colors.map((letter) => COLOR_OF[letter]);
+  return colors.length === 2 && left && right ? [left, right] : null;
+}
+
 /** Une seule couleur dans le coût donne son cadre, plusieurs le doré, aucune l'artefact. */
 export function sceneColor({ color, cost }: Pick<Scene, "color" | "cost">): SceneColor | "custom" {
   if (color !== "auto") return color;
-  return frameColor((readCost(cost) ?? "").match(/[WUBRG]/g) ?? []);
+  return frameColor(costColors(cost));
 }
 
 /** Le cadre de ces couleurs, écrites W, U, B, R ou G. */
