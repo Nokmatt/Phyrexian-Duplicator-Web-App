@@ -532,6 +532,18 @@ export const en: Texts = {
     addNamed: (name) => `Add ${name} to the deck`,
     remove: (name) => `Delete ${name} from your cards`,
     removeConfirm: (name) => `Delete “${name}”? Decks that use it will lose its image.`,
+    myCards: {
+      download: "Download the image",
+      downloadNamed: (name) => `Download the image of ${name}`,
+      downloadFailed: (name) =>
+        `The image of ${name} can no longer be read: nothing was saved. Try again later.`,
+      backSuffix: "(back)",
+      search: "Search your cards by name",
+      searchPlaceholder: "Search",
+      order: "Sort the cards",
+      orders: { date: "Newest first", name: "By name" },
+      noneFound: "None of your cards has that name.",
+    },
     errors: {
       name: "Give the card a name.",
       unknown: "No card has this name. Check the spelling.",

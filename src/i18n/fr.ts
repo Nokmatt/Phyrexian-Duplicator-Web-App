@@ -447,6 +447,17 @@ export type Texts = {
     addNamed: (name: string) => string;
     remove: (name: string) => string;
     removeConfirm: (name: string) => string;
+    myCards: {
+      download: string;
+      downloadNamed: (name: string) => string;
+      downloadFailed: (name: string) => string;
+      backSuffix: string;
+      search: string;
+      searchPlaceholder: string;
+      order: string;
+      orders: { date: string; name: string };
+      noneFound: string;
+    };
     errors: Record<
       | "name"
       | "nameFormat"
@@ -1063,6 +1074,18 @@ export const fr = {
     remove: (name: string) => `Supprimer ${name} de tes cartes`,
     removeConfirm: (name: string) =>
       `Supprimer « ${name} » ? Les decks qui l'utilisent n'auront plus son image.`,
+    myCards: {
+      download: "Télécharger l'image",
+      downloadNamed: (name: string) => `Télécharger l'image de ${name}`,
+      downloadFailed: (name: string) =>
+        `L'image de ${name} ne se lit plus : rien n'a été enregistré. Réessaie plus tard.`,
+      backSuffix: "(verso)",
+      search: "Chercher une carte par son nom",
+      searchPlaceholder: "Chercher",
+      order: "Trier les cartes",
+      orders: { date: "Plus récentes", name: "Par nom" },
+      noneFound: "Aucune de tes cartes ne porte ce nom.",
+    },
     errors: {
       name: "Donne un nom à la carte.",
       unknown: "Aucune carte ne porte ce nom. Vérifie l'orthographe.",

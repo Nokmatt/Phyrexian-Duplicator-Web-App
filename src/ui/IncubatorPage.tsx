@@ -11,7 +11,6 @@ import { cardOfCopy } from "../domain/copies.ts";
 import {
   type Creation,
   type CreationType,
-  creationUrl,
   isWritableName,
   remakeFace,
 } from "../domain/creation.ts";
@@ -22,7 +21,7 @@ import { ImageForm } from "./ImageForm.tsx";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
-import { RemoveCard } from "./RemoveCard.tsx";
+import { MyCards } from "./MyCards.tsx";
 import { SceneForm } from "./SceneForm.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 
@@ -58,7 +57,6 @@ export function IncubatorPage() {
   const shownUrl = useShownUrl();
   const [mode, setMode] = useState<"draw" | "image">("draw");
   const [message, setMessage] = useState<Message>(null);
-  const [removing, setRemoving] = useState<Creation | null>(null);
   const [isBusy, setBusy] = useState(false);
   /** Une création reprise remplace l'éditeur ouvert. */
   const [edited, setEdited] = useState<{
@@ -362,70 +360,14 @@ export function IncubatorPage() {
         </ImageForm>
       )}
 
-      <SectionHeading title={texts.mine}>
-        {creations && creations.length > 0 && (
-          <span className={styles.hint}>{texts.count(creations.length)}</span>
-        )}
-      </SectionHeading>
-      {unavailable ? (
-        <p className={styles.error} role="alert">
-          {texts.errors.storage}
-        </p>
-      ) : creations?.length === 0 ? (
-        <p className={styles.hint}>{texts.empty}</p>
-      ) : (
-        <ul className={styles.mine}>
-          {creations?.map((creation) => (
-            <li key={creation.id}>
-              <img alt="" height={680} src={shownUrl(creationUrl(creation.id, 0))} width={488} />
-              <h3>{creation.name}</h3>
-              <p className={styles.hint}>
-                {texts.types[cardGroup(creation.typeLine) as CreationType]}
-              </p>
-              <div className={styles.actions}>
-                <button
-                  aria-label={texts.addNamed(creation.name)}
-                  onClick={() => void putInDeck(creation, 1)}
-                  type="button"
-                >
-                  <ActionIcon action="prepare" />
-                  {texts.add}
-                </button>
-                {creation.scene && (
-                  <button
-                    aria-label={texts.edit(creation.name)}
-                    onClick={() => void edit(creation)}
-                    title={texts.edit(creation.name)}
-                    type="button"
-                  >
-                    <ActionIcon action="rename" />
-                  </button>
-                )}
-                <button
-                  aria-haspopup="dialog"
-                  aria-label={texts.remove(creation.name)}
-                  onClick={() => setRemoving(creation)}
-                  title={texts.remove(creation.name)}
-                  type="button"
-                >
-                  <ActionIcon action="delete" />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {removing && (
-        <RemoveCard
-          name={removing.name}
-          onCancel={() => setRemoving(null)}
-          onConfirm={() => {
-            void remove(removing.id);
-            setRemoving(null);
-          }}
-          text={texts.removeConfirm(removing.name)}
-        />
-      )}
+      <MyCards
+        creations={creations}
+        onAdd={(creation) => void putInDeck(creation, 1)}
+        onEdit={(creation) => void edit(creation)}
+        onRemove={(id) => void remove(id)}
+        shownUrl={shownUrl}
+        unavailable={unavailable}
+      />
     </>
   );
 }
