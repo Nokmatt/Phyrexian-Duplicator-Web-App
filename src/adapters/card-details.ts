@@ -47,7 +47,12 @@ const Raw = v.object({
 });
 
 /** `withoutArt` : les textes seuls, sans attendre l'illustration. */
-export type DetailsOptions = LookupOptions & { isEnglish?: boolean; withoutArt?: boolean };
+export type DetailsOptions = LookupOptions & {
+  isEnglish?: boolean;
+  withoutArt?: boolean;
+  /** Aucun texte français n'est imprimé : une traduction commence. */
+  onTranslate?: () => void;
+};
 
 /** Ce qui est imprimé sur une face, pour la redessiner. */
 export type CardDetails = {
@@ -76,6 +81,8 @@ export type CardDetails = {
   isTall: boolean;
   /** Faux : aucun texte français imprimé n'existe, le texte est anglais. */
   isFrench: boolean;
+  /** Le texte français est une traduction proposée, pas celui d'une carte imprimée. */
+  isProposed: boolean;
 };
 
 const parseCard = (raw: unknown) => {
@@ -153,8 +160,8 @@ export function scryfallIdentifier(card: Card, index: number) {
 
 /**
  * Le texte imprimé d'une carte du deck et son illustration. Le français d'abord : un tirage anglais
- * prend le texte d'un tirage français, s'il existe. Rien n'est traduit ni inventé. `isEnglish` : la
- * personne a demandé le texte anglais.
+ * prend le texte d'un tirage français, s'il existe ; sinon une traduction est proposée, et signalée.
+ * `isEnglish` : la personne a demandé le texte anglais.
  */
 export async function readCardDetails(
   card: Card,
@@ -212,7 +219,7 @@ export async function readCardDetails(
       prints.flatMap((raw) => secondPart(raw) ?? []),
     );
   const cost = face.mana_cost ?? "";
-  return {
+  const details: CardDetails = {
     name: main.name || name,
     cost,
     typeText: main.typeText,
@@ -252,7 +259,22 @@ export async function readCardDetails(
     // Une créature-saga garde une illustration large.
     isTall: /^(?!.*\bcreature\b).*\b(?:saga|class|case)\b/i.test(face.type_line ?? ""),
     isFrench: main.isFrench,
+    isProposed: false,
   };
+  if (isEnglish || main.isFrench) return details;
+  options.onTranslate?.();
+  // Le traducteur ne se charge que pour ces cartes-là.
+  const proposed = await import("./translate.ts")
+    .then(({ translateCardText }) => translateCardText(details, { to: "fr", ...options }))
+    .catch(() => null);
+  options.signal?.throwIfAborted();
+  if (!proposed) return details;
+  const { typeText, rules, flavor } = proposed;
+  // Un nom français imprimé reste celui de la carte, même si ses règles sont traduites.
+  const shownName = isTranslated({ name: face.name, printed_name: main.name })
+    ? details.name
+    : proposed.name;
+  return { ...details, name: shownName, typeText, rules, flavor, isProposed: true };
 
   /** Un scan provisoire est petit et parfois mal découpé : le même numéro en anglais le remplace. */
   async function sharpArt() {

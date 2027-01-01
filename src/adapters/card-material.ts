@@ -10,6 +10,8 @@ type Grain = "marble" | "water" | "slate" | "ember" | "leaf" | "foil" | "metal" 
 export type Material = {
   /** Le filet de couleur qui court autour de l'illustration et des textes. */
   line: string;
+  /** La couronne, quand elle est plus claire ou plus sourde que le filet. */
+  crown?: string;
   /** La matière, du creux à l'arête. */
   low: string;
   base: string;
@@ -23,7 +25,8 @@ export type Material = {
 
 export const MATERIALS: Record<SceneColor, Material> = {
   white: {
-    line: "#f6f1df",
+    line: "#e9e4d8",
+    crown: "#efefea",
     low: "#c3b27f",
     base: "#e6dab2",
     high: "#fffdf2",
@@ -32,16 +35,18 @@ export const MATERIALS: Record<SceneColor, Material> = {
     grain: "marble",
   },
   blue: {
-    line: "#0a6ebd",
+    line: "#075a9f",
+    crown: "#0361a4",
     low: "#0c4a80",
     base: "#3087c2",
     high: "#a6d5ef",
     bar: "#bcd4e6",
-    paper: "#dfe9f2",
+    paper: "#d9e6f2",
     grain: "water",
   },
   black: {
-    line: "#2a2726",
+    line: "#302f2c",
+    crown: "#50524c",
     low: "#0e0c0d",
     base: "#3a3738",
     high: "#8f898a",
@@ -50,34 +55,38 @@ export const MATERIALS: Record<SceneColor, Material> = {
     grain: "slate",
   },
   red: {
-    line: "#e5391c",
+    line: "#cb2f1a",
+    crown: "#c93018",
     low: "#93200f",
     base: "#c9452d",
     high: "#f4b4a0",
     bar: "#f3cab7",
-    paper: "#f8ebe6",
+    paper: "#f7e4dd",
     grain: "ember",
   },
   green: {
-    line: "#0a783c",
+    line: "#046743",
+    crown: "#046645",
     low: "#2c6b42",
-    base: "#62a071",
+    base: "#43906a",
     high: "#cfe6cf",
-    bar: "#cddbd2",
-    paper: "#e2ece4",
+    bar: "#d0e4dc",
+    paper: "#e4f0ea",
     grain: "leaf",
   },
   gold: {
-    line: "#d8b046",
+    line: "#d3b750",
+    crown: "#dcc76c",
     low: "#8d6b20",
     base: "#cdae58",
     high: "#f8eab2",
-    bar: "#dac487",
+    bar: "#cfb872",
     paper: "#f2ebd8",
     grain: "foil",
   },
   artifact: {
-    line: "#d5dade",
+    line: "#cfcfd2",
+    crown: "#cdccd2",
     low: "#4d5962",
     base: "#8e9ba5",
     high: "#dbe5eb",

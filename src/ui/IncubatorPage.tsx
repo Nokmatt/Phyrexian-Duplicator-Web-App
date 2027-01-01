@@ -80,6 +80,8 @@ export function IncubatorPage() {
   const [isReading, setReading] = useState(
     () => request !== null && !useWorkshopStore.getState().isOpen,
   );
+  /** Ce qui se passe pendant l'attente. */
+  const [step, setStep] = useState<"reading" | "comparing" | "translating">("reading");
   const [notice, setNotice] = useState<CardNotice | "noMatch">(null);
 
   useEffect(() => {
@@ -112,13 +114,17 @@ export function IncubatorPage() {
       return { work: { scene, type, art: isVerso ? backArt : art, back: null }, notice: null };
     };
     readOwn()
-      .then((own) => own ?? readCardWork(card, face, { signal }))
+      .then(
+        (own) =>
+          own ?? readCardWork(card, face, { signal, onTranslate: () => setStep("translating") }),
+      )
       .then(({ work, notice }) => {
         if (signal.aborted) return;
         setNotice(notice);
         setEdited({ key: `remake ${card.id} ${Date.now()}`, work });
         setMode("draw");
         setReading(false);
+        setStep("reading");
         useWorkshopStore.setState({ isOpen: true });
       })
       // Seul un départ de la page arrête la lecture : il n'y a plus rien à montrer.
@@ -253,7 +259,7 @@ export function IncubatorPage() {
   /** L'image d'une carte dont le nom manque encore. */
   const [photo, setPhoto] = useState<File | null>(null);
   /** La part des tirages déjà comparés à l'image. */
-  const [found, setFound] = useState<number | null>(null);
+  const [found, setFound] = useState(0);
   const photoInput = useRef<HTMLInputElement>(null);
   const search = useRef<AbortController | null>(null);
   useEffect(() => () => search.current?.abort(), []);
@@ -279,9 +285,15 @@ export function IncubatorPage() {
         return setMessage({ kind: "error", reason: image ? "photo" : "unknown" });
       }
       // L'image dit de quelle édition il s'agit : son cadre et son illustration.
+      if (image) setStep("comparing");
       const match = image && (await findPrinting(image, named, { signal, onProgress: setFound }));
+      setStep("reading");
       const card = match?.card ?? named;
-      const { work, notice } = await readCardWork(card, undefined, { signal, isEnglish });
+      const { work, notice } = await readCardWork(card, undefined, {
+        signal,
+        isEnglish,
+        onTranslate: () => setStep("translating"),
+      });
       setNotice(image && !match?.isSure ? "noMatch" : notice);
       const of = card.oracleId ? { oracleId: card.oracleId, face: 0 as const } : undefined;
       setEdited({ key: `from ${card.id} ${Date.now()}`, work, of, source: card });
@@ -291,7 +303,7 @@ export function IncubatorPage() {
       if (!signal.aborted) setMessage({ kind: "error", reason: "network" });
     } finally {
       if (!signal.aborted) setReading(false);
-      setFound(null);
+      setStep("reading");
     }
   };
 
@@ -316,6 +328,11 @@ export function IncubatorPage() {
     </>
   );
   const form = { isBusy, onSave: save, onFileError };
+  const steps = {
+    reading: texts.remake.reading,
+    comparing: texts.from.comparing,
+    translating: texts.source.translating,
+  };
 
   return (
     <>
@@ -428,9 +445,9 @@ export function IncubatorPage() {
       )}
       {isReading ? (
         <LoadingBar
-          detail={found === null ? texts.remake.reading : texts.from.comparing}
-          label={found === null ? texts.remake.reading : texts.from.comparing}
-          value={found ?? undefined}
+          detail={steps[step]}
+          label={steps[step]}
+          value={step === "comparing" ? found : undefined}
         />
       ) : mode === "draw" ? (
         <SceneForm

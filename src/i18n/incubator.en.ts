@@ -13,6 +13,8 @@ export const incubatorEn: IncubatorTexts = {
     reading: "Reading the card…",
     unknown: "No real card has this name.",
     network: "Scryfall does not answer. Try again in a moment.",
+    translating: "No printed French text: translating…",
+    proposed: "No French text was printed for this card: here is a suggested translation to check.",
     onlyEnglish: "No French text was printed for this card: the text is in English.",
   },
   editions: {
@@ -119,6 +121,7 @@ export const incubatorEn: IncubatorTexts = {
     target: (name) => `This visual will replace the one of ${name} in the deck.`,
     english: "No printed French text found for this card: the text is in English. You can edit it.",
     failed: "The card text could not be read. You can write it yourself.",
+    proposed: "No French text was printed for this card: here is a suggested translation to check.",
     noMatch:
       "I am not sure which edition is in your picture: here is the closest one. You can pick another in “Official artworks”.",
     moved: "This card is no longer at its place in the deck: the visual is kept in your cards.",

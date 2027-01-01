@@ -18,6 +18,8 @@ export type IncubatorTexts = {
     | "reading"
     | "unknown"
     | "network"
+    | "translating"
+    | "proposed"
     | "onlyEnglish",
     string
   >;
@@ -85,7 +87,7 @@ export type IncubatorTexts = {
   };
   edit: (name: string) => string;
   remake: Record<
-    "reading" | "english" | "failed" | "noMatch" | "moved" | "apply" | "cancel",
+    "reading" | "english" | "proposed" | "failed" | "noMatch" | "moved" | "apply" | "cancel",
     string
   > & {
     target: (name: string) => string;
@@ -250,6 +252,9 @@ export const incubatorFr: IncubatorTexts = {
     reading: "Lecture de la carte…",
     unknown: "Aucune vraie carte ne porte ce nom.",
     network: "Scryfall ne répond pas. Réessaie dans un instant.",
+    translating: "Aucun texte français imprimé : traduction en cours…",
+    proposed:
+      "Aucun texte français imprimé pour cette carte : voici une traduction proposée, à relire.",
     onlyEnglish: "Aucun texte français imprimé pour cette carte : le texte est en anglais.",
   },
   editions: {
@@ -357,6 +362,8 @@ export const incubatorFr: IncubatorTexts = {
     english:
       "Aucun texte français imprimé trouvé pour cette carte : le texte est en anglais. Tu peux le modifier.",
     failed: "Le texte de la carte n'a pas pu être lu. Tu peux l'écrire toi-même.",
+    proposed:
+      "Aucun texte français imprimé pour cette carte : voici une traduction proposée, à relire.",
     noMatch:
       "Je ne suis pas sûr de l'édition de ton image : voici la plus proche. Tu peux en choisir une autre dans « Illustrations officielles ».",
     moved: "Cette carte n'est plus à sa place dans le deck : le visuel est gardé dans tes cartes.",

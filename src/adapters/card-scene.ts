@@ -16,8 +16,8 @@ import { fitsFrame } from "./scene-painter.ts";
 
 type Side = { scene: Scene; art: Blob | null };
 export type CardWork = Side & { type: CreationType; back: Side | null };
-/** « english » : aucun texte français imprimé. « failed » : il ne reste que le nom et le coût. */
-export type CardNotice = "english" | "failed" | null;
+/** « english » : aucun texte français imprimé. « proposed » : il est traduit. « failed » : il ne reste que le nom et le coût. */
+export type CardNotice = "english" | "proposed" | "failed" | null;
 
 async function readSide(
   card: Card,
@@ -59,7 +59,13 @@ async function readSide(
   return {
     side: { scene, art: details?.art ?? null },
     // Un texte anglais demandé n'étonne personne : rien à signaler.
-    notice: details ? (details.isFrench || options.isEnglish ? null : "english") : "failed",
+    notice: !details
+      ? "failed"
+      : details.isProposed
+        ? "proposed"
+        : details.isFrench || options.isEnglish
+          ? null
+          : "english",
   };
 }
 

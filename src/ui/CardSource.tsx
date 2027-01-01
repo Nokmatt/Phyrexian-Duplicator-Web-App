@@ -23,7 +23,10 @@ type Props = {
 export function CardSource({ card, name, face, onArt, onTexts }: Props) {
   const t = useIncubatorTexts().source;
   const [isBusy, setBusy] = useState(false);
-  const [message, setMessage] = useState<"unknown" | "network" | "english" | null>(null);
+  const [isTranslating, setTranslating] = useState(false);
+  const [message, setMessage] = useState<"unknown" | "network" | "onlyEnglish" | "proposed" | null>(
+    null,
+  );
   const [shown, setShown] = useState<Card | null>(null);
   const reading = useRef<AbortController | null>(null);
   useEffect(() => () => reading.current?.abort(), []);
@@ -35,6 +38,7 @@ export function CardSource({ card, name, face, onArt, onTexts }: Props) {
     const { signal } = controller;
     setMessage(null);
     setBusy(true);
+    setTranslating(false);
     try {
       const found =
         card ?? (await findCards([{ name: name.trim() }], { signal })).results[0]?.card ?? null;
@@ -49,11 +53,17 @@ export function CardSource({ card, name, face, onArt, onTexts }: Props) {
   };
   const write = (isEnglish: boolean) =>
     withCard(async (found, signal) => {
-      const details = await readCardDetails(found, face, { isEnglish, withoutArt: true, signal });
+      const details = await readCardDetails(found, face, {
+        isEnglish,
+        withoutArt: true,
+        signal,
+        onTranslate: () => setTranslating(true),
+      });
       if (signal.aborted) return;
       if (!details) return setMessage("unknown");
       onTexts(details);
-      if (!isEnglish && !details.isFrench) setMessage("english");
+      if (details.isProposed) setMessage("proposed");
+      else if (!isEnglish && !details.isFrench) setMessage("onlyEnglish");
     });
 
   if (!card && !name.trim()) return null;
@@ -83,10 +93,12 @@ export function CardSource({ card, name, face, onArt, onTexts }: Props) {
           {t.english}
         </button>
       </div>
-      {isBusy && <LoadingBar detail={t.reading} label={t.reading} />}
+      {isBusy && (
+        <LoadingBar detail={t[isTranslating ? "translating" : "reading"]} label={t.reading} />
+      )}
       {message && (
         <p className={styles.hint} role="status">
-          {t[message === "english" ? "onlyEnglish" : message]}
+          {t[message]}
         </p>
       )}
       {shown && (

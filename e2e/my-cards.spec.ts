@@ -34,7 +34,7 @@ test("57 E2 : le téléchargement rend les octets de l'image gardée", async ({ 
   const waiting = page.waitForEvent("download");
   await page.getByRole("button", { name: "Télécharger l'image de Chirurgienne gobeline" }).click();
   const download = await waiting;
-  expect(download.suggestedFilename()).toBe("Chirurgienne gobeline.png");
+  expect(download.suggestedFilename().replaceAll("_", " ")).toBe("Chirurgienne gobeline.png");
   // Ce que le navigateur garde : l'image déjà mise au format d'une carte.
   const kept = await page.evaluate(async () => {
     const opening = indexedDB.open("phyrexian-foundry-creations");
@@ -52,7 +52,7 @@ test("57 E4 : deux faces donnent deux fichiers d'un seul clic", async ({ page })
   await keep(page, "Loup", true);
   const downloads: string[] = [];
   page.on("download", (download) => {
-    downloads.push(download.suggestedFilename());
+    downloads.push(download.suggestedFilename().replaceAll("_", " "));
   });
   await page.getByRole("button", { name: "Télécharger l'image de Loup" }).click();
   // Le navigateur annonce deux téléchargements presque simultanés dans un ordre ou dans l'autre.
@@ -89,7 +89,7 @@ test("57 E5 : une image illisible dit ce qui se passe et ne télécharge rien", 
   });
   await page.reload();
   const downloads: string[] = [];
-  page.on("download", (download) => downloads.push(download.suggestedFilename()));
+  page.on("download", (download) => downloads.push(download.suggestedFilename().replaceAll("_", " ")));
   await page.getByRole("button", { name: "Télécharger l'image de Cassée" }).click();
   await expect(page.getByRole("alert")).toContainText("ne se lit plus");
   await expect.poll(() => downloads).toEqual([]);

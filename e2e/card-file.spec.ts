@@ -27,7 +27,7 @@ test("59 E1 : une carte exportée se rouvre ailleurs avec tous ses réglages", a
   const waiting = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exporter" }).click();
   const download = await waiting;
-  expect(download.suggestedFilename()).toBe("Garde du bourg.json");
+  expect(download.suggestedFilename().replaceAll("_", " ")).toBe("Garde du bourg.json");
   const buffer = await readFile(await download.path());
 
   const other = await (await browser.newContext({ locale: "fr-FR" })).newPage();

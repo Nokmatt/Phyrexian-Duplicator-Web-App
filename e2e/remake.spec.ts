@@ -76,6 +76,10 @@ const SETS = [
 ];
 
 async function mock(page: Page, { french = true } = {}) {
+  // Sans traducteur, le texte anglais reste. Aucun essai ne sort sur un vrai site.
+  await page.route("https://api.mymemory.translated.net/**", (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
   await page.route("**/aide/**", (route) => route.fulfill({ status: 404, json: {} }));
   await page.route("https://api.scryfall.com/**", (route) => {
     const request = route.request();

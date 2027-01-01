@@ -1,4 +1,4 @@
-import { type Part, partEra, partStyle, STAMP_BOX } from "../domain/parts.ts";
+import { isPresent, type Part, partEra, partStyle, STAMP_BOX } from "../domain/parts.ts";
 import {
   type Box,
   hasText,
@@ -106,29 +106,52 @@ const rectangle = ({ x, y, width, height }: Box, grow = 0): Path2D => {
   return path;
 };
 
-/** La couronne d'une carte légendaire : deux ailes qui tiennent le nom, une pointe au centre. */
-function crown({ x, y, width, height }: Box): Path2D {
+const isCrowned = (scene: Scene) =>
+  isPresent(scene, "crown") && !partStyle(scene, "crown").isHidden;
+/** Où la couronne rend la main au filet, de chaque côté de l'illustration. */
+const CROWN_FOOT = 244;
+/**
+ * La couronne d'une carte légendaire : deux cornes de chaque côté, un dôme au centre, et des flancs
+ * échancrés qui descendent jusqu'à `foot`. La moitié droite est le reflet de la gauche.
+ */
+function crown({ x, y, width }: Box, foot: number): Path2D {
+  const half = new Path2D();
+  const at = (u: number, v: number) => [x + u, y + v] as const;
+  half.moveTo(...at(width / 2, 120));
+  half.lineTo(...at(width / 2, -62));
+  // Le dôme, son cran, puis les deux creux entre les cornes.
+  half.bezierCurveTo(...at(width / 2 - 52, -62), ...at(width / 2 - 104, -51), ...at(527, -31));
+  half.lineTo(...at(516, -46));
+  half.bezierCurveTo(...at(440, -23), ...at(392, -9), ...at(346, -9));
+  half.bezierCurveTo(...at(290, -9), ...at(234, -24), ...at(184, -50));
+  half.quadraticCurveTo(...at(163, -35), ...at(149, -9));
+  half.bezierCurveTo(...at(92, -10), ...at(40, -14), ...at(-5, -43));
+  // Le flanc : un ventre, une pointe, puis le pied.
+  half.bezierCurveTo(...at(-32, -15), ...at(-44, 12), ...at(-44, 28));
+  half.bezierCurveTo(...at(-43, 44), ...at(-32, 52), ...at(-32, 63));
+  half.bezierCurveTo(...at(-34, 72), ...at(-42, 74), ...at(-49, 81));
+  half.bezierCurveTo(...at(-47, 108), ...at(-37, 128), ...at(-25, foot - y));
+  half.quadraticCurveTo(...at(-20, foot - y - 17), ...at(8, foot - y - 17));
+  half.lineTo(...at(24, foot - y - 17));
+  half.closePath();
   const path = new Path2D();
-  const right = x + width;
-  const middle = x + width / 2;
-  const top = y - 22;
-  path.moveTo(x - 32, y + height + 46);
-  path.quadraticCurveTo(x - 44, y + 40, x - 34, top - 8);
-  path.quadraticCurveTo(x + 10, top + 4, x + 34, top - 40);
-  path.quadraticCurveTo(x + 70, top - 4, x + 190, top - 8);
-  path.lineTo(middle - 250, top - 8);
-  path.quadraticCurveTo(middle - 120, top - 8, middle - 92, top - 34);
-  path.quadraticCurveTo(middle - 60, top - 10, middle, top - 46);
-  path.quadraticCurveTo(middle + 60, top - 10, middle + 92, top - 34);
-  path.quadraticCurveTo(middle + 120, top - 8, middle + 250, top - 8);
-  path.lineTo(right - 190, top - 8);
-  path.quadraticCurveTo(right - 70, top - 4, right - 34, top - 40);
-  path.quadraticCurveTo(right - 10, top + 4, right + 34, top - 8);
-  path.quadraticCurveTo(right + 44, y + 40, right + 32, y + height + 46);
-  path.quadraticCurveTo(right + 4, y + height + 30, right - 8, y + height + 12);
-  path.lineTo(x + 8, y + height + 12);
-  path.quadraticCurveTo(x - 4, y + height + 30, x - 32, y + height + 46);
-  path.closePath();
+  path.addPath(half);
+  path.addPath(half, new DOMMatrix([-1, 0, 0, 1, 2 * x + width, 0]));
+  return path;
+}
+
+/** Le pied de la couronne : le filet, plus large en haut, rejoint sa place le long de l'illustration. */
+function crownFeet({ x, width }: Box): Path2D {
+  const foot = new Path2D();
+  foot.moveTo(x - 18, CROWN_FOOT - 30);
+  foot.lineTo(x - 21, CROWN_FOOT + 44);
+  foot.bezierCurveTo(x - 20, CROWN_FOOT + 76, x + 8, CROWN_FOOT + 84, x + 11, CROWN_FOOT + 128);
+  foot.lineTo(x + 24, CROWN_FOOT + 128);
+  foot.lineTo(x + 24, CROWN_FOOT - 30);
+  foot.closePath();
+  const path = new Path2D();
+  path.addPath(foot);
+  path.addPath(foot, new DOMMatrix([-1, 0, 0, 1, 2 * x + width, 0]));
   return path;
 }
 
@@ -204,15 +227,16 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   /** La matière, répétée. Un carreau vaut un peu plus que sa taille : le grain reste fin à l'impression. */
   const textured = (ctx: CanvasRenderingContext2D, material: Material) => {
     const pattern = ctx.createPattern(tileOf(material), "repeat");
-    pattern?.setTransform(new DOMMatrix().scale(1.15));
+    pattern?.setTransform(new DOMMatrix().scale(0.8));
     return pattern ?? material.base;
   };
   /** Un ton qui passe d'une couleur à l'autre au milieu de la carte. */
-  const tone = (ctx: CanvasRenderingContext2D, key: "line" | "paper" | "bar") => {
-    if (!halves) return main[key];
+  const tone = (ctx: CanvasRenderingContext2D, key: "line" | "paper" | "bar" | "crown") => {
+    const of = (each: Material) => (key === "crown" ? (each.crown ?? each.line) : each[key]);
+    if (!halves) return of(main);
     const fill = ctx.createLinearGradient(0, 0, SCENE_SIZE.width, 0);
-    fill.addColorStop(0.4, halves[0][key]);
-    fill.addColorStop(0.6, halves[1][key]);
+    fill.addColorStop(0.4, of(halves[0]));
+    fill.addColorStop(0.6, of(halves[1]));
     return fill;
   };
   const isCustomPair = halves !== null && scene.color === "custom";
@@ -341,6 +365,16 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     lay(below, plate);
     inner(below, plate, { x: 3, y: 5, blur: 5, color: "rgb(255 255 255 / 55%)" });
     inner(below, plate, { x: -5, y: -6, blur: 12, color: "rgb(0 0 0 / 50%)" });
+    // Sous une couronne, le cadre ne commence qu'à son pied : le bord de la carte l'entoure.
+    if (isCrowned(scene) && corners !== 6) {
+      const fade = below.createLinearGradient(0, CROWN_FOOT + 36, 0, CROWN_FOOT + 86);
+      fade.addColorStop(0, "#000000");
+      fade.addColorStop(1, "transparent");
+      below.globalCompositeOperation = "destination-out";
+      below.fillStyle = fade;
+      below.fillRect(0, 0, SCENE_SIZE.width, CROWN_FOOT + 86);
+      below.globalCompositeOperation = "source-over";
+    }
   }
   if (part === "line" && isOld) {
     recess(art, 20);
@@ -358,20 +392,51 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   }
 
   if (part === "crown") {
-    const shape = crown(name);
-    shadowed(above, 18, 5, () => lay(above, shape));
-    inner(above, shape, { x: 4, y: 7, blur: 5, color: "rgb(255 255 255 / 80%)" });
-    inner(above, shape, { x: -5, y: -7, blur: 9, color: "rgb(0 0 0 / 60%)" });
-    outline(above, shape, 5);
-    const gap = bar(name, LINE);
-    above.fillStyle = tone(above, "line");
-    above.fill(gap);
+    const shape = crown(name, isFull ? name.y + name.height + LINE + 17 : CROWN_FOOT);
+    if (!isFull) {
+      const feet = crownFeet(name);
+      above.fillStyle = tone(above, "line");
+      // Rien ne souligne le bas du pied : il se fond dans le filet.
+      above.save();
+      above.beginPath();
+      above.rect(0, 0, SCENE_SIZE.width, CROWN_FOOT + 126);
+      above.clip();
+      outline(above, feet, 11, "rgb(14 9 8 / 85%)");
+      shadowed(above, 14, 0, () => above.fill(feet));
+      inner(above, feet, { x: 0, y: 24, blur: 14, color: "rgb(0 0 0 / 40%)" });
+      above.restore();
+    }
+    above.fillStyle = tone(above, "crown");
+    // L'ombre de la couronne tombe sur son pied.
+    shadowed(above, 7, 3, () => above.fill(shape));
+    // Un grain très fin, plus clair sous le dôme : la couronne est lisse, pas marbrée.
+    above.save();
+    above.clip(shape);
+    above.globalCompositeOperation = "soft-light";
+    above.globalAlpha = 0.1;
+    lay(above, shape);
+    above.globalCompositeOperation = "source-over";
+    above.globalAlpha = 1;
+    const middle = name.x + name.width / 2;
+    above.translate(middle, name.y - 24);
+    above.scale(1, 0.34);
+    const light = above.createRadialGradient(0, 0, 0, 0, 0, 330);
+    light.addColorStop(0, "rgb(255 250 240 / 34%)");
+    light.addColorStop(1, "rgb(255 250 240 / 0%)");
+    above.fillStyle = light;
+    above.fillRect(-400, -600, 800, 1200);
+    above.restore();
+    inner(above, shape, { x: 1, y: 3, blur: 2, color: "rgb(255 255 255 / 50%)" });
+    inner(above, shape, { x: 0, y: -4, blur: 8, color: "rgb(0 0 0 / 22%)" });
+    above.globalCompositeOperation = "destination-out";
+    above.fill(rectangle(art, 1));
+    above.globalCompositeOperation = "source-over";
   }
 
   // La matière ne fait que teinter le papier, sauf si la personne baisse le voile.
   const veil = isFull ? scene.veil / 100 : 1 - (1 - scene.veil / 100) ** 1.35;
   /** Un fond de texte : la matière du cadre, voilée de clair ; sur une grande illustration, de sombre. */
-  const surface = (path: Path2D, fill: string | CanvasGradient) => {
+  const surface = (path: Path2D, fill: string | CanvasGradient, grain = 0.42) => {
     if (!isFull) lay(above, path);
     above.save();
     above.globalAlpha = veil;
@@ -382,7 +447,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     // Le papier garde le grain du cadre, en demi-teinte.
     above.save();
     above.globalCompositeOperation = "soft-light";
-    above.globalAlpha = 0.42;
+    above.globalAlpha = grain;
     lay(above, path);
     above.restore();
   };
@@ -400,7 +465,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
       above.stroke(bar(box, 4));
       above.restore();
     }
-    surface(shape, isCustomPair ? tone(above, "bar") : main.bar);
+    surface(shape, isCustomPair ? tone(above, "bar") : main.bar, 0.16);
     const glow = isFull ? "rgb(255 255 255 / 45%)" : "rgb(255 255 255 / 95%)";
     inner(above, shape, { x: 3, y: 8, blur: 4, color: glow });
     inner(above, shape, { x: 7, y: -2, blur: 9, color: "rgb(30 24 22 / 45%)" });
@@ -580,6 +645,7 @@ export function framePart(
           scene.stats !== "",
           hasText(scene),
           isWalker(scene),
+          isCrowned(scene),
         ],
   ]);
   const known = kept.get(key);

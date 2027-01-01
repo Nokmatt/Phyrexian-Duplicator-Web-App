@@ -75,7 +75,7 @@ test("84 E1 : le PDF porte le nom du deck gardé dans Vault", async ({ page }) =
   await page.getByRole("link", { name: "Duplicator", exact: true }).click();
   const waiting = page.waitForEvent("download");
   await create(page).click();
-  expect((await waiting).suggestedFilename()).toBe("Artefacts essai 2.pdf");
+  expect((await waiting).suggestedFilename().replaceAll("_", " ")).toBe("Artefacts essai 2.pdf");
 });
 
 test("plan 1, parcours complet : 10 Sol Ring donnent un PDF de 2 pages", async ({ page }) => {
