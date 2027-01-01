@@ -875,6 +875,22 @@ test("Filtres E6 : « Appliquer et suivante » passe aussi une carte sans la cha
   await expect(dialog(page)).toHaveCount(0);
 });
 
+test("88 : la flèche revient à la carte d'avant, et n'existe pas sur la première", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring\n1 Delver of Secrets");
+  const d = await openGallery(page);
+  const previous = d.getByRole("button", { name: "Carte précédente" });
+  await expect(d.getByRole("status")).toHaveText("4 visuels");
+  await expect(previous).toHaveCount(0);
+  await d.getByRole("button", { name: "Appliquer et suivante" }).click();
+  await expect(d.getByRole("heading", { name: "Delver of Secrets" })).toBeVisible();
+  await previous.click();
+  await expect(d.getByRole("heading", { name: "Sol Ring" })).toBeVisible();
+  await expect(previous).toHaveCount(0);
+});
+
 test("Filtres E7 : le lien vers Scryfall s'ouvre à part, et le bloc est fermé sur téléphone", async ({
   page,
 }) => {

@@ -254,6 +254,7 @@ export const en: Texts = {
       gathererAbsent:
         "Gatherer does not have this card: only visuals from other sources are offered.",
       applyNext: "Apply and next",
+      previous: "Previous card",
       remake: "Remake",
       remakeHint: "Remake this card in Incubator, with your illustration and your text",
       copies: {

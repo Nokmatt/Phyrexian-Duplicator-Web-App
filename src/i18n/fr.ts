@@ -229,6 +229,7 @@ export type Texts = {
       gathererError: string;
       gathererAbsent: string;
       applyNext: string;
+      previous: string;
       remake: string;
       remakeHint: string;
       copies: {
@@ -654,6 +655,7 @@ export const fr = {
       gathererAbsent:
         "Gatherer n'a pas cette carte : seuls les visuels des autres sources sont proposés.",
       applyNext: "Appliquer et suivante",
+      previous: "Carte précédente",
       remake: "Refaire",
       remakeHint: "Refaire cette carte dans Incubator, avec ton illustration et ton texte",
       copies: {

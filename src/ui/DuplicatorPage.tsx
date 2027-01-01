@@ -392,12 +392,15 @@ function Results() {
     line: number;
     /** Les lignes d'après, à l'ouverture : un choix peut faire sortir la carte de l'écran. */
     after: number[];
+    before: number[];
     id: number;
   } | null>(null);
   const zoom = (line: number, card: Card) => {
     const lines = onScreen.map((entry) => entry.line.line);
-    const after = lines.slice(lines.indexOf(line) + 1);
-    setZoomed((last) => ({ card, line, after, id: (last?.id ?? 0) + 1 }));
+    const at = lines.indexOf(line);
+    const after = lines.slice(at + 1);
+    const before = lines.slice(0, Math.max(at, 0));
+    setZoomed((last) => ({ card, line, after, before, id: (last?.id ?? 0) + 1 }));
   };
   const [filters, setFilters] = useState(NO_FILTERS);
   const [activeTypes, setActiveTypes] = useState<ReadonlySet<CardGroup>>(new Set());
@@ -460,6 +463,9 @@ function Results() {
   // « Appliquer et suivante » suit l'ordre de l'écran.
   const onScreen = sections.flatMap(({ blocks }) => blocks.flatMap((block) => block.entries));
   const next = zoomed ? onScreen.find(({ line }) => zoomed.after.includes(line.line)) : undefined;
+  const previous = zoomed
+    ? onScreen.findLast(({ line }) => zoomed.before.includes(line.line))
+    : undefined;
   const commanders = ready
     .filter(({ line }) => line.section === "commander")
     .map(({ card }) => card?.name)
@@ -621,6 +627,9 @@ function Results() {
             line={zoomed.line}
             onClose={() => setZoomed((now) => (now?.id === zoomed.id ? null : now))}
             onFilters={setFilters}
+            onPrevious={
+              previous?.card ? () => zoom(previous.line.line, previous.card as Card) : undefined
+            }
             onNext={next?.card ? () => zoom(next.line.line, next.card as Card) : undefined}
           />
         </Suspense>

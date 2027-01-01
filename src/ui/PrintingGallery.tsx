@@ -41,11 +41,21 @@ type Props = {
   onClose: () => void;
   /** Ouvre la carte suivante du deck. Absent sur la dernière. */
   onNext?: (() => void) | undefined;
+  /** Revient à la carte d'avant. Absent sur la première. */
+  onPrevious?: (() => void) | undefined;
 };
 
 const NONE: Printing[] = [];
 
-export function PrintingGallery({ line, card, filters, onFilters, onClose, onNext }: Props) {
+export function PrintingGallery({
+  line,
+  card,
+  filters,
+  onFilters,
+  onClose,
+  onNext,
+  onPrevious,
+}: Props) {
   const texts = useTexts().duplicator;
   const shownUrl = useShownUrl();
   const router = useRouter();
@@ -535,6 +545,17 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
         <button data-variant="primary" onClick={goNext} title="Ctrl + Enter" type="button">
           {gallery.applyNext}
         </button>
+        {onPrevious && (
+          <button
+            aria-label={gallery.previous}
+            className={styles.previous}
+            onClick={onPrevious}
+            title={gallery.previous}
+            type="button"
+          >
+            <span aria-hidden="true">‹</span>
+          </button>
+        )}
         <button onClick={remake} title={gallery.remakeHint} type="button">
           {gallery.remake}
         </button>
