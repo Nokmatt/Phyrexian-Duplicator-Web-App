@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
+import { findCard } from "../src/domain/find-card.ts";
 import {
   type Corners,
-  guessCorners,
   INSET_CORNERS,
   isUsable,
   moveCorner,
@@ -51,34 +51,60 @@ test("64 : la taille de sortie suit la photo, sans dépasser 600 DPI", () => {
   });
 });
 
-function photo(draw: (x: number, y: number) => number, size = 100) {
-  const pixels = new Uint8ClampedArray(size * size * 4);
-  for (let y = 0; y < size; y += 1)
-    for (let x = 0; x < size; x += 1)
-      pixels.set([draw(x, y), draw(x, y), draw(x, y), 255], (y * size + x) * 4);
-  return pixels;
+/** Une photo de 180 sur 240, dessinée pixel par pixel en gris. */
+function photo(draw: (x: number, y: number) => number) {
+  const data = new Uint8ClampedArray(180 * 240 * 4);
+  for (let y = 0; y < 240; y += 1)
+    for (let x = 0; x < 180; x += 1) {
+      const tone = draw(x, y);
+      data.set([tone, tone, tone, 255], (y * 180 + x) * 4);
+    }
+  return { data, width: 180, height: 240 };
 }
+/** Une carte penchée, son cadre noir puis son intérieur clair. Négatif : en dehors. */
+const LEAN = 0.16;
+const MIDDLE = { x: 92, y: 118 };
+const HALF = { x: 50, y: 70 };
+function depth(x: number, y: number) {
+  const dx = x + 0.5 - MIDDLE.x;
+  const dy = y + 0.5 - MIDDLE.y;
+  const across = Math.abs(dx * Math.cos(LEAN) + dy * Math.sin(LEAN));
+  const down = Math.abs(dy * Math.cos(LEAN) - dx * Math.sin(LEAN));
+  return Math.min(HALF.x - across, HALF.y - down);
+}
+const cardTone = (x: number, y: number) => (depth(x, y) < 5 ? 12 : 170 + ((x * 7 + y * 3) % 40));
+const expected = (
+  [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ] as const
+).map(([a, b]) => ({
+  x: (MIDDLE.x + a * HALF.x * Math.cos(LEAN) - b * HALF.y * Math.sin(LEAN)) / 180,
+  y: (MIDDLE.y + a * HALF.x * Math.sin(LEAN) + b * HALF.y * Math.cos(LEAN)) / 240,
+}));
+const tables: Record<string, (x: number, y: number) => number> = {
+  "une nappe unie": () => 215,
+  "une lumière qui baisse d'un côté": (x) => 225 - x * 0.5,
+  "du bois veiné": (_, y) => 130 + Math.round(14 * Math.sin(y * 1.7)),
+  // L'ombre tombe à droite et en bas, et s'étale.
+  "une ombre portée": (x, y) =>
+    220 - Math.max(0, Math.min(1, (depth(x - 5, y - 6) + 10) / 14)) * 90,
+  "un autre objet à côté": (x, y) => (x < 22 && y < 30 ? 20 : 210),
+};
+for (const [table, tone] of Object.entries(tables))
+  test(`70 : les coins de la carte se trouvent seuls sur ${table}`, () => {
+    const found = findCard(photo((x, y) => (depth(x, y) >= 0 ? cardTone(x, y) : tone(x, y))));
+    for (const [index, corner] of expected.entries()) {
+      expect(Math.abs((found?.[index]?.x ?? 9) - corner.x)).toBeLessThan(0.02);
+      expect(Math.abs((found?.[index]?.y ?? 9) - corner.y)).toBeLessThan(0.02);
+    }
+  });
 
-test("64 : une carte sombre sur une table claire se trouve seule, un grain ne trompe pas", () => {
-  const pixels = photo((x, y) =>
-    (x >= 20 && x < 70 && y >= 10 && y < 80) || (x === 95 && y === 95) ? 20 : 220,
-  );
-  expect(guessCorners(pixels, 100, 100)).toEqual([
-    { x: 0.2, y: 0.1 },
-    { x: 0.7, y: 0.1 },
-    { x: 0.7, y: 0.8 },
-    { x: 0.2, y: 0.8 },
-  ]);
-});
-
-test("64 : rien ne se détache, rien n'est proposé", () => {
-  expect(
-    guessCorners(
-      photo(() => 128),
-      100,
-      100,
-    ),
-  ).toBeNull();
+test("70 : rien ne se détache, ou ce n'est pas une carte : rien n'est proposé", () => {
+  expect(findCard(photo(() => 128))).toBeNull();
+  expect(findCard(photo((_, y) => (y > 90 && y < 130 ? 20 : 220)))).toBeNull();
 });
 
 test("64 : un coin déplacé reste sur la photo", () => {

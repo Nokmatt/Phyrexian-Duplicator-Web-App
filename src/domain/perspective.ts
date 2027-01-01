@@ -60,65 +60,6 @@ export function straightSize(corners: Corners, photo: { width: number; height: n
   return { width, height: Math.round((width * CARD.height) / CARD.width) };
 }
 
-/**
- * Devine les coins d'une carte posée sur un fond assez uni : ce qui diffère du bord de la photo.
- * Une simple proposition ; `null` quand rien ne se détache.
- */
-export function guessCorners(
-  pixels: Uint8ClampedArray,
-  width: number,
-  height: number,
-): Corners | null {
-  const at = (x: number, y: number) => (y * width + x) * 4;
-  const border: number[] = [];
-  for (let x = 0; x < width; x += 1) border.push(at(x, 0), at(x, height - 1));
-  for (let y = 0; y < height; y += 1) border.push(at(0, y), at(width - 1, y));
-  const middle = (channel: number) => {
-    const values = border.map((index) => pixels[index + channel] ?? 0).sort((a, b) => a - b);
-    return values[values.length >> 1] ?? 0;
-  };
-  const ground = [middle(0), middle(1), middle(2)];
-  const isCard = (x: number, y: number) => {
-    if (x < 0 || y < 0 || x >= width || y >= height) return false;
-    const index = at(x, y);
-    return (
-      ground.reduce((sum, value, c) => sum + Math.abs((pixels[index + c] ?? 0) - value), 0) > 90
-    );
-  };
-  const best = [
-    { score: Number.POSITIVE_INFINITY, x: 0, y: 0 },
-    { score: Number.POSITIVE_INFINITY, x: 0, y: 0 },
-    { score: Number.POSITIVE_INFINITY, x: 0, y: 0 },
-    { score: Number.POSITIVE_INFINITY, x: 0, y: 0 },
-  ];
-  let count = 0;
-  for (let y = 0; y < height; y += 1)
-    for (let x = 0; x < width; x += 1) {
-      // Un grain isolé n'est pas un coin : ses voisins doivent différer du fond aussi.
-      if (!isCard(x, y)) continue;
-      const around = [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ].filter(([dx = 0, dy = 0]) => isCard(x + dx, y + dy)).length;
-      if (around < 2) continue;
-      count += 1;
-      for (const [corner, score] of [x + y, y - x, -x - y, x - y].entries()) {
-        const held = best[corner];
-        if (held && score < held.score) best[corner] = { score, x, y };
-      }
-    }
-  const share = count / (width * height);
-  if (share < 0.1 || share > 0.97) return null;
-  // Le bord droit et le bas d'un pixel : sans ce demi-pas, la carte perdrait un liseré.
-  const corners = best.map(({ x, y }, index) => ({
-    x: (x + (index === 1 || index === 2 ? 1 : 0)) / width,
-    y: (y + (index >= 2 ? 1 : 0)) / height,
-  })) as Corners;
-  return isUsable(corners) ? corners : null;
-}
-
 /** Un coin reste sur la photo. */
 export const moveCorner = (corners: Corners, index: number, { x, y }: Point): Corners =>
   corners.map((corner, each) =>

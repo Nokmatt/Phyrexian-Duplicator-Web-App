@@ -1,10 +1,5 @@
-import {
-  type Corners,
-  guessCorners,
-  INSET_CORNERS,
-  squareTo,
-  straightSize,
-} from "../domain/perspective.ts";
+import { findCard } from "../domain/find-card.ts";
+import { type Corners, INSET_CORNERS, squareTo, straightSize } from "../domain/perspective.ts";
 
 /** Au-delà, une photo de téléphone n'apporte plus rien à 600 DPI. */
 const MAX_SIDE = 4000;
@@ -24,9 +19,9 @@ function read(image: ImageBitmap, maxSide: number): ImageData {
 /** Les coins proposés pour cette photo. */
 export async function findCorners(photo: Blob): Promise<Corners> {
   const image = await createImageBitmap(photo);
-  const { data, width, height } = read(image, GUESS_SIDE);
+  const small = read(image, GUESS_SIDE);
   image.close();
-  return guessCorners(data, width, height) ?? INSET_CORNERS;
+  return findCard(small) ?? INSET_CORNERS;
 }
 
 /** La carte vue de face, au format d'une carte. */
