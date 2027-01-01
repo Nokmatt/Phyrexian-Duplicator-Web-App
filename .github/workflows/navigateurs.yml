@@ -1,5 +1,5 @@
 # Les mêmes essais dans le moteur de Safari et dans Firefox. À la demande : changer la date suffit.
-# Dernière demande : 1er janvier 2027, 23 h 40. Un vrai défaut échoue deux fois ; une machine lente donne « flaky ».
+# Dernière demande : 2 janvier 2027, 0 h 15. Un vrai défaut échoue deux fois ; une machine lente donne « flaky ».
 name: Navigateurs
 on:
   push:
