@@ -75,7 +75,12 @@ const secondPart = (raw: Raw) => (raw.image_uris ? raw.card_faces?.[1] : undefin
 
 /** Scryfall laisse parfois ses repères de mise en page, et `<i>` là où nous écrivons `*`. */
 const withoutMarks = (text: string) =>
-  text.replace(/^\/\/(?:\w+\/\/)?\s*?(?:\n|$)/gm, "").replace(/<\/?i>/gi, "*");
+  text
+    .replace(/^\/\/(?:\w+\/\/)?\s*?(?:\n|$)/gm, "")
+    .replace(/^\* +/gm, "• ")
+    .replace(/<\/?i>/gi, "*")
+    // Un tiret court entre deux espaces tient lieu de tiret long dans les textes français.
+    .replace(/ [-–](?= |$)/gm, " —");
 const statsOf = ({ power, toughness, loyalty, defense }: Face) =>
   power && toughness ? `${power}/${toughness}` : (loyalty ?? defense ?? "");
 

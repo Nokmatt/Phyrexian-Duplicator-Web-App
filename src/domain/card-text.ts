@@ -28,7 +28,8 @@ const PARAGRAPH = 0.45;
 
 /**
  * Découpe un texte de règles. Un retour à la ligne ouvre un paragraphe, `*…*` passe en italique,
- * et un rappel entre parenthèses l'est toujours, comme sur une carte. Avec `loyalty`, « +1 : » en
+ * et un rappel entre parenthèses l'est toujours, comme sur une carte. « * » suivi d'un espace
+ * ouvre un choix, avec sa puce. Avec `loyalty`, « +1 : » en
  * début de paragraphe devient un écusson.
  */
 export function readCardText(text: string, { italic = false, loyalty = false } = {}): TextWord[][] {
@@ -40,7 +41,7 @@ export function readCardText(text: string, { italic = false, loyalty = false } =
       const words: TextWord[] = [];
       const [ability = "", cost = ""] =
         (loyalty && /^\[?([+\-−–]?(?:\d{1,2}|X))\]?\s*:\s*/.exec(written)) || [];
-      const line = glued(written.slice(ability.length));
+      const line = glued(written.slice(ability.length).replace(/^\* +/, "• "));
       if (cost) {
         const shown = cost.replace(/[-–]/, "−");
         words.push([{ text: shown, italic: false, symbol: true, loyalty: true }]);

@@ -214,6 +214,7 @@ test("69 : seul un texte long demande ce cadre", () => {
 });
 
 test("69 : guillemets et deux-points restent avec leur mot", () => {
+  expect(plain("* Un *choix*")).toEqual([["•", "Un", "choix"]]);
   const [words] = readCardText("« Vol » et {T} : Ajoutez {C}. » Fin !");
   expect(
     words?.map((word) =>

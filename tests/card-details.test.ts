@@ -179,6 +179,9 @@ test("69 : ni repères de mise en page, ni rappel anglais sur un terrain de base
   expect(await rules({ ...FRENCH, printed_text: "Un.\n//Level_2//\nDeux.\n//" })).toBe(
     "Un.\nDeux.\n",
   );
+  expect(await rules({ ...FRENCH, printed_text: "Choisissez deux -\n* Un -1/-1.\n* Deux." })).toBe(
+    "Choisissez deux —\n• Un -1/-1.\n• Deux.",
+  );
   const { options } = site({ shown: [{ ...FRENCH, flavor_text: "À bord du <i>Bounty</i>." }] });
   expect((await readCardDetails(card, 0, options))?.flavor).toBe("À bord du *Bounty*.");
   expect(await rules({ ...ENGLISH, type_line: "Basic Land — Forest" })).toBe("");
