@@ -532,11 +532,11 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
             {gallery.copies.applyAll}
           </button>
         )}
-        <button onClick={remake} title={gallery.remakeHint} type="button">
-          {gallery.remake}
-        </button>
         <button data-variant="primary" onClick={goNext} title="Ctrl + Enter" type="button">
           {gallery.applyNext}
+        </button>
+        <button onClick={remake} title={gallery.remakeHint} type="button">
+          {gallery.remake}
         </button>
         <button
           aria-label={texts.remove(card.name)}
