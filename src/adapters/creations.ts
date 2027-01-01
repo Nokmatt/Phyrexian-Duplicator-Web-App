@@ -20,6 +20,7 @@ import {
   SCENE_SIZE,
 } from "../domain/scene.ts";
 import { forget, showAs, shownUrl } from "./creation-urls.ts";
+import { keepStorage } from "./keep-storage.ts";
 
 /** À part des decks : effacer l'un ne touche pas l'autre. */
 const DB_NAME = "phyrexian-foundry-creations";
@@ -179,6 +180,7 @@ async function write(stored: Stored): Promise<Creation> {
   const db = await open();
   await db.put(STORE, stored);
   db.close();
+  keepStorage();
   reading = null;
   return keep(stored);
 }

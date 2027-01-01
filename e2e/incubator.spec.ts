@@ -361,3 +361,19 @@ for (const width of [320, 1280])
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.screenshot({ path: `test-results/editor-${width}.png`, fullPage: true });
   });
+
+test("77 : garder une carte demande au navigateur de ne jamais l'effacer", async ({ page }) => {
+  await refuseNetwork(page);
+  await page.addInitScript(() => {
+    navigator.storage.persist = async () => {
+      document.documentElement.dataset.kept = "oui";
+      return true;
+    };
+  });
+  await page.goto("/incubator");
+  await field(page, "Nom").fill("Essai");
+  await expect(page.locator("html")).not.toHaveAttribute("data-kept");
+  await page.getByRole("button", { name: "Garder sans l'ajouter" }).click();
+  await expect(page.getByText("Essai est dans tes cartes.")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-kept", "oui");
+});

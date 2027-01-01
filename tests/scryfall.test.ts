@@ -1142,13 +1142,21 @@ describe("Ticket 53 : file globale multi-onglets", () => {
     const { results } = await findCards([{ name: "Sol Ring" }], api);
     expect(api.waits()).toEqual([5_000]);
     expect(results[0]?.card?.name).toBe("Sol Ring");
-    const tooLong = new Response("{}", {
-      status: 429,
-      headers: { "Retry-After": "61" },
-    });
-    const api2 = fakeScryfall(tooLong, list(rawCard("Sol Ring")));
-    await findCards([{ name: "Sol Ring" }], api2);
-    expect(api2.waits()).toEqual([30_000]);
+    const limited = (after: string) =>
+      new Response("{}", { status: 429, headers: { "Retry-After": after } });
+    const waitsFor = async (after: string) => {
+      const asked = fakeScryfall(limited(after), list(rawCard("Sol Ring")));
+      await findCards([{ name: "Sol Ring" }], asked);
+      return asked.waits();
+    };
+    expect(await waitsFor("bientôt")).toEqual([30_000]);
+    // Une attente longue est tenue en entier : on ne revient jamais plus tôt que demandé.
+    expect(await waitsFor("61")).toEqual([61_000]);
+    const tooLong = fakeScryfall(limited("3600"));
+    await expect(findCards([{ name: "Sol Ring" }], tooLong)).rejects.toThrow(
+      "Scryfall indisponible",
+    );
+    expect(tooLong.fetch).toHaveBeenCalledTimes(1);
     const serverError = fakeScryfall(status(500));
     await expect(findCards([{ name: "Sol Ring" }], serverError)).rejects.toThrow(
       "Scryfall indisponible",

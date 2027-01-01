@@ -25,10 +25,23 @@ function startsWith(bytes: Uint8Array, signature: number[]): boolean {
   return signature.every((value, index) => bytes[index] === value);
 }
 
+const isWebp = (bytes: Uint8Array) =>
+  String.fromCharCode(...bytes.subarray(0, 4), ...bytes.subarray(8, 12)) === "RIFFWEBP";
+
+/** Un PDF ne sait pas lire le WebP : les mêmes pixels, en PNG, donc sans perte. */
+async function webpToPng(bytes: Uint8Array): Promise<Uint8Array> {
+  const image = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>]));
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  canvas.getContext("2d")?.drawImage(image, 0, 0);
+  image.close();
+  return new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+}
+
 /** Incorpore l'image d'origine. Le format vient des octets, car une adresse peut mentir. */
-function embed(pdf: Pdf, bytes: Uint8Array): Promise<PDFImage> {
+async function embed(pdf: Pdf, bytes: Uint8Array): Promise<PDFImage> {
   if (isPng(bytes)) return pdf.embedPng(bytes);
   if (startsWith(bytes, JPEG_START)) return pdf.embedJpg(bytes);
+  if (isWebp(bytes)) return pdf.embedPng(await webpToPng(bytes));
   throw new Error("Format d'image non pris en charge");
 }
 

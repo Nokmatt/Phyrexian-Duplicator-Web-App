@@ -29,6 +29,7 @@ import {
   uniqueDeckName,
 } from "../domain/project.ts";
 import { MAX_QUANTITY, MIN_QUANTITY } from "../domain/quantity.ts";
+import { keepStorage } from "./keep-storage.ts";
 
 export const DB_NAME = "phyrexian-foundry";
 export const DB_VERSION = 2;
@@ -563,6 +564,7 @@ export function createProjectStore(options: { open?: OpenDatabase } = {}) {
       if (!clash && isFull(library)) return { ok: false, reason: "libraryFull" };
       const id = clash?.id ?? newId();
       await putDeck({ id, name: normalized, savedAt: snapshot.savedAt, snapshot });
+      keepStorage();
       return { ok: true, id };
     } catch (error) {
       return { ok: false, reason: failureOf(error) };

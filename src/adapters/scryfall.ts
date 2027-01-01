@@ -63,6 +63,7 @@ const FRENCH_BATCH_SIZE = 10;
 /** Scryfall accepte 2 requêtes par seconde. */
 const PAUSE_MS = 550;
 const RATE_LIMIT_PAUSE_MS = 30_000;
+const MAX_RETRY_AFTER_MS = 300_000;
 
 const ImageUrl = v.pipe(v.string(), v.startsWith(CARD_IMAGE_ORIGIN));
 const ImageUris = v.object({ normal: ImageUrl, png: ImageUrl });
@@ -312,12 +313,12 @@ export function toCard(raw: unknown): ValidCard | null {
 const STORAGE_KEY = "phyrexian-foundry:scryfall-next";
 const NETWORK_RETRY_MS = [1_000, 3_000];
 
-/** `Retry-After` en secondes entières de 1 à 60 ; toute autre valeur vaut 30 s. */
+/** `Retry-After` en secondes entières. Absent ou illisible, il vaut 30 s. */
 const retryAfterMs = (response: Response): number => {
   const raw = response.headers.get("Retry-After");
   if (!raw || !/^\d+$/.test(raw.trim())) return RATE_LIMIT_PAUSE_MS;
   const seconds = Number(raw.trim());
-  return seconds >= 1 && seconds <= 60 ? seconds * 1000 : RATE_LIMIT_PAUSE_MS;
+  return seconds >= 1 ? seconds * 1000 : RATE_LIMIT_PAUSE_MS;
 };
 
 /** Délai partagé par tous les clients qui utilisent le même `fetch` : une requête toutes les 550 ms pour tout le site. */
@@ -459,7 +460,10 @@ export function createClient(options: LookupOptions) {
       }
       if (response.status === 429 && !retriedRateLimit) {
         retriedRateLimit = true;
-        await waitAbortable(retryAfterMs(response));
+        const asked = retryAfterMs(response);
+        // Trop long pour attendre devant l'écran : on le dit, sans revenir plus tôt que demandé.
+        if (asked > MAX_RETRY_AFTER_MS) throw unavailable();
+        await waitAbortable(asked);
         continue;
       }
       if (response.status === 404) return { data: [] };

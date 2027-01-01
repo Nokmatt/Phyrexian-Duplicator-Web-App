@@ -12,7 +12,8 @@ const POINTS_PER_INCH = 72;
 /** Points par pouce obtenus à la taille réelle d'une carte, sur le côté le moins bien servi. */
 export function printDpi({ width, height }: ImageSize): number {
   const exact = Math.min(width / CARD.width, height / CARD.height) * POINTS_PER_INCH;
-  return Math.round(exact);
+  // Jamais arrondi vers le haut : 199,7 n'atteint pas le seuil. Le reste infime du calcul, lui, ne compte pas.
+  return Math.floor(exact + 1e-6);
 }
 
 /** La face la moins nette décide pour toute la carte. */

@@ -81,6 +81,28 @@ test("plan 1, parcours complet : 10 Sol Ring donnent un PDF de 2 pages", async (
   expect(network.originals).toBe(1);
 });
 
+test("une image WebP s'imprime aussi, au pixel près", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring");
+  const webp = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(74, 104);
+    canvas.getContext("2d")?.fillRect(0, 0, 74, 104);
+    const blob = await canvas.convertToBlob({ type: "image/webp", quality: 1 });
+    return [...new Uint8Array(await blob.arrayBuffer())];
+  });
+  await page.route("https://cards.scryfall.io/png/**", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      contentType: "image/webp",
+      body: Buffer.from(webp),
+    }),
+  );
+  const waiting = page.waitForEvent("download");
+  await create(page).click();
+  const bytes = await readFile(await (await waiting).path());
+  expect(bytes.toString("latin1")).toMatch(/\/Width 74\b/);
+});
+
 test("un visuel français trouvé pendant la création relance le PDF tout seul", async ({ page }) => {
   const network = await mockScryfall(page);
   network.imageDelay = 1500;
