@@ -103,6 +103,8 @@ export type Texts = {
     nothingToPrepare: string;
     unavailable: string;
     missingTitle: string;
+    createMissing: string;
+    createMissingNamed: (name: string) => string;
     fallbackTitle: string;
     fallbackNote: string;
     problemsTitle: string;
@@ -340,6 +342,7 @@ export type Texts = {
     edit: (name: string) => string;
     remake: Record<"reading" | "english" | "failed" | "moved" | "apply" | "cancel", string> & {
       target: (name: string) => string;
+      missing: (name: string) => string;
     };
     editor: {
       preview: (name: string) => string;
@@ -605,6 +608,8 @@ export const fr = {
     nothingToPrepare: "Aucune carte à préparer. Ajoute au moins une ligne à la liste.",
     unavailable: "Scryfall ne répond pas. La liste est conservée : réessaie dans un instant.",
     missingTitle: "Cartes introuvables",
+    createMissing: "La créer",
+    createMissingNamed: (name: string) => `Créer ${name} dans Incubator`,
     fallbackTitle: "Édition demandée introuvable",
     fallbackNote: "carte trouvée par son nom",
     problemsTitle: "Lignes non comprises",
@@ -893,6 +898,7 @@ export const fr = {
     edit: (name: string) => `Modifier ${name}`,
     remake: {
       reading: "Lecture du texte de la carte…",
+      missing: (name: string) => `Ta carte prendra la place de ${name} dans le deck.`,
       target: (name: string) => `Ce visuel remplacera celui de ${name} dans le deck.`,
       english:
         "Aucun texte français imprimé trouvé pour cette carte : le texte est en anglais. Tu peux le modifier.",

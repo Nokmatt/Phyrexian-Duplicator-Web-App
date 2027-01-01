@@ -28,15 +28,17 @@ function useFace() {
 
 type Props = {
   isBusy: boolean;
+  /** La carte introuvable dont elle prend la place. */
+  target?: string | undefined;
   onSave: SaveCard;
   onFileError: (failed: boolean) => void;
   children: ReactNode;
 };
 
 /** Une carte déjà faite ailleurs : une image par face suffit. */
-export function ImageForm({ isBusy, onSave, onFileError, children }: Props) {
+export function ImageForm({ isBusy, target, onSave, onFileError, children }: Props) {
   const texts = useTexts().incubator;
-  const [name, setName] = useState("");
+  const [name, setName] = useState(target ?? "");
   const [type, setType] = useState<CreationType>("creatures");
   const [quantity, setQuantity] = useState("1");
   const [isDouble, setDouble] = useState(false);
@@ -107,6 +109,7 @@ export function ImageForm({ isBusy, onSave, onFileError, children }: Props) {
           onKeep={() => void save(false)}
           onQuantity={setQuantity}
           quantity={quantity}
+          target={target}
         >
           {children}
         </SaveBar>

@@ -10,6 +10,7 @@ import {
   isInvented,
   isWritableName,
   remakeFace,
+  replaceWithCreation,
 } from "../src/domain/creation.ts";
 import { parseDecklist } from "../src/domain/decklist.ts";
 import { EMPTY_SCENE } from "../src/domain/scene.ts";
@@ -114,4 +115,11 @@ test("58 : le verso dessiné apporte son nom et son coût", () => {
   expect(front).toMatchObject({ name: creation.name, parts: [{ manaCost: "{1}{R}" }] });
   expect(other).toMatchObject({ name: "Loup de la lande", parts: [{ manaCost: "" }] });
   expect(creationCard({ ...drawn, back: EMPTY_SCENE }).faces[1]?.name).toBe(creation.name);
+});
+
+test("61 : une création prend la place d'une ligne, sans toucher aux autres", () => {
+  const list = "Deck\r\n3 Dragon maison\r\n1 Forest";
+  const next = replaceWithCreation(list, 2, creation, 3);
+  expect(next).toBe(`Deck\r\n3 Chirurgien gobelin (PERSO) ${creation.id}\r\n1 Forest`);
+  expect(replaceWithCreation(list, 9, creation, 3)).toBe(list);
 });

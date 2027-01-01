@@ -14,6 +14,7 @@ import {
   creationCard,
   isCreation,
   isInvented,
+  replaceWithCreation,
 } from "../domain/creation.ts";
 import { type DeckLink, parseDeckLink } from "../domain/deck-link.ts";
 import { planDeckSet, restoreVisuals, type SavedVisuals, saveVisuals } from "../domain/deck-set.ts";
@@ -106,6 +107,8 @@ type DeckState = {
   openDeck: (snapshot: StoredDeckSnapshot) => void;
   /** Ajoute une carte de la personne à la liste, puis la prépare. */
   addCreation: (creation: Creation, quantity: number) => Promise<void>;
+  /** Met la création à la place d'une carte introuvable. Faux : cette ligne a changé. */
+  replaceMissing: (line: number, name: string, creation: Creation) => boolean;
   /** Vide le Duplicator et ce que le navigateur en garde. « Vault » reste intact. */
   reset: () => void;
   /** Lit les éditions d'un deck rouvert : sa préparation ne l'a pas fait pendant cette visite. */
@@ -495,6 +498,15 @@ export const useDeckStore = create<DeckState>((set) => ({
     const list = appendCreation(useDeckStore.getState().text, creation, quantity);
     set({ text: list });
     return useDeckStore.getState().prepare(list);
+  },
+  replaceMissing: (line, name, creation) => {
+    const { entries, text, prepare } = useDeckStore.getState();
+    const entry = entries.find((each) => each.line.line === line && each.line.name === name);
+    if (!entry || entry.card) return false;
+    const list = replaceWithCreation(text, line, creation, entry.line.quantity);
+    set({ text: list });
+    void prepare(list);
+    return true;
   },
   addTokens: async () => {
     stopReading();

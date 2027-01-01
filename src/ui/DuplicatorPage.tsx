@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import type { FormEvent } from "react";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
@@ -5,6 +6,7 @@ import { isPrinted, printedEntries } from "../app/pdf-store.ts";
 import { deckProgress } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import { useViewStore } from "../app/view-store.ts";
+import { useWorkshopStore } from "../app/workshop-store.ts";
 import { arrange, matchesSearch, type Order } from "../domain/arrange.ts";
 import type { Card } from "../domain/card.ts";
 import { type CardGroup, cardGroup } from "../domain/card-type.ts";
@@ -627,11 +629,20 @@ function Results() {
 
 function Problems({ missing, problems }: { missing: DeckEntry[]; problems: DeckProblem[] }) {
   const texts = useTexts().duplicator;
+  const router = useRouter();
+  const create = (line: number, name: string) => {
+    useWorkshopStore.setState({
+      isOpen: false,
+      request: { line, name, copy: null, face: 0, card: null },
+    });
+    void router.navigate({ to: "/incubator" });
+  };
   return (
     <>
       <ProblemList
         title={texts.missingTitle}
         items={missing.map(({ line }) => ({ line: line.line, text: line.name }))}
+        onCreate={create}
       />
       <ProblemList
         title={texts.problemsTitle}
@@ -644,7 +655,16 @@ function Problems({ missing, problems }: { missing: DeckEntry[]; problems: DeckP
   );
 }
 
-function ProblemList({ title, items }: { title: string; items: { line: number; text: string }[] }) {
+function ProblemList({
+  title,
+  items,
+  onCreate,
+}: {
+  title: string;
+  items: { line: number; text: string }[];
+  /** Propose de créer soi-même ce qui n'existe nulle part. */
+  onCreate?: (line: number, text: string) => void;
+}) {
   const texts = useTexts().duplicator;
   if (items.length === 0) return null;
   return (
@@ -652,7 +672,18 @@ function ProblemList({ title, items }: { title: string; items: { line: number; t
       <h2>{title}</h2>
       <ul>
         {items.map(({ line, text }) => (
-          <li key={line}>{texts.line(line, text)}</li>
+          <li key={line}>
+            {texts.line(line, text)}
+            {onCreate && (
+              <button
+                aria-label={texts.createMissingNamed(text)}
+                onClick={() => onCreate(line, text)}
+                type="button"
+              >
+                {texts.createMissing}
+              </button>
+            )}
+          </li>
         ))}
       </ul>
     </div>

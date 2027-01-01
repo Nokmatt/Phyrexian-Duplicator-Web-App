@@ -70,7 +70,17 @@ export function IncubatorPage() {
     if (!request || useWorkshopStore.getState().isOpen) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const { card, face } = request;
+    const { card, face, name } = request;
+    if (!card) {
+      const scene = { ...EMPTY_SCENE, name: name.slice(0, SCENE_LIMITS.name) };
+      setEdited({
+        key: `create ${Date.now()}`,
+        work: { scene, type: "creatures", art: null, back: null },
+      });
+      setReading(false);
+      useWorkshopStore.setState({ isOpen: true });
+      return;
+    }
     setReading(true);
     readCardDetails(card, face, { signal })
       .catch(() => null)
@@ -120,9 +130,10 @@ export function IncubatorPage() {
   };
 
   /** Faux si la liste a changé : la ligne porte une autre carte. */
-  const putBack = async (creation: Creation, { line, name, copy, face }: RemakeRequest) => {
+  const putBack = async (creation: Creation, { line, name, copy, face, card }: RemakeRequest) => {
     await loadProject();
-    const { entries, chooseCard, chooseCopyCard } = useDeckStore.getState();
+    const { entries, chooseCard, chooseCopyCard, replaceMissing } = useDeckStore.getState();
+    if (!card) return replaceMissing(line, name, creation);
     const entry = entries.find((each) => each.line.line === line && each.line.name === name);
     if (!entry?.card) return false;
     const count = Math.max(entry.line.quantity, 1);
@@ -169,7 +180,7 @@ export function IncubatorPage() {
         images,
         arts,
       );
-      if (request && scene && quantity !== null) {
+      if (request && quantity !== null) {
         useWorkshopStore.setState({ request: null });
         setNotice(null);
         if (await putBack(creation, request)) void router.navigate({ to: "/" });
@@ -244,15 +255,16 @@ export function IncubatorPage() {
       <div ref={top}>
         <SectionHeading title={texts.newCard} />
       </div>
-      {request ? (
+      {request && (
         <div className={styles.target}>
-          <p>{texts.remake.target(request.name)}</p>
+          <p>{texts.remake[request.card ? "target" : "missing"](request.name)}</p>
           {notice && <p className={styles.hint}>{texts.remake[notice]}</p>}
           <button onClick={leaveRemake} type="button">
             {texts.remake.cancel}
           </button>
         </div>
-      ) : (
+      )}
+      {!request?.card && (
         <div className={styles.modes}>
           <fieldset className={styles.choices}>
             <legend className={styles.srOnly}>{texts.newCard}</legend>
@@ -294,11 +306,19 @@ export function IncubatorPage() {
       {isReading ? (
         <LoadingBar label={texts.remake.reading} detail={texts.remake.reading} />
       ) : mode === "draw" ? (
-        <SceneForm {...form} initial={edited.work} key={edited.key} target={request?.name}>
+        <SceneForm
+          {...form}
+          initial={edited.work}
+          key={edited.key}
+          oneFace={Boolean(request?.card)}
+          target={request?.name}
+        >
           {outcome}
         </SceneForm>
       ) : (
-        <ImageForm {...form}>{outcome}</ImageForm>
+        <ImageForm {...form} target={request?.name}>
+          {outcome}
+        </ImageForm>
       )}
 
       <SectionHeading title={texts.mine}>

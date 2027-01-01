@@ -69,7 +69,9 @@ type Props = {
   isBusy: boolean;
   /** Une carte à reprendre. Absente : le brouillon laissé la dernière fois. */
   initial: Work | null;
-  /** La carte du deck à refaire. */
+  /** Une carte du deck se refait face par face. */
+  oneFace: boolean;
+  /** La carte du deck à remplacer. */
   target?: string | undefined;
   onSave: SaveCard;
   onFileError: (failed: boolean) => void;
@@ -77,7 +79,15 @@ type Props = {
 };
 
 /** L'éditeur : chaque réglage se voit aussitôt sur la carte, et s'annule. */
-export function SceneForm({ isBusy, initial, target, onSave, onFileError, children }: Props) {
+export function SceneForm({
+  isBusy,
+  initial,
+  oneFace,
+  target,
+  onSave,
+  onFileError,
+  children,
+}: Props) {
   const all = useTexts();
   const texts = all.incubator;
   const t = texts.editor;
@@ -428,8 +438,7 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
         )}
       </div>
       <div className={styles.fields}>
-        {/* Une carte du deck se refait face par face. */}
-        {target === undefined && (
+        {!oneFace && (
           <div className={styles.actions}>
             {back ? (
               <>

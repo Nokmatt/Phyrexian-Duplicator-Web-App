@@ -109,6 +109,8 @@ export const en: Texts = {
     ready: (count: number) => plural(count, "card ready", "cards ready"),
     nothingToPrepare: "No card to prepare. Add at least one line to the list.",
     unavailable: "Scryfall is not responding. The list is kept: try again in a moment.",
+    createMissing: "Create it",
+    createMissingNamed: (name: string) => `Create ${name} in Incubator`,
     missingTitle: "Cards not found",
     fallbackTitle: "Requested edition not found",
     fallbackNote: "found by name",
@@ -393,6 +395,7 @@ export const en: Texts = {
     edit: (name) => `Edit ${name}`,
     remake: {
       reading: "Reading the card text…",
+      missing: (name) => `Your card will take the place of ${name} in the deck.`,
       target: (name) => `This visual will replace the one of ${name} in the deck.`,
       english:
         "No printed French text found for this card: the text is in English. You can edit it.",

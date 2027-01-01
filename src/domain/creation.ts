@@ -94,6 +94,19 @@ export function creationCard(creation: Creation): Card {
 const creationLine = ({ id, name }: Creation, quantity: number) =>
   `${quantity} ${name} (${CREATION_SET.toUpperCase()}) ${id}`;
 
+/** Écrit la création à la place d'une ligne de la liste, sans toucher aux autres. */
+export function replaceWithCreation(
+  text: string,
+  line: number,
+  creation: Creation,
+  quantity: number,
+): string {
+  const parts = text.split(/(\r?\n)/);
+  const index = (line - 1) * 2;
+  if (line < 1 || parts[index] === undefined) return text;
+  return parts.with(index, creationLine(creation, quantity)).join("");
+}
+
 /** Le nom se retrouve-t-il tel quel une fois écrit dans la liste ? « Ma carte [test] » perdrait sa fin. */
 export function isWritableName(name: string): boolean {
   const line = creationLine({ id: "0".repeat(16), name } as Creation, 1);

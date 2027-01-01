@@ -10,7 +10,8 @@ export type RemakeRequest = {
   /** Exemplaire visé ; `null` pour tous. */
   copy: number | null;
   face: OnlyFace;
-  card: Card;
+  /** `null` : carte introuvable, à créer de toutes pièces. */
+  card: Card | null;
 };
 
 export const useWorkshopStore = create<{
