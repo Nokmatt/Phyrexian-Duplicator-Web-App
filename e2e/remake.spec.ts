@@ -1,0 +1,179 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const SOL = { id: "sol-en", oracle_id: "oracle-sol", name: "Sol Ring", set: "cmm", lang: "en" };
+const uris = (id: string) => ({
+  normal: `https://cards.scryfall.io/normal/${id}.jpg`,
+  png: `https://cards.scryfall.io/png/${id}.png`,
+  art_crop: `https://cards.scryfall.io/art_crop/${id}.jpg`,
+});
+const ENGLISH = {
+  ...SOL,
+  collector_number: "1",
+  type_line: "Artifact",
+  mana_cost: "{1}",
+  oracle_text: "{T}: Add {C}{C}.",
+  artist: "Mike Bierek",
+  image_uris: uris("sol-en"),
+};
+const OTHER = { ...ENGLISH, id: "sol-ltc", set: "ltc", image_uris: uris("sol-ltc") };
+const FRENCH = {
+  ...ENGLISH,
+  id: "sol-fr",
+  lang: "fr",
+  image_status: "placeholder",
+  printed_name: "Anneau solaire",
+  printed_type_line: "Artefact",
+  printed_text: "{T} : Ajoutez {C}{C}.",
+};
+const DOUBLE = {
+  id: "loup-en",
+  oracle_id: "oracle-loup",
+  name: "Man // Wolf",
+  set: "isd",
+  lang: "en",
+  collector_number: "5",
+  type_line: "Creature // Creature",
+  card_faces: [
+    { name: "Man", mana_cost: "{1}{R}", type_line: "Creature", image_uris: uris("man") },
+    {
+      name: "Wolf",
+      mana_cost: "",
+      type_line: "Creature — Werewolf",
+      oracle_text: "Trample",
+      power: "3",
+      toughness: "3",
+      artist: "Essai",
+      image_uris: uris("wolf"),
+    },
+  ],
+};
+
+async function mock(page: Page, { french = true } = {}) {
+  await page.route("**/aide/**", (route) => route.fulfill({ status: 404, json: {} }));
+  await page.route("https://api.scryfall.com/**", (route) => {
+    const request = route.request();
+    const list = (data: object[]) =>
+      data.length > 0
+        ? route.fulfill({ json: { data, not_found: [] } })
+        : route.fulfill({ status: 404, json: {} });
+    if (request.url().includes("/search")) {
+      const query = decodeURIComponent(request.url());
+      if (!/lang(:|%3A)en/.test(query))
+        return list(french && query.includes("sol") ? [FRENCH] : []);
+      return list([ENGLISH, OTHER]);
+    }
+    const { identifiers } = request.postDataJSON() as { identifiers: Record<string, string>[] };
+    return list(
+      identifiers.map(({ name = "", id = "" }) =>
+        /^(Man|loup)/.test(name + id) ? DOUBLE : ENGLISH,
+      ),
+    );
+  });
+  await page.route("https://cards.scryfall.io/**", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      path: route.request().url().includes("/png/")
+        ? "tests/fixtures/card.png"
+        : "tests/fixtures/card.jpg",
+    }),
+  );
+}
+
+async function openGallery(page: Page, list: string, name: string) {
+  await page.goto("/");
+  await page.getByLabel("Liste de cartes").fill(list);
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await page
+    .getByRole("button", { name: `Agrandir ${name}` })
+    .first()
+    .click();
+  return page.getByRole("dialog");
+}
+const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
+const source = (page: Page, name: string) =>
+  page.getByRole("img", { name, exact: true }).first().getAttribute("src");
+
+test("56 E1+E2 : une carte du deck se refait avec son texte français, puis reprend sa place", async ({
+  page,
+}) => {
+  await mock(page);
+  const dialog = await openGallery(page, "2 Sol Ring", "Sol Ring");
+  await dialog.getByRole("button", { name: "Refaire" }).click();
+  await expect(
+    page.getByText("Ce visuel remplacera celui de Sol Ring dans le deck."),
+  ).toBeVisible();
+  await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
+  await expect(field(page, "Coût de mana")).toHaveValue("{1}");
+  await expect(field(page, "Texte de règles")).toHaveValue("{T} : Ajoutez {C}{C}.");
+  await expect(field(page, "Artiste")).toHaveValue("Mike Bierek");
+  await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
+
+  // Un détour par un autre onglet ne perd ni le travail, ni la carte visée.
+  await field(page, "Texte d'ambiance").fill("Il brille.");
+  await page.waitForTimeout(600);
+  await page.getByRole("link", { name: "Vault" }).click();
+  await page.getByRole("link", { name: "Incubator" }).click();
+  await expect(field(page, "Texte d'ambiance")).toHaveValue("Il brille.");
+
+  await page.getByRole("button", { name: "Mettre dans le deck" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText("Carte à toi")).toBeVisible();
+  await expect.poll(() => source(page, "Anneau solaire")).toMatch(/^blob:/);
+  await expect(page.getByLabel(/Quantité/).first()).toHaveValue("2");
+
+  // La carte garde ses éditions : on peut revenir au visuel d'origine.
+  await page.getByRole("button", { name: "Agrandir Anneau solaire" }).click();
+  await dialog.getByRole("radio", { name: /CMM 1/ }).check();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => source(page, "Sol Ring")).toContain("sol-en");
+});
+
+test("56 E3 : sans texte français imprimé, l'écran le dit et garde l'anglais", async ({ page }) => {
+  await mock(page, { french: false });
+  const dialog = await openGallery(page, "1 Sol Ring", "Sol Ring");
+  await dialog.getByRole("button", { name: "Refaire" }).click();
+  await expect(page.getByText("Aucun texte français imprimé trouvé")).toBeVisible();
+  await expect(field(page, "Texte de règles")).toHaveValue("{T}: Add {C}{C}.");
+  await page.getByRole("button", { name: "Créer une autre carte" }).click();
+  await expect(page.getByLabel("Quantité", { exact: true })).toBeVisible();
+});
+
+test("56 E4 : refaire un seul exemplaire ne change pas les autres", async ({ page }) => {
+  await mock(page);
+  const dialog = await openGallery(page, "2 Sol Ring", "Sol Ring");
+  await dialog.getByRole("radio", { name: "Exemplaire 2", exact: true }).check();
+  await dialog.getByRole("button", { name: "Refaire" }).click();
+  await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
+  await page.getByRole("button", { name: "Mettre dans le deck" }).click();
+  await expect(page.getByText(/2 visuels/)).toBeVisible();
+  await expect.poll(() => source(page, "Sol Ring")).toContain("sol-en");
+});
+
+test("56 E5 : le verso se refait seul, le recto garde son visuel", async ({ page }) => {
+  await mock(page);
+  const dialog = await openGallery(page, "1 Man // Wolf", "Man");
+  await dialog.getByRole("button", { name: "Face 2" }).click();
+  await dialog.getByRole("button", { name: "Refaire" }).click();
+  await expect(field(page, "Force et endurance")).toHaveValue("3/3");
+  await expect(field(page, "Nom")).toHaveValue("Wolf");
+  await page.getByRole("button", { name: "Mettre dans le deck" }).click();
+  await expect.poll(() => source(page, "Wolf")).toMatch(/^blob:/);
+  expect(await source(page, "Man")).toContain("/man.jpg");
+  await expect(page.getByText("ISD 5 · EN / Carte à toi")).toBeVisible();
+});
+
+test("56 E6 : si la liste a changé, le visuel va dans tes cartes et rien d'autre ne bouge", async ({
+  page,
+}) => {
+  await mock(page);
+  const dialog = await openGallery(page, "1 Sol Ring", "Sol Ring");
+  await dialog.getByRole("button", { name: "Refaire" }).click();
+  await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
+  await page.getByRole("link", { name: "Duplicator", exact: true }).click();
+  await page.getByRole("button", { name: "Supprimer Sol Ring" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Supprimer" }).click();
+  await page.getByRole("link", { name: "Incubator" }).click();
+  await page.getByRole("button", { name: "Mettre dans le deck" }).click();
+  await expect(page.getByText("Cette carte n'est plus à sa place")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Anneau solaire" })).toBeVisible();
+});

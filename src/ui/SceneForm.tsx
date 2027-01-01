@@ -51,20 +51,22 @@ const toWork = ({ scene, type, art }: Draft): Work => ({
 
 type Props = {
   isBusy: boolean;
-  /** Une création reprise. Absente : le brouillon laissé la dernière fois. */
+  /** Une carte à reprendre. Absente : le brouillon laissé la dernière fois. */
   initial: Work | null;
+  /** La carte du deck à refaire. */
+  target?: string | undefined;
   onSave: SaveCard;
   onFileError: (failed: boolean) => void;
   children: ReactNode;
 };
 
 /** L'éditeur : chaque réglage se voit aussitôt sur la carte, et s'annule. */
-export function SceneForm({ isBusy, initial, onSave, onFileError, children }: Props) {
+export function SceneForm({ isBusy, initial, target, onSave, onFileError, children }: Props) {
   const all = useTexts();
   const texts = all.incubator;
   const t = texts.editor;
   const [history, setHistory] = useState(() => startHistory<Work>(initial ?? EMPTY));
-  const [isReading, setReading] = useState(!initial);
+  const [isReading, setReading] = useState(true);
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   const [report, setReport] = useState<PaintReport | null>(null);
   const [failed, setFailed] = useState(false);
@@ -77,13 +79,16 @@ export function SceneForm({ isBusy, initial, onSave, onFileError, children }: Pr
   const typeLabel = texts.types[type];
 
   useEffect(() => {
-    if (initial) return;
     let active = true;
     readDraft()
       .catch(() => null)
       .then((draft) => {
         if (!active) return;
-        if (draft) setHistory(startHistory(toWork(draft)));
+        if (draft) {
+          const before = startHistory(toWork(draft));
+          // Une carte reprise passe devant le brouillon, et « Annuler » le rend.
+          setHistory(initial ? settle(change(before, initial, "open")) : before);
+        }
         setReading(false);
       });
     return () => {
@@ -331,7 +336,7 @@ export function SceneForm({ isBusy, initial, onSave, onFileError, children }: Pr
         )}
       </div>
       <div className={styles.fields}>
-        <div className={styles.pair}>
+        <div className={styles.heading}>
           {input("name")}
           {input("cost", "2RR")}
         </div>
@@ -437,6 +442,7 @@ export function SceneForm({ isBusy, initial, onSave, onFileError, children }: Pr
           onKeep={() => void save(false)}
           onQuantity={setQuantity}
           quantity={quantity}
+          target={target}
         >
           {children}
         </SaveBar>

@@ -1,8 +1,10 @@
+import { useRouter } from "@tanstack/react-router";
 import { type CSSProperties, useDeferredValue, useEffect, useRef, useState } from "react";
 import { useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { isRead, printingsKey } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
+import { useWorkshopStore } from "../app/workshop-store.ts";
 import type { Card, CardFace } from "../domain/card.ts";
 import { cardOfCopy } from "../domain/copies.ts";
 import { isCreation } from "../domain/creation.ts";
@@ -46,6 +48,7 @@ const NONE: Printing[] = [];
 export function PrintingGallery({ line, card, filters, onFilters, onClose, onNext }: Props) {
   const texts = useTexts().duplicator;
   const shownUrl = useShownUrl();
+  const router = useRouter();
   const gallery = texts.gallery;
   const { chooseCard, chooseCopyCard, setOnlyFace, removeCard } = useDeckStore();
   const entry = useDeckStore((state) => state.entries.find((item) => item.line.line === line));
@@ -189,6 +192,20 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
     }
   };
   const goNext = onNext ?? close;
+  const remake = () => {
+    useWorkshopStore.setState({
+      isOpen: false,
+      request: {
+        line,
+        name: entry?.line.name ?? "",
+        copy,
+        face: view ?? onlyFace ?? 0,
+        card: current,
+      },
+    });
+    close();
+    void router.navigate({ to: "/incubator" });
+  };
 
   const originText = (
     { set, number, lang }: FaceOrigin,
@@ -515,6 +532,9 @@ export function PrintingGallery({ line, card, filters, onFilters, onClose, onNex
             {gallery.copies.applyAll}
           </button>
         )}
+        <button onClick={remake} title={gallery.remakeHint} type="button">
+          {gallery.remake}
+        </button>
         <button data-variant="primary" onClick={goNext} title="Ctrl + Enter" type="button">
           {gallery.applyNext}
         </button>

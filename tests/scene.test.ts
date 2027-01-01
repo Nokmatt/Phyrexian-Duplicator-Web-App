@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { fitText, layoutText, type Measure, readCardText } from "../src/domain/card-text.ts";
+import {
+  fitText,
+  layoutText,
+  type Measure,
+  printedText,
+  readCardText,
+} from "../src/domain/card-text.ts";
 import { change, MAX_HISTORY, redo, settle, startHistory, undo } from "../src/domain/history.ts";
 import {
   artBox,
@@ -96,4 +102,8 @@ test("55 : un geste compte pour une action, vingt s'annulent, un changement oubl
   expect(change(undo(history), 9, "nom").future).toEqual([]);
   for (let value = 0; value < 50; value += 1) history = change(settle(history), value, "zoom");
   expect(history.past).toHaveLength(MAX_HISTORY);
+});
+
+test("l'apostrophe du clavier devient celle d'une carte", () => {
+  expect(printedText("Jusqu'à la fin, qu'elle attaque.")).toBe("Jusqu’à la fin, qu’elle attaque.");
 });

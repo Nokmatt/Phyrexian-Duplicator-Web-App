@@ -9,7 +9,13 @@ import { type CardRequest, findCards, type SearchStep } from "../adapters/scryfa
 import { findFrenchToken } from "../adapters/wizards-tokens.ts";
 import type { Card } from "../domain/card.ts";
 import { type CopyChoices, chooseCopyCard, resizeCopies } from "../domain/copies.ts";
-import { appendCreation, type Creation, creationCard, isCreation } from "../domain/creation.ts";
+import {
+  appendCreation,
+  type Creation,
+  creationCard,
+  isCreation,
+  isInvented,
+} from "../domain/creation.ts";
 import { type DeckLink, parseDeckLink } from "../domain/deck-link.ts";
 import { planDeckSet, restoreVisuals, type SavedVisuals, saveVisuals } from "../domain/deck-set.ts";
 import { appendTokens, missingTokens } from "../domain/deck-tokens.ts";
@@ -499,7 +505,7 @@ export const useDeckStore = create<DeckState>((set) => ({
       const sources = useDeckStore
         .getState()
         .entries.flatMap(({ line, card }) =>
-          card && !isCreation(card) && line.section !== "tokens" && line.section !== "maybeboard"
+          card && !isInvented(card) && line.section !== "tokens" && line.section !== "maybeboard"
             ? [card]
             : [],
         );

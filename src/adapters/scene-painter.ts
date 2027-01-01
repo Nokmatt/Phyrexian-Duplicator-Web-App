@@ -2,6 +2,7 @@ import {
   fitText,
   layoutText,
   type Measure,
+  printedText,
   readCardText,
   type TextLine,
 } from "../domain/card-text.ts";
@@ -103,7 +104,7 @@ export type PaintReport = {
 /** Dessine la carte. La taille du canevas ne change que la finesse, jamais la mise en page. */
 export function paintScene(
   canvas: HTMLCanvasElement,
-  scene: Scene,
+  typed: Scene,
   art: ImageBitmap | null,
   assets: SceneAssets,
   labels: { type: string; credit: string; notice: string },
@@ -111,6 +112,9 @@ export function paintScene(
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Dessin impossible");
   const ctx = context;
+  const scene = { ...typed };
+  for (const key of ["name", "typeText", "rules", "flavor", "artist"] as const)
+    scene[key] = printedText(typed[key]);
   ctx.setTransform(canvas.width / SCENE_SIZE.width, 0, 0, canvas.height / SCENE_SIZE.height, 0, 0);
   ctx.imageSmoothingQuality = "high";
   const palette = PALETTES[sceneColor(scene)];
@@ -143,10 +147,10 @@ export function paintScene(
     ctx.stroke();
   };
   /** Un fond de texte. Son opacité ne touche ni son liseré, ni le texte. */
-  const panel = (box: Box, radius: number, fill: string) => {
+  const panel = (box: Box, radius: number, fill: string, opacity = scene.veil / 100) => {
     ctx.beginPath();
     ctx.roundRect(box.x, box.y, box.width, box.height, radius);
-    ctx.globalAlpha = scene.veil / 100;
+    ctx.globalAlpha = opacity;
     ctx.fillStyle = isFull ? "#120f16" : fill;
     ctx.fill();
     ctx.globalAlpha = 1;
@@ -302,7 +306,8 @@ export function paintScene(
 
   let statsFit = true;
   if (scene.stats) {
-    panel(stats, 26, palette.paper);
+    // Posée sur le cadre de texte : opaque, sinon son bord se verrait au travers.
+    panel(stats, 26, palette.paper, 1);
     statsFit = line(
       scene.stats,
       { ...stats, x: stats.x + 16, width: stats.width - 32 },

@@ -6,6 +6,9 @@ export type PlacedPiece = TextPiece & { x: number };
 export type TextLine = { pieces: PlacedPiece[]; y: number; width: number };
 export type Measure = (piece: TextPiece, size: number) => number;
 
+/** L'apostrophe du clavier est droite ; une carte porte la courbe. */
+export const printedText = (text: string) => text.replaceAll("'", "’");
+
 /** Interligne, et espace entre deux paragraphes, en proportion du corps. */
 const LINE = 1.08;
 const PARAGRAPH = 0.45;

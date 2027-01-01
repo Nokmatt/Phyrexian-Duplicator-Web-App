@@ -1,6 +1,7 @@
 import type { Card } from "./card.ts";
 import { MAX_DECKLIST_LINE_CHARS, parseDecklist } from "./decklist.ts";
-import type { Scene } from "./scene.ts";
+import { isDoubleFaced, mixFaces, type OnlyFace } from "./faces.ts";
+import { readCost, type Scene } from "./scene.ts";
 
 /** Une carte faite par la personne, avec ses propres images. Elle n'existe sur aucun site. */
 export type Creation = {
@@ -15,9 +16,10 @@ export type Creation = {
   scene?: Scene | undefined;
 };
 
-/** Écrit dans la liste à la place d'une extension : « 1 Ma carte (PERSO) 3f9a… ». */
+/** Écrit dans la liste à la place d'une extension : « 1 Ma carte (PERSO) 3f9a07c2 ». */
 export const CREATION_SET = "perso";
-export const CREATION_ID = /^[0-9a-f]{16}$/;
+/** Huit signes, pour une liste lisible. Les premières cartes en ont seize. */
+export const CREATION_ID = /^[0-9a-f]{8}(?:[0-9a-f]{8})?$/;
 export const MAX_CREATION_NAME = 100;
 
 /** Les types proposés, dans l'ordre des filtres du deck. */
@@ -45,18 +47,46 @@ export type CreationType = keyof typeof CREATION_TYPES;
 export const creationUrl = (id: string, face: number) => `perso:${id}/${face}`;
 export const isCreation = ({ set }: { set?: string | undefined }) => set === CREATION_SET;
 
-export function creationCard({ id, name, typeLine, faces }: Creation): Card {
+/** Une carte inventée n'a aucune édition ailleurs. Un visuel refait, lui, garde l'identité de sa carte. */
+export const isInvented = ({ id, oracleId }: Pick<Card, "id" | "oracleId">) =>
+  oracleId === `${CREATION_SET}:${id}`;
+
+const creationFaces = ({ id, name, faces, scene }: Creation) => {
+  // Une image toute faite porte déjà son coût : rien à écrire au-dessus.
+  const parts = [{ name, manaCost: readCost(scene?.cost ?? "") ?? "" }];
+  return Array.from({ length: faces }, (_, face) => {
+    const url = creationUrl(id, face);
+    return { name, previewUrl: url, originalUrl: url, parts };
+  });
+};
+
+/** Le visuel refait d'une carte du deck, face par face : ses règles et ses éditions restent les siennes. */
+export function remakeFace(card: Card, creation: Creation, face: OnlyFace): Card {
+  const [drawn] = creationFaces(creation);
+  if (!drawn) return card;
+  const { back: _back, lowRes: _lowRes, ...rest } = card;
+  const remade: Card = {
+    ...rest,
+    id: creation.id,
+    set: CREATION_SET,
+    number: creation.id,
+    faces: isDoubleFaced(card) ? [drawn, drawn] : [drawn],
+  };
+  if (!isDoubleFaced(card)) return remade;
+  return face === 0 ? mixFaces(remade, card) : mixFaces(card, remade);
+}
+
+export function creationCard(creation: Creation): Card {
+  const { id, name, typeLine } = creation;
   return {
     id,
+    oracleId: `${CREATION_SET}:${id}`,
     name,
     set: CREATION_SET,
     number: id,
     lang: "fr",
     typeLine,
-    faces: Array.from({ length: faces }, (_, face) => {
-      const url = creationUrl(id, face);
-      return { name, previewUrl: url, originalUrl: url };
-    }),
+    faces: creationFaces(creation),
   };
 }
 

@@ -10,7 +10,7 @@ export const WIZARDS_IMAGE_ORIGIN = "https://media.wizards.com/";
 export const WIZARDS_PATH_PATTERN =
   /^\d{4}\/[a-z0-9]+\/([A-Za-z0-9]{8,24}\/)?(fr|en)_[0-9a-f]{10}\.png$/;
 /** Une image de la personne, gardée par ce navigateur : `perso:<création>/<face>`. */
-const CREATION_URL = /^perso:[0-9a-f]{16}\/[01]$/;
+const CREATION_URL = /^perso:[0-9a-f]{8}(?:[0-9a-f]{8})?\/[01]$/;
 export const isCreationUrl = (url: string) => CREATION_URL.test(url);
 /** Seule liste d'origines admises. Hors de Scryfall, la forme exacte de l'adresse est exigée. */
 export function isCardImage(url: string): boolean {

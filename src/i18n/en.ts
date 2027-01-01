@@ -244,6 +244,8 @@ export const en: Texts = {
       gathererAbsent:
         "Gatherer does not have this card: only visuals from other sources are offered.",
       applyNext: "Apply and next",
+      remake: "Remake",
+      remakeHint: "Remake this card in Incubator, with your illustration and your text",
       copies: {
         legend: "Apply to",
         all: "All copies",
@@ -357,6 +359,16 @@ export const en: Texts = {
     newCard: "Create your own card",
     modes: { draw: "Draw the card", image: "Start from an image" },
     edit: (name) => `Edit ${name}`,
+    remake: {
+      reading: "Reading the card text…",
+      target: (name) => `This visual will replace the one of ${name} in the deck.`,
+      english:
+        "No printed French text found for this card: the text is in English. You can edit it.",
+      failed: "The card text could not be read. You can write it yourself.",
+      moved: "This card is no longer at its place in the deck: the visual is kept in your cards.",
+      apply: "Put in the deck",
+      cancel: "Create another card",
+    },
     editor: {
       preview: (name) => (name ? `Preview of ${name}` : "Card preview"),
       undo: "Undo",

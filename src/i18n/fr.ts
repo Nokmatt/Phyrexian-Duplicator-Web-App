@@ -218,6 +218,8 @@ export type Texts = {
       gathererError: string;
       gathererAbsent: string;
       applyNext: string;
+      remake: string;
+      remakeHint: string;
       copies: {
         legend: string;
         all: string;
@@ -310,6 +312,9 @@ export type Texts = {
     newCard: string;
     modes: { draw: string; image: string };
     edit: (name: string) => string;
+    remake: Record<"reading" | "english" | "failed" | "moved" | "apply" | "cancel", string> & {
+      target: (name: string) => string;
+    };
     editor: {
       preview: (name: string) => string;
       undo: string;
@@ -698,6 +703,8 @@ export const fr = {
       gathererAbsent:
         "Gatherer n'a pas cette carte : seuls les visuels des autres sources sont proposés.",
       applyNext: "Appliquer et suivante",
+      remake: "Refaire",
+      remakeHint: "Refaire cette carte dans Incubator, avec ton illustration et ton texte",
       copies: {
         legend: "Appliquer à",
         all: "Tous les exemplaires",
@@ -812,6 +819,17 @@ export const fr = {
     newCard: "Créer une carte à toi",
     modes: { draw: "Dessiner la carte", image: "Partir d'une image" },
     edit: (name: string) => `Modifier ${name}`,
+    remake: {
+      reading: "Lecture du texte de la carte…",
+      target: (name: string) => `Ce visuel remplacera celui de ${name} dans le deck.`,
+      english:
+        "Aucun texte français imprimé trouvé pour cette carte : le texte est en anglais. Tu peux le modifier.",
+      failed: "Le texte de la carte n'a pas pu être lu. Tu peux l'écrire toi-même.",
+      moved:
+        "Cette carte n'est plus à sa place dans le deck : le visuel est gardé dans tes cartes.",
+      apply: "Mettre dans le deck",
+      cancel: "Créer une autre carte",
+    },
     editor: {
       preview: (name: string) => (name ? `Aperçu de ${name}` : "Aperçu de la carte"),
       undo: "Annuler",

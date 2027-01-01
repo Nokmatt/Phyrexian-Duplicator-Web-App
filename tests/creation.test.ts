@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isCardImage } from "../src/domain/card.ts";
+import { type Card, isCardImage } from "../src/domain/card.ts";
 import { cardGroup } from "../src/domain/card-type.ts";
 import {
   appendCreation,
@@ -7,9 +7,12 @@ import {
   type Creation,
   creationCard,
   isCreation,
+  isInvented,
   isWritableName,
+  remakeFace,
 } from "../src/domain/creation.ts";
 import { parseDecklist } from "../src/domain/decklist.ts";
+import { EMPTY_SCENE } from "../src/domain/scene.ts";
 
 const creation: Creation = {
   id: "0123456789abcdef",
@@ -61,4 +64,45 @@ test("54 : un nom que la liste couperait est refusé", () => {
 test("54 : chaque type proposé rejoint le filtre du même nom", () => {
   for (const [group, typeLine] of Object.entries(CREATION_TYPES))
     expect(cardGroup(typeLine)).toBe(group);
+});
+
+const SOL: Card = {
+  id: "sol-en",
+  oracleId: "oracle-sol",
+  name: "Sol Ring",
+  set: "cmm",
+  number: "1",
+  lang: "en",
+  typeLine: "Artifact",
+  faces: [{ name: "Sol Ring", previewUrl: "sol", originalUrl: "sol" }],
+};
+
+test("une carte refaite garde son identité et ses éditions, une carte inventée n'en a aucune", () => {
+  const drawn = {
+    ...creation,
+    id: "0a1b2c3d",
+    faces: 1 as const,
+    scene: { ...EMPTY_SCENE, cost: "1" },
+  };
+  const remade = remakeFace({ ...SOL, lowRes: true }, drawn, 0);
+  expect(remade).toMatchObject({ oracleId: "oracle-sol", name: "Sol Ring", set: "perso" });
+  expect(remade.lowRes).toBeUndefined();
+  expect(remade.faces[0]?.originalUrl).toBe("perso:0a1b2c3d/0");
+  expect(remade.faces[0]?.parts?.[0]?.manaCost).toBe("{1}");
+  expect(isInvented(remade)).toBe(false);
+  expect(isInvented(creationCard(drawn))).toBe(true);
+});
+
+test("refaire une face laisse l'autre comme elle est", () => {
+  const face = (name: string) => ({ name, previewUrl: name, originalUrl: name });
+  const double: Card = { ...SOL, name: "Man // Wolf", faces: [face("man"), face("wolf")] };
+  const drawn = { ...creation, id: "0a1b2c3d", faces: 1 as const };
+  expect(remakeFace(double, drawn, 1).faces.map((each) => each.originalUrl)).toEqual([
+    "man",
+    "perso:0a1b2c3d/0",
+  ]);
+  expect(remakeFace(double, drawn, 0).faces.map((each) => each.originalUrl)).toEqual([
+    "perso:0a1b2c3d/0",
+    "wolf",
+  ]);
 });

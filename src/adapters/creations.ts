@@ -116,7 +116,7 @@ export function readCreations(): Promise<Creation[]> {
 }
 
 export const newCreationId = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) =>
+  Array.from(crypto.getRandomValues(new Uint8Array(4)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
 
@@ -210,7 +210,7 @@ const LINE_START = '\n{"creation":';
 
 /** Les créations d'un deck, à la suite de son fichier : il s'ouvre complet sur un autre appareil. */
 export async function withCreations(deckFile: string): Promise<string> {
-  const ids = new Set(Array.from(deckFile.matchAll(/"perso:([0-9a-f]{16})\//g), ([, id]) => id));
+  const ids = new Set(Array.from(deckFile.matchAll(/"perso:([0-9a-f]{8,16})\//g), ([, id]) => id));
   if (ids.size === 0) return deckFile;
   const db = await open();
   const lines: string[] = [];

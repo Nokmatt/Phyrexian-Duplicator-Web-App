@@ -1,21 +1,27 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { readCardDetails } from "../adapters/card-details.ts";
 import { readArt } from "../adapters/creations.ts";
 import { useCreationsStore, useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
+import { type RemakeRequest, useWorkshopStore } from "../app/workshop-store.ts";
 import { cardGroup } from "../domain/card-type.ts";
+import { cardOfCopy } from "../domain/copies.ts";
 import {
+  CREATION_TYPES,
   type Creation,
   type CreationType,
   creationUrl,
   isWritableName,
+  remakeFace,
 } from "../domain/creation.ts";
 import { parseQuantity } from "../domain/quantity.ts";
-import type { Scene } from "../domain/scene.ts";
+import { EMPTY_SCENE, SCENE_LIMITS, type Scene } from "../domain/scene.ts";
 import { useTexts } from "../i18n/language.ts";
 import { ImageForm } from "./ImageForm.tsx";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
+import { LoadingBar } from "./LoadingBar.tsx";
 import { RemoveCard } from "./RemoveCard.tsx";
 import { SceneForm } from "./SceneForm.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
@@ -24,7 +30,7 @@ type Reason = "name" | "nameFormat" | "image" | "quantity" | "storage" | "file";
 type Message =
   | { kind: "error"; reason: Reason }
   | { kind: "added"; name: string; quantity: number }
-  | { kind: "kept"; name: string }
+  | { kind: "kept"; name: string; moved?: boolean }
   | null;
 
 /** Range une carte, et l'ajoute au deck si une quantité est donnée. Faux : il reste à corriger. */
@@ -51,6 +57,81 @@ export function IncubatorPage() {
     work: ComponentProps<typeof SceneForm>["initial"];
   }>({ key: "draft", work: null });
   const top = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  const request = useWorkshopStore((state) => state.request);
+  /** La carte du deck se lit chez Scryfall avant d'ouvrir l'éditeur. */
+  const [isReading, setReading] = useState(
+    () => request !== null && !useWorkshopStore.getState().isOpen,
+  );
+  const [notice, setNotice] = useState<"english" | "failed" | null>(null);
+
+  useEffect(() => {
+    if (!request || useWorkshopStore.getState().isOpen) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const { card, face } = request;
+    setReading(true);
+    readCardDetails(card, face, { signal })
+      .catch(() => null)
+      .then((details) => {
+        if (signal.aborted) return;
+        setNotice(details ? (details.isFrench ? null : "english") : "failed");
+        const {
+          art,
+          isFrench: _isFrench,
+          ...written
+        } = details ?? {
+          name: card.faces[face]?.name ?? card.name,
+          cost: card.faces[face]?.parts?.[0]?.manaCost ?? "",
+          art: null,
+          isFrench: false,
+        };
+        const scene = { ...EMPTY_SCENE };
+        for (const key of Object.keys(written) as (keyof typeof written)[])
+          scene[key] = (written[key] ?? "").slice(0, SCENE_LIMITS[key]);
+        const group = cardGroup(card.typeLine);
+        if (group === "lands") scene.color = "land";
+        setEdited({
+          key: `remake ${card.id} ${Date.now()}`,
+          work: {
+            scene,
+            type: group in CREATION_TYPES ? (group as CreationType) : "creatures",
+            art,
+          },
+        });
+        setMode("draw");
+        setReading(false);
+        useWorkshopStore.setState({ isOpen: true });
+      });
+    return () => controller.abort();
+  }, [request]);
+
+  /** Oublie la carte du deck : l'éditeur sert de nouveau à une carte libre. */
+  const leaveRemake = () => {
+    useWorkshopStore.setState({ request: null });
+    setNotice(null);
+    setReading(false);
+    setMessage(null);
+    setEdited({ key: `draft ${Date.now()}`, work: null });
+  };
+
+  /** Faux si la liste a changé : la ligne porte une autre carte. */
+  const putBack = async (creation: Creation, { line, name, copy, face }: RemakeRequest) => {
+    await loadProject();
+    const { entries, chooseCard, chooseCopyCard } = useDeckStore.getState();
+    const entry = entries.find((each) => each.line.line === line && each.line.name === name);
+    if (!entry?.card) return false;
+    const count = Math.max(entry.line.quantity, 1);
+    const copies = copy === null ? Array.from({ length: count }, (_, index) => index) : [copy];
+    const isShared = copy === null && !entry.copyChoices;
+    if (isShared) chooseCard(line, remakeFace(entry.card, creation, face));
+    else
+      for (const index of copies) {
+        const card = cardOfCopy(entry, index);
+        if (card) chooseCopyCard(line, index, remakeFace(card, creation, face));
+      }
+    return true;
+  };
 
   useEffect(() => {
     void load();
@@ -84,7 +165,12 @@ export function IncubatorPage() {
         images,
         art,
       );
-      if (count) await putInDeck(creation, count);
+      if (request && scene && quantity !== null) {
+        useWorkshopStore.setState({ request: null });
+        setNotice(null);
+        if (await putBack(creation, request)) void router.navigate({ to: "/" });
+        else setMessage({ kind: "kept", name: creation.name, moved: true });
+      } else if (count) await putInDeck(creation, count);
       else setMessage({ kind: "kept", name: creation.name });
       return true;
     } catch {
@@ -96,6 +182,8 @@ export function IncubatorPage() {
 
   const edit = async ({ id, scene, typeLine }: Creation) => {
     if (!scene) return;
+    useWorkshopStore.setState({ request: null });
+    setNotice(null);
     const art = await readArt(id).catch(() => null);
     setMode("draw");
     setMessage(null);
@@ -121,7 +209,8 @@ export function IncubatorPage() {
             {texts.added(message.quantity, message.name)} <Link to="/">{texts.seeDeck}</Link>
           </>
         )}
-        {message?.kind === "kept" && texts.kept(message.name)}
+        {message?.kind === "kept" &&
+          (message.moved ? texts.remake.moved : texts.kept(message.name))}
       </p>
     </>
   );
@@ -132,27 +221,39 @@ export function IncubatorPage() {
       <div ref={top}>
         <SectionHeading title={texts.newCard} />
       </div>
-      <fieldset className={styles.choices}>
-        <legend className={styles.srOnly}>{texts.newCard}</legend>
-        {(["draw", "image"] as const).map((each) => (
-          <label key={each}>
-            <input
-              checked={mode === each}
-              name="mode"
-              onChange={() => {
-                setMode(each);
-                setMessage(null);
-                setEdited({ key: "draft", work: null });
-              }}
-              type="radio"
-            />
-            <ActionIcon action={each === "draw" ? "rename" : "fullArt"} />
-            {texts.modes[each]}
-          </label>
-        ))}
-      </fieldset>
-      {mode === "draw" ? (
-        <SceneForm {...form} initial={edited.work} key={edited.key}>
+      {request ? (
+        <div className={styles.target}>
+          <p>{texts.remake.target(request.name)}</p>
+          {notice && <p className={styles.hint}>{texts.remake[notice]}</p>}
+          <button onClick={leaveRemake} type="button">
+            {texts.remake.cancel}
+          </button>
+        </div>
+      ) : (
+        <fieldset className={styles.choices}>
+          <legend className={styles.srOnly}>{texts.newCard}</legend>
+          {(["draw", "image"] as const).map((each) => (
+            <label key={each}>
+              <input
+                checked={mode === each}
+                name="mode"
+                onChange={() => {
+                  setMode(each);
+                  setMessage(null);
+                  setEdited({ key: "draft", work: null });
+                }}
+                type="radio"
+              />
+              <ActionIcon action={each === "draw" ? "rename" : "fullArt"} />
+              {texts.modes[each]}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {isReading ? (
+        <LoadingBar label={texts.remake.reading} detail={texts.remake.reading} />
+      ) : mode === "draw" ? (
+        <SceneForm {...form} initial={edited.work} key={edited.key} target={request?.name}>
           {outcome}
         </SceneForm>
       ) : (
