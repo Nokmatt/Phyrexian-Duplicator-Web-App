@@ -23,6 +23,7 @@ const SETS = Array.from({ length: 40 }, (_, index) =>
 
 test("extensions : la barre de défilement se tire sans fermer la liste, l'entonnoir retire le filtre", async ({
   page,
+  browserName,
 }) => {
   await page.route("https://api.scryfall.com/**", (route) =>
     route.fulfill({
@@ -55,14 +56,17 @@ test("extensions : la barre de défilement se tire sans fermer la liste, l'enton
   const bar = await list.evaluate(
     (element) => (element as HTMLElement).offsetWidth - element.clientWidth,
   );
-  expect(bar).toBeGreaterThan(0);
-  const x = box.x + box.width - bar / 2;
-  await page.mouse.move(x, box.y + 24);
-  await page.mouse.down();
-  await page.mouse.move(x, box.y + box.height / 2, { steps: 5 });
-  await page.mouse.up();
-  await expect(list).toBeVisible();
-  expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
+  // Safari et Firefox posent parfois leur barre par-dessus la liste : rien à tirer à côté.
+  if (browserName === "chromium") expect(bar).toBeGreaterThan(0);
+  if (bar > 0) {
+    const x = box.x + box.width - bar / 2;
+    await page.mouse.move(x, box.y + 24);
+    await page.mouse.down();
+    await page.mouse.move(x, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect(list).toBeVisible();
+    expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
+  }
   await expect(field).toBeFocused();
 
   // Le filtre s'efface depuis la recherche, sans toucher aux autres filtres.

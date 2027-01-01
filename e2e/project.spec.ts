@@ -178,9 +178,8 @@ test("projet : le message d'enregistrement ne déplace pas la liste ni les résu
 /** Tout ce que le navigateur garde du site : le deck en cours, « Vault » et les réglages. */
 const stored = (page: Page) =>
   page.evaluate(async () => {
-    const { name = "" } = (await indexedDB.databases())[0] ?? {};
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(name);
+      const request = indexedDB.open("phyrexian-foundry");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

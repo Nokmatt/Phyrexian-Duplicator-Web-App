@@ -385,7 +385,7 @@ for (const width of [320, 1280])
 test("77 : garder une carte demande au navigateur de ne jamais l'effacer", async ({ page }) => {
   await refuseNetwork(page);
   await page.addInitScript(() => {
-    navigator.storage.persist = async () => {
+    StorageManager.prototype.persist = async () => {
       document.documentElement.dataset.kept = "oui";
       return true;
     };

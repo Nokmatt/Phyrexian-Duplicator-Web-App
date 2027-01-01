@@ -60,7 +60,10 @@ async function prepare(page: Page, text: string) {
 
 function recordDownloads(page: Page) {
   const downloads: Download[] = [];
-  page.on("download", (download) => downloads.push(download));
+  // Sans lecteur de PDF, l'onglet ouvert par Safari télécharge aussi le fichier, sous un autre nom.
+  page.on("download", (download) => {
+    if (download.suggestedFilename().startsWith("phyrexian-foundry")) downloads.push(download);
+  });
   return downloads;
 }
 

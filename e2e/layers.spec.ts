@@ -301,8 +301,11 @@ test("90 E1 : un clic choisit un élément de la carte, un glissement le déplac
   await expect(page.getByText("Clique sur une partie de la carte")).toBeVisible();
   const at = await screen(page);
   const mark = page.getByTestId("mark");
-  await page.mouse.click(...at(180, 156));
-  await expect(row(page, "Nom")).toHaveAttribute("aria-pressed", "true");
+  // La carte se choisit une fois dessinée : un clic donné avant ne trouve rien.
+  await expect(async () => {
+    await page.mouse.click(...at(180, 156));
+    await expect(row(page, "Nom")).toHaveAttribute("aria-pressed", "true", { timeout: 300 });
+  }).toPass({ timeout: 5000 });
   const before = await mark.boundingBox();
 
   await page.mouse.move(...at(180, 156));

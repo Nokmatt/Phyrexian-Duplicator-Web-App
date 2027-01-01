@@ -913,8 +913,10 @@ test("Filtres E7 : le lien vers Scryfall s'ouvre à part, et le bloc est fermé 
   await expect(link).toHaveAttribute("target", "_blank");
   // Filtres ouverts, les visuels restent à portée de défilement. Le dernier est connu une fois tout lu.
   await expect(d.getByRole("status")).not.toContainText("recherche");
-  await d.getByRole("radio").last().scrollIntoViewIfNeeded();
-  await expect(d.getByRole("radio").last()).toBeInViewport();
+  // La vignette entière : Safari ne mesure pas ce qu'elle contient tant qu'elle est hors de l'écran.
+  const last = d.locator("label", { has: page.getByRole("radio") }).last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 

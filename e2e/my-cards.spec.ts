@@ -41,8 +41,10 @@ test("57 E2 : le téléchargement rend les octets de l'image gardée", async ({ 
     await new Promise((resolve) => opening.addEventListener("success", resolve));
     const reading = opening.result.transaction("creations").objectStore("creations").getAll();
     await new Promise((resolve) => reading.addEventListener("success", resolve));
-    const [image] = (reading.result[0] as { images: Blob[] }).images;
-    return Array.from(new Uint8Array((await image?.arrayBuffer()) ?? new ArrayBuffer(0)));
+    // Safari en navigation privée garde les octets à la place du `Blob`.
+    const [image] = (reading.result[0] as { images: (Blob | { bytes: ArrayBuffer })[] }).images;
+    const body = image instanceof Blob ? image : image?.bytes;
+    return Array.from(new Uint8Array(await new Response(body).arrayBuffer()));
   });
   expect(kept.length).toBeGreaterThan(100);
   expect([...(await readFile(await download.path()))]).toEqual(kept);
@@ -77,7 +79,7 @@ test("57 E5 : une image illisible dit ce qui se passe et ne télécharge rien", 
       if (record.name === "Cassée") {
         tx.objectStore("creations").put({
           ...record,
-          images: [new Blob([], { type: "image/png" })],
+          images: [{ bytes: new ArrayBuffer(0), type: "image/png" }],
         });
       }
     }

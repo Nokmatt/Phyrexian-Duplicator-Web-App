@@ -40,15 +40,25 @@ const keptCards = (page: Page) =>
     await new Promise((resolve) => reading.addEventListener("success", resolve));
     opening.result.close();
     return Promise.all(
-      (reading.result as { id: string; name: string; images: Blob[] }[]).map(
-        async ({ id, name, images }) => ({
-          id,
-          name,
-          images: await Promise.all(
-            images.map(async (image) => [image.type, ...new Uint8Array(await image.arrayBuffer())]),
-          ),
-        }),
-      ),
+      (
+        reading.result as {
+          id: string;
+          name: string;
+          // Safari en navigation privée garde les octets à la place du `Blob`.
+          images: (Blob | { bytes: ArrayBuffer; type: string })[];
+        }[]
+      ).map(async ({ id, name, images }) => ({
+        id,
+        name,
+        images: await Promise.all(
+          images.map(async (image) => [
+            image.type,
+            ...new Uint8Array(
+              await new Response(image instanceof Blob ? image : image.bytes).arrayBuffer(),
+            ),
+          ]),
+        ),
+      })),
     );
   });
 
