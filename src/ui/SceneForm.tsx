@@ -46,6 +46,7 @@ import { downloadFile } from "./download.ts";
 import styles from "./IncubatorPage.module.css";
 import type { SaveCard } from "./IncubatorPage.tsx";
 import { ActionIcon } from "./icons.tsx";
+import { LargeView } from "./LargeView.tsx";
 import { LayerPanel } from "./LayerPanel.tsx";
 import { usePastedImage } from "./pasted-image.ts";
 import { Range } from "./Range.tsx";
@@ -462,6 +463,10 @@ export function SceneForm({
             <ActionIcon action="export" />
             {t.export}
           </button>
+          <LargeView
+            draw={() => renderScene(scene, art, { type: typeLabel, notice })}
+            label={t.preview(scene.name)}
+          />
         </div>
         {draftState === "conflict" && (
           <div className={styles.warnings} role="alert">

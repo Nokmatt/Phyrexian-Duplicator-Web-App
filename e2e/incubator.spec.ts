@@ -298,6 +298,22 @@ test("73 E1 : une grande illustration se dézoome sous 100 %, sans laisser de vi
   await expect(zoom).toHaveValue("0.4");
 });
 
+test("75 E1 : la carte se voit en grand, telle qu'elle s'imprimera", async ({ page }) => {
+  await refuseNetwork(page);
+  await page.goto("/incubator");
+  await field(page, "Nom").fill("Essai");
+  await page.getByRole("button", { name: "Agrandir l'aperçu" }).click();
+  const large = page.getByRole("dialog").getByRole("img");
+  await expect(large).toBeVisible();
+  expect(await large.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1500);
+  const box = await large.boundingBox();
+  expect(box?.height).toBeGreaterThan(500);
+  expect(box?.height).toBeLessThan(page.viewportSize()?.height ?? 0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("55 E5 : ce qui ne tient pas est signalé, jamais coupé en silence", async ({ page }) => {
   await refuseNetwork(page);
   await page.goto("/incubator");

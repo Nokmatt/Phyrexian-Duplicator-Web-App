@@ -417,6 +417,7 @@ export const en: Texts = {
     fixed: "A4 sheet, 9 cards of 63.5 × 88.9 mm: the real card size does not change.",
     preview: "Sheet preview",
     enlarge: "Enlarge the preview",
+    enlargeFailed: "The large preview could not be drawn. Close it, then try again.",
     close: "Close",
     page: (index, total) => `Page ${index} of ${total}`,
     previous: "Previous page",

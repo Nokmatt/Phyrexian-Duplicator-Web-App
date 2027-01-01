@@ -356,6 +356,7 @@ export type Texts = {
     fixed: string;
     preview: string;
     enlarge: string;
+    enlargeFailed: string;
     close: string;
     page: (index: number, total: number) => string;
     previous: string;
@@ -811,6 +812,7 @@ export const fr = {
     fixed: "Feuille A4, 9 cartes de 63,5 × 88,9 mm : la taille réelle des cartes ne change pas.",
     preview: "Aperçu de la feuille",
     enlarge: "Agrandir l'aperçu",
+    enlargeFailed: "L'aperçu en grand n'a pas pu être dessiné. Ferme, puis réessaie.",
     close: "Fermer",
     page: (index: number, total: number) => `Page ${index} sur ${total}`,
     previous: "Page précédente",

@@ -1,0 +1,25 @@
+.large {
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+}
+
+.large[open] {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+}
+
+.large::backdrop {
+  background: rgb(9 7 11 / 90%);
+}
+
+/* La carte entière tient à l'écran, avec le bouton dessous. */
+.large img {
+  width: min(94vw, (96dvh - 4rem) * 5 / 7);
+  height: auto;
+  border-radius: 4.75% / 3.4%;
+}
