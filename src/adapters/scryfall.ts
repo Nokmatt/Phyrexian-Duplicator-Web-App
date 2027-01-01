@@ -20,10 +20,21 @@ export type CardLookupResult = {
   flavor: boolean;
 };
 export type LookupResult = { results: CardLookupResult[] };
+/** Le verrou partagé entre onglets, injectable pour les tests. */
+export type LockManagerLike = {
+  request: (name: string, callback: () => Promise<void> | void) => Promise<unknown>;
+};
+/** Le stockage partagé entre onglets, injectable pour les tests. */
+export type StorageLike = {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+};
 export type LookupOptions = {
   fetch?: typeof fetch;
   wait?: (ms: number) => Promise<void>;
   signal?: AbortSignal;
+  locks?: LockManagerLike | undefined;
+  storage?: StorageLike | undefined;
 };
 /** Ce que la recherche fait en ce moment. `from` et `to` comptent les cartes, à partir de 1. */
 export type SearchStep =
@@ -298,12 +309,41 @@ export function toCard(raw: unknown): ValidCard | null {
     : null;
 }
 
+const STORAGE_KEY = "phyrexian-foundry:scryfall-next";
+const NETWORK_RETRY_MS = [1_000, 3_000];
+
+/** `Retry-After` en secondes entières de 1 à 60 ; toute autre valeur vaut 30 s. */
+const retryAfterMs = (response: Response): number => {
+  const raw = response.headers.get("Retry-After");
+  if (!raw || !/^\d+$/.test(raw.trim())) return RATE_LIMIT_PAUSE_MS;
+  const seconds = Number(raw.trim());
+  return seconds >= 1 && seconds <= 60 ? seconds * 1000 : RATE_LIMIT_PAUSE_MS;
+};
+
 /** Délai partagé par tous les clients qui utilisent le même `fetch` : une requête toutes les 550 ms pour tout le site. */
 const rateGates = new Map<typeof fetch, { nextAt: number; chain: Promise<void> }>();
 
 /** Fait les requêtes l'une après l'autre, avec les pauses demandées. Un 404 rend une liste vide. */
 export function createClient(options: LookupOptions) {
   const { fetch: send = fetch, wait = pause, signal } = options;
+  let locks: LockManagerLike | undefined = options.locks;
+  let storage: StorageLike | undefined = options.storage;
+  if (locks === undefined || storage === undefined) {
+    try {
+      locks ??= globalThis.navigator?.locks as LockManagerLike | undefined;
+      storage ??= globalThis.localStorage as StorageLike | undefined;
+    } catch {
+      locks = undefined;
+      storage = undefined;
+    }
+  }
+  const shared = Boolean(
+    locks &&
+      storage &&
+      typeof locks.request === "function" &&
+      typeof storage.getItem === "function" &&
+      typeof storage.setItem === "function",
+  );
   const gate = (() => {
     const existing = rateGates.get(send);
     if (existing) return existing;
@@ -311,45 +351,126 @@ export function createClient(options: LookupOptions) {
     rateGates.set(send, created);
     return created;
   })();
-  const acquire = (): Promise<void> => {
+
+  /** Attend `ms` via `wait`, mais s'arrête aussitôt si le signal tombe, en gardant son erreur. */
+  const waitAbortable = (ms: number): Promise<void> => {
+    signal?.throwIfAborted();
+    if (!signal) return wait(ms);
+    return new Promise<void>((resolve, reject) => {
+      const onAbort = () => reject(signal.reason);
+      signal.addEventListener("abort", onAbort, { once: true });
+      wait(ms).then(
+        () => {
+          signal.removeEventListener("abort", onAbort);
+          resolve();
+        },
+        (error) => {
+          signal.removeEventListener("abort", onAbort);
+          reject(error);
+        },
+      );
+    });
+  };
+
+  const acquireShared = async (): Promise<void> => {
+    signal?.throwIfAborted();
+    // Tout se passe dans le rappel : le verrou se rend quand il finit,
+    // la réponse n'est jamais attendue dedans.
+    const granted = Promise.resolve(
+      locks?.request("scryfall", async () => {
+        signal?.throwIfAborted();
+        // L'heure gardée en mémoire tient la pause de cet onglet si le stockage refuse.
+        let nextAt = gate.nextAt;
+        try {
+          const raw = storage?.getItem(STORAGE_KEY);
+          const parsed = raw === null || raw === undefined ? Number.NaN : Number(raw);
+          if (Number.isFinite(parsed)) nextAt = Math.max(nextAt, parsed);
+        } catch {
+          // Stockage refusé en lecture : reste l'heure de cet onglet.
+        }
+        // Une pause entière, comme dans la file locale : Scryfall souffle aussi après sa réponse.
+        if (nextAt > Date.now()) await waitAbortable(PAUSE_MS);
+        gate.nextAt = Date.now() + PAUSE_MS;
+        try {
+          storage?.setItem(STORAGE_KEY, String(gate.nextAt));
+        } catch {
+          // Stockage plein ou refusé : la demande part quand même.
+        }
+      }),
+    );
+    if (!signal) {
+      await granted;
+      return;
+    }
+    // Arrêt pendant l'attente du verrou : on rejette aussitôt ; le rappel,
+    // quand il viendra, tombe sur `throwIfAborted` et ne fait rien.
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => reject(signal.reason);
+      signal.addEventListener("abort", onAbort, { once: true });
+      granted.then(
+        () => {
+          signal.removeEventListener("abort", onAbort);
+          resolve();
+        },
+        (error) => {
+          signal.removeEventListener("abort", onAbort);
+          reject(error);
+        },
+      );
+    });
+  };
+
+  const acquireLocal = (skipWait: boolean): Promise<void> => {
     const slot = gate.chain.then(async () => {
-      const delay = Math.max(0, gate.nextAt - Date.now());
-      if (delay > 0) await wait(PAUSE_MS);
+      signal?.throwIfAborted();
+      if (!skipWait) {
+        const delay = Math.max(0, gate.nextAt - Date.now());
+        if (delay > 0) await waitAbortable(PAUSE_MS);
+      }
       gate.nextAt = Date.now() + PAUSE_MS;
     });
     gate.chain = slot.catch(() => undefined);
     return slot;
   };
 
-  async function attempt(url: string, init: RequestInit): Promise<Response> {
-    signal?.throwIfAborted();
-    try {
-      return await send(url, signal ? { ...init, signal } : init);
-    } catch (error) {
-      signal?.throwIfAborted();
-      throw unavailable(error);
-    }
-  }
+  const acquire = (afterPause = false): Promise<void> =>
+    shared ? acquireShared() : acquireLocal(afterPause);
 
   return async (
     url: string,
     init: RequestInit = {},
   ): Promise<{ data: unknown[]; nextPage?: string | undefined; total?: number | undefined }> => {
-    await acquire();
-    let response = await attempt(url, init);
-    if (response.status === 429) {
-      await wait(RATE_LIMIT_PAUSE_MS);
-      response = await attempt(url, init);
-    }
-    if (response.status === 404) return { data: [] };
-    if (!response.ok) throw unavailable();
-
-    try {
-      const parsed = v.parse(CardList, await response.json());
-      return { data: parsed.data, nextPage: parsed.next_page, total: parsed.total_cards };
-    } catch (error) {
+    let networkRetries = 0;
+    let retriedRateLimit = false;
+    for (;;) {
+      await acquire(networkRetries > 0 || retriedRateLimit);
       signal?.throwIfAborted();
-      throw unavailable(error);
+      let response: Response;
+      try {
+        response = await send(url, signal ? { ...init, signal } : init);
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (networkRetries < NETWORK_RETRY_MS.length) {
+          await waitAbortable(NETWORK_RETRY_MS[networkRetries] as number);
+          networkRetries += 1;
+          continue;
+        }
+        throw unavailable(error);
+      }
+      if (response.status === 429 && !retriedRateLimit) {
+        retriedRateLimit = true;
+        await waitAbortable(retryAfterMs(response));
+        continue;
+      }
+      if (response.status === 404) return { data: [] };
+      if (!response.ok) throw unavailable();
+      try {
+        const parsed = v.parse(CardList, await response.json());
+        return { data: parsed.data, nextPage: parsed.next_page, total: parsed.total_cards };
+      } catch (error) {
+        signal?.throwIfAborted();
+        throw unavailable(error);
+      }
     }
   };
 }

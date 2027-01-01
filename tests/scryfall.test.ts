@@ -1014,3 +1014,193 @@ describe("findCards", () => {
     expect(api.fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("Ticket 53 : file globale multi-onglets", () => {
+  /** Faux verrou exclusif : les rappels passent l'un après l'autre, dans l'ordre. */
+  function fakeLocks() {
+    let chain: Promise<void> = Promise.resolve();
+    const names: string[] = [];
+    return {
+      names,
+      request: async (name: string, callback: () => Promise<void> | void): Promise<void> => {
+        names.push(name);
+        const run = chain.then(async () => {
+          await callback();
+        });
+        chain = run.catch(() => undefined);
+        await run;
+      },
+    };
+  }
+  /** Faux stockage partagé : une carte mémoire, lisible par tous les clients. */
+  function fakeStorage(initial: Record<string, string> = {}) {
+    const map = new Map(Object.entries(initial));
+    return {
+      map,
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        map.set(key, value);
+      },
+    };
+  }
+  const KEY = "phyrexian-foundry:scryfall-next";
+
+  it("E1 : deux clients partagent le verrou « scryfall » et l'heure suivante, 550 ms entre départs", async () => {
+    const locks = fakeLocks();
+    const storage = fakeStorage();
+    const first = fakeScryfall(list(rawCard("Sol Ring")));
+    const second = fakeScryfall(list(rawCard("Island")));
+    const firstClient = createClient({ ...first, locks, storage });
+    const secondClient = createClient({ ...second, locks, storage });
+    await Promise.all([
+      firstClient("https://api.scryfall.com/cards/named?exact=Sol%20Ring"),
+      secondClient("https://api.scryfall.com/cards/named?exact=Island"),
+    ]);
+    expect(locks.names).toEqual(["scryfall", "scryfall"]);
+    expect(first.waits()).toEqual([]);
+    expect(second.waits()).toHaveLength(1);
+    expect(second.waits()[0]).toBeGreaterThan(0);
+    expect(second.waits()[0]).toBeLessThanOrEqual(550);
+    expect(Number(storage.map.get(KEY))).toBeGreaterThan(Date.now());
+  });
+
+  it("E2 : un stockage qui refuse ne bloque pas ; sans verrou ni stockage, la file locale reprend", async () => {
+    const locks = fakeLocks();
+    const storage = {
+      getItem: () => {
+        throw new Error("stockage refusé");
+      },
+      setItem: () => {
+        throw new Error("stockage plein");
+      },
+    };
+    const refused = fakeScryfall(list(rawCard("Sol Ring")), list(rawCard("Island")));
+    await createClient({ ...refused, locks, storage })(
+      "https://api.scryfall.com/cards/named?exact=Sol%20Ring",
+    );
+    await createClient({ ...refused, locks, storage })(
+      "https://api.scryfall.com/cards/named?exact=Island",
+    );
+    expect(refused.fetch).toHaveBeenCalledTimes(2);
+    // Sans stockage utilisable, l'onglet tient encore sa propre pause.
+    expect(refused.waits()).toEqual([550]);
+    const local = fakeScryfall(list(rawCard("Sol Ring")), list(rawCard("Island")));
+    await createClient({ fetch: local.fetch, wait: local.wait })(
+      "https://api.scryfall.com/cards/named?exact=Sol%20Ring",
+    );
+    await createClient({ fetch: local.fetch, wait: local.wait })(
+      "https://api.scryfall.com/cards/named?exact=Island",
+    );
+    expect(local.fetch).toHaveBeenCalledTimes(2);
+    expect(local.waits()).toEqual([550]);
+  });
+
+  it("E2 : une heure illisible ou trop lointaine n'attend jamais plus de 550 ms", async () => {
+    const locks = fakeLocks();
+    const storage = fakeStorage({ [KEY]: "illisible" });
+    const api = fakeScryfall(list(rawCard("Sol Ring")));
+    await createClient({ ...api, locks, storage })(
+      "https://api.scryfall.com/cards/named?exact=Sol%20Ring",
+    );
+    expect(api.waits()).toEqual([]);
+    storage.map.set(KEY, String(Date.now() + 999_999));
+    const api2 = fakeScryfall(list(rawCard("Island")));
+    await createClient({ ...api2, locks, storage })(
+      "https://api.scryfall.com/cards/named?exact=Island",
+    );
+    expect(api2.waits()).toEqual([550]);
+  });
+
+  it("E3 : une coupure du réseau est réessayée après 1 s puis 3 s, puis échoue", async () => {
+    const api = fakeScryfall(
+      new TypeError("Failed to fetch"),
+      new TypeError("Failed to fetch"),
+      list(rawCard("Sol Ring")),
+    );
+    const { results } = await findCards([{ name: "Sol Ring" }], api);
+    expect(api.waits()).toEqual([1_000, 3_000]);
+    expect(api.fetch).toHaveBeenCalledTimes(3);
+    expect(results[0]?.card?.name).toBe("Sol Ring");
+    const failing = fakeScryfall(
+      new TypeError("Failed to fetch"),
+      new TypeError("Failed to fetch"),
+      new TypeError("Failed to fetch"),
+    );
+    await expect(findCards([{ name: "Sol Ring" }], failing)).rejects.toThrow(
+      "Scryfall indisponible",
+    );
+    expect(failing.fetch).toHaveBeenCalledTimes(3);
+    expect(failing.waits()).toEqual([1_000, 3_000]);
+  });
+
+  it("E4 : un 429 suit Retry-After lisible, sinon 30 s, un seul essai ; les 5xx ne sont pas réessayés", async () => {
+    const withRetryAfter = new Response("{}", {
+      status: 429,
+      headers: { "Retry-After": "5" },
+    });
+    const api = fakeScryfall(withRetryAfter, list(rawCard("Sol Ring")));
+    const { results } = await findCards([{ name: "Sol Ring" }], api);
+    expect(api.waits()).toEqual([5_000]);
+    expect(results[0]?.card?.name).toBe("Sol Ring");
+    const tooLong = new Response("{}", {
+      status: 429,
+      headers: { "Retry-After": "61" },
+    });
+    const api2 = fakeScryfall(tooLong, list(rawCard("Sol Ring")));
+    await findCards([{ name: "Sol Ring" }], api2);
+    expect(api2.waits()).toEqual([30_000]);
+    const serverError = fakeScryfall(status(500));
+    await expect(findCards([{ name: "Sol Ring" }], serverError)).rejects.toThrow(
+      "Scryfall indisponible",
+    );
+    expect(serverError.fetch).toHaveBeenCalledTimes(1);
+    expect(serverError.waits()).toEqual([]);
+  });
+
+  it("E5 : un arrêt pendant la pause libère la place et garde son erreur", async () => {
+    const locks = fakeLocks();
+    const storage = fakeStorage({ [KEY]: String(Date.now() + 550) });
+    const controller = new AbortController();
+    const api = fakeScryfall(list(rawCard("Sol Ring")));
+    api.wait.mockImplementation(async () => {
+      controller.abort();
+      await new Promise<void>(() => {});
+    });
+    await expect(
+      createClient({ ...api, locks, storage, signal: controller.signal })(
+        "https://api.scryfall.com/cards/named?exact=Sol%20Ring",
+      ),
+    ).rejects.toHaveProperty("name", "AbortError");
+    expect(api.fetch).not.toHaveBeenCalled();
+  });
+
+  it("E5 : un arrêt pendant l'attente du verrou libère la place aussitôt", async () => {
+    const locks = fakeLocks();
+    const storage = fakeStorage({ [KEY]: String(Date.now() + 550) });
+    let releaseFirst!: () => void;
+    const firstWait = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const first = fakeScryfall(list(rawCard("Sol Ring")));
+    first.wait.mockImplementation(async () => firstWait);
+    const controller = new AbortController();
+    const second = fakeScryfall(list(rawCard("Island")));
+    const firstDone = createClient({ ...first, locks, storage })(
+      "https://api.scryfall.com/cards/named?exact=Sol%20Ring",
+    );
+    const secondDone = createClient({
+      ...second,
+      locks,
+      storage,
+      signal: controller.signal,
+    })("https://api.scryfall.com/cards/named?exact=Island");
+    await Promise.resolve();
+    await Promise.resolve();
+    controller.abort();
+    await expect(secondDone).rejects.toHaveProperty("name", "AbortError");
+    expect(second.fetch).not.toHaveBeenCalled();
+    releaseFirst();
+    await firstDone;
+    expect(first.fetch).toHaveBeenCalledTimes(1);
+  });
+});
