@@ -2,7 +2,7 @@ import * as v from "valibot";
 import { CARD_IMAGE_ORIGIN, type Card } from "../domain/card.ts";
 import { isCreation } from "../domain/creation.ts";
 import { faceOrigin } from "../domain/faces.ts";
-import { printedFrenchTypeLine } from "../domain/french.ts";
+import { frenchToken, printedFrenchTypeLine } from "../domain/french.ts";
 import {
   ERAS,
   type Era,
@@ -302,6 +302,8 @@ export async function readCardDetails(
     isProposed: false,
   };
   if (isEnglish || main.isFrench) return details;
+  const token = frenchToken({ ...details, name: face.name || name });
+  if (token) return { ...details, ...token, isProposed: true };
   options.onTranslate?.(0);
   const english = face.name || name;
   // Un nom français imprimé reste celui de la carte, même si ses règles sont traduites.

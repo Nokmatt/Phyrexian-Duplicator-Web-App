@@ -75,6 +75,49 @@ export function frenchKeywords(line: string): string | null {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Le texte des jetons les plus joués, comme sur les vrais. */
+const TOKEN_LINES: Record<string, string> = {
+  "{T}, Sacrifice: Add one mana of any color.":
+    "{T}, sacrifiez ce jeton : Ajoutez un mana de la couleur de votre choix.",
+  "{2}, Sacrifice: Draw a card.": "{2}, sacrifiez ce jeton : Piochez une carte.",
+  "{2}, {T}, Sacrifice: You gain 3 life.":
+    "{2}, {T}, sacrifiez ce jeton : Vous gagnez 3 points de vie.",
+  "{1}, {T}, Discard a card, Sacrifice: Draw a card.":
+    "{1}, {T}, défaussez-vous d'une carte, sacrifiez ce jeton : Piochez une carte.",
+};
+/**
+ * Un jeton qui porte le nom de son sous-type et un texte connu se traduit sans aucun service.
+ * `null` : il en faut un.
+ */
+export function frenchToken({
+  name,
+  typeText,
+  rules,
+  flavor,
+}: {
+  name: string;
+  typeText: string;
+  rules: string;
+  flavor: string;
+}): { name: string; typeText: string; rules: string } | null {
+  const own = SUBTYPES.get(name);
+  const type = frenchTypeLine(typeText);
+  if (!own || flavor.trim() || !/\btoken\b/i.test(typeText) || type === typeText) return null;
+  const lines = rules
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => {
+      const plain = line.trim().replace(/\bSacrifice (?:this \w+|\p{Lu}\w+)(?=:)/u, "Sacrifice");
+      return frenchKeywords(plain) ?? TOKEN_LINES[plain] ?? null;
+    });
+  if (lines.includes(null)) return null;
+  return {
+    name: own.charAt(0).toUpperCase() + own.slice(1),
+    typeText: type,
+    rules: lines.join("\n"),
+  };
+}
+
 const FEMININE: Record<string, string> = {
   blanc: "blanche",
   bleu: "bleue",

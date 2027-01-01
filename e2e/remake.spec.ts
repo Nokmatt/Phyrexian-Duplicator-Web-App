@@ -479,7 +479,8 @@ test("97 E1+E2+E3 : un jeton, une saga et un terrain de base ont leur vrai dessi
   await page.goto("/incubator");
   await page.getByLabel("Partir d'une carte existante").fill("Treasure");
   await page.getByRole("button", { name: "Reprendre" }).click();
-  await expect(field(page, "Nom")).toHaveValue("Treasure");
+  // Un jeton courant se traduit sans aucun service.
+  await expect(field(page, "Nom")).toHaveValue("Trésor");
   await expect(page.getByRole("radio", { name: "Jeton", exact: true })).toBeChecked();
 
   const canvas = page.getByRole("img", { name: /^Aperçu/ });

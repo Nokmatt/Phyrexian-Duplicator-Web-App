@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { frenchToken } from "../src/domain/french.ts";
 import {
   adventureOf,
   basicSymbol,
@@ -77,5 +78,32 @@ describe("100 : le cadre sombre", () => {
     expect(isDarkPart({ ...scene, layout: "framed" }, "text")).toBe(true);
     expect(isDarkPart({ ...scene, layout: "framed", era: "1997" }, "text")).toBe(false);
     expect(isDarkPart({ ...scene, layout: "framed", isInverted: false }, "text")).toBe(false);
+  });
+});
+
+describe("101 E3 : un jeton courant se traduit sans service", () => {
+  const token = (name: string, typeText: string, rules = "", flavor = "") =>
+    frenchToken({ name, typeText, rules, flavor });
+  it("prend son sous-type pour nom, et le texte des vrais jetons", () => {
+    expect(token("Saproling", "Token Creature — Saproling")?.name).toBe("Saprobionte");
+    expect(
+      token(
+        "Treasure",
+        "Token Artifact — Treasure",
+        "{T}, Sacrifice this token: Add one mana of any color.",
+      ),
+    ).toEqual({
+      name: "Trésor",
+      typeText: "Artefact-jeton : trésor",
+      rules: "{T}, sacrifiez ce jeton : Ajoutez un mana de la couleur de votre choix.",
+    });
+    expect(token("Angel", "Token Creature — Angel", "Flying, vigilance")?.rules).toBe(
+      "Vol, vigilance",
+    );
+  });
+  it("laisse les autres au traducteur", () => {
+    expect(token("Boo", "Token Legendary Creature — Hamster", "Trample, haste")).toBeNull();
+    expect(token("Saproling", "Creature — Saproling")).toBeNull();
+    expect(token("Angel", "Token Creature — Angel", "Draw a card.")).toBeNull();
   });
 });

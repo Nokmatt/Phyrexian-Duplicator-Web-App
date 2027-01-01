@@ -91,7 +91,7 @@ const loadFonts = once(() =>
 const loadOldTitle = once(() => loadFace(OLD_TITLE, "fonts/almendra.woff2", "normal"));
 
 /** Notre dessin de « engager » : une flèche qui tourne dans un rond. */
-const TAP = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#cac5c0"/><path d="M25 64a26 26 0 0 1 43-22" fill="none" stroke="#16120f" stroke-width="15"/><path d="M84 36 80 70 50 52z" fill="#16120f"/></svg>`;
+const TAP = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#cac5c0"/><path d="M43 82C16 52 32 24 66 46" fill="none" stroke="#16120f" stroke-width="14"/><path d="M78 28 83 62 50 62z" fill="#16120f"/></svg>`;
 
 const symbols = new Map<string, Promise<HTMLImageElement | null>>();
 
