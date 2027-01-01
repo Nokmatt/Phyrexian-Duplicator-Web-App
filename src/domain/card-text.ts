@@ -84,13 +84,14 @@ export function layoutText(
   size: number,
   width: number,
   measure: Measure,
+  paragraphGap = PARAGRAPH,
 ): { lines: TextLine[]; height: number; overflows: boolean } {
   const space = measure({ text: " ", italic: false, symbol: false }, size);
   const lines: TextLine[] = [];
   let y = 0;
   let overflows = false;
   for (const [index, words] of paragraphs.entries()) {
-    if (index > 0) y += size * PARAGRAPH;
+    if (index > 0) y += size * paragraphGap;
     let line: TextLine = { pieces: [], y, width: 0 };
     for (const word of words) {
       const widths = word.map((piece) => measure(piece, size));

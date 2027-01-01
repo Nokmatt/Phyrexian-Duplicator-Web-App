@@ -112,7 +112,9 @@ function printedOf(face: Face, prints: Face[]) {
     name: french.find(isTranslated)?.printed_name ?? printed("printed_name") ?? face.name ?? "",
     typeText: printed("printed_type_line") ?? face.type_line ?? "",
     rules: withoutMarks(printed("printed_text") ?? face.oracle_text ?? ""),
-    flavor: withoutMarks((isFrench ? printed("flavor_text") : face.flavor_text) ?? ""),
+    flavor: withoutMarks((isFrench ? printed("flavor_text") : face.flavor_text) ?? "")
+      // L'auteur d'une citation suit un tiret long.
+      .replace(/^[-–](?=\p{L})/gmu, "—"),
     isFrench,
   };
 }

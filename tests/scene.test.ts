@@ -238,7 +238,7 @@ test("80 : un planeswalker laisse une marge à ses coûts, sauf en colonne", () 
 test("81 : un terrain prend les couleurs qu'il produit", () => {
   const colors = (rules: string, typeText = "Terrain") =>
     landColors({ color: "land", rules, typeText });
-  expect(colors("{T} : Ajoutez {G} ou {U}.")).toEqual(["blue", "green"]);
+  expect(colors("{T} : Ajoutez {G} ou {U}.")).toEqual(["green", "blue"]);
   expect(colors("", "Terrain de base — forêt")).toEqual(["green", "green"]);
   expect(colors("", "Terrain — île et marais")).toEqual(["blue", "black"]);
   expect(colors("{T} : Ajoutez {C}.")).toBeNull();

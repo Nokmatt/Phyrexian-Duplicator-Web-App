@@ -82,6 +82,26 @@ test("54 E3 : deux faces, et une phrase claire quand il manque quelque chose", a
   await expect(page.getByRole("img", { name: "Loup" })).toHaveCount(2);
 });
 
+test("82 : garder la carte juste après avoir choisi son image attend la fin de la lecture", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const read = window.createImageBitmap;
+    window.createImageBitmap = async (...args: unknown[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      return Reflect.apply(read, window, args);
+    };
+  });
+  await refuseNetwork(page);
+  await page.goto("/incubator");
+  await page.getByText("Partir d'une image").click();
+  await page.getByLabel("Nom", { exact: true }).fill("Dragon");
+  await choose(page, "Image de la carte").setInputFiles(IMAGE);
+  await page.getByRole("button", { name: "Garder sans l'ajouter" }).click();
+  await expect(page.getByRole("heading", { name: "Dragon" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("54 E4 : gardée sans l'ajouter, ajoutée plus tard, puis supprimée après confirmation", async ({
   page,
 }) => {

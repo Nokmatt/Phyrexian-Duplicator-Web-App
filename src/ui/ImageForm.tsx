@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toCardImage } from "../adapters/card-back.ts";
 import { CREATION_TYPES, type CreationType, MAX_CREATION_NAME } from "../domain/creation.ts";
 import { useIncubatorTexts } from "../i18n/incubator.ts";
@@ -23,12 +23,28 @@ function useFace() {
     },
     [url],
   );
-  const show = (blob: Blob) => setImage({ blob, url: URL.createObjectURL(blob) });
+  /** La dernière image demandée, même encore en lecture : enregistrer tout de suite l'attend. */
+  const latest = useRef<Promise<Blob | null>>(Promise.resolve(null));
+  const show = (blob: Blob) => {
+    latest.current = Promise.resolve(blob);
+    setImage({ blob, url: URL.createObjectURL(blob) });
+  };
   const choose = async (file: Blob) => {
-    show(await toCardImage(file));
+    const before = latest.current;
+    const converted = toCardImage(file);
+    const mine = converted.catch(() => before);
+    latest.current = mine;
+    const blob = await converted;
+    // Une autre image choisie entre-temps garde la place.
+    if (latest.current !== mine) return;
+    show(blob);
     setSource(file);
   };
-  return { image, source, choose, show, clear: () => setImage(null) };
+  const clear = () => {
+    latest.current = Promise.resolve(null);
+    setImage(null);
+  };
+  return { image, source, choose, show, clear, read: () => latest.current };
 }
 
 type Props = {
@@ -64,8 +80,8 @@ export function ImageForm({ isBusy, target, onSave, onFileError, children }: Pro
     if (!tilted) void choose(isDouble && front.image ? back : front)(image);
   });
   const save = async (toDeck: boolean) => {
-    const images = [front.image, ...(isDouble ? [back.image] : [])];
-    const blobs = images.flatMap((image) => (image ? [image.blob] : []));
+    const images = await Promise.all([front.read(), ...(isDouble ? [back.read()] : [])]);
+    const blobs = images.flatMap((image) => image ?? []);
     const isSaved = await onSave({
       name,
       typeLine: CREATION_TYPES[type],

@@ -87,9 +87,9 @@ export const MATERIALS: Record<SceneColor, Material> = {
   },
   land: {
     line: "#a8978a",
-    low: "#5b4d42",
-    base: "#9d8c7e",
-    high: "#d9cdc1",
+    low: "#54432f",
+    base: "#a38d71",
+    high: "#e6d7bf",
     bar: "#d8cfc6",
     paper: "#e8e2da",
     grain: "stone",

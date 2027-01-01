@@ -215,9 +215,16 @@ export function landColors({
 }: Pick<Scene, "color" | "rules" | "typeText">): [SceneColor, SceneColor] | null {
   if (color !== "land") return null;
   const written = (rules.toUpperCase().match(/\{[^{}\s]{1,8}\}/g) ?? []).join("");
-  const colors = Object.entries(BASIC_TYPES).flatMap(([letter, name]) =>
-    written.includes(letter) || name.test(typeText) ? [COLOR_OF[letter] as SceneColor] : [],
-  );
+  // Dans l'ordre du texte : « {G} ou {U} » met le vert à gauche, comme sur la carte.
+  const colors = Object.entries(BASIC_TYPES)
+    .map(([letter, name]) => {
+      const inRules = written.indexOf(letter);
+      const inType = typeText.search(name);
+      return { letter, at: inRules >= 0 ? inRules : inType >= 0 ? 1000 + inType : -1 };
+    })
+    .filter(({ at }) => at >= 0)
+    .toSorted((one, other) => one.at - other.at)
+    .map(({ letter }) => COLOR_OF[letter] as SceneColor);
   if (colors.length > 2 || ANY_COLOR.test(rules)) return ["gold", "gold"];
   const [left, right = left] = colors;
   return left && right ? [left, right] : null;

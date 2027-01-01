@@ -523,7 +523,8 @@ export function paintScene(
     const fitted = fitText(
       (size) => {
         const top = layoutText(rules, size, width, measure);
-        const bottom = layoutText(flavor, size, width, measure);
+        // Une citation et son auteur se suivent, sans espace entre eux.
+        const bottom = layoutText(flavor, size, width, measure, 0);
         return {
           top,
           bottom,
