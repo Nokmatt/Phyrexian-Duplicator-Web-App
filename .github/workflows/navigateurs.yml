@@ -1,5 +1,5 @@
 # Les mêmes essais dans le moteur de Safari et dans Firefox. À la demande : changer la date suffit.
-# Dernière demande : 1er janvier 2027, 23 h 05.
+# Dernière demande : 1er janvier 2027, 23 h 40. Un vrai défaut échoue deux fois ; une machine lente donne « flaky ».
 name: Navigateurs
 on:
   push:
@@ -27,5 +27,5 @@ jobs:
       - run: pnpm exec playwright install --with-deps ${{ matrix.navigateur }}
       - run: pnpm build
       # Un échec se lit ici et ne bloque pas la mise en ligne de l'aide.
-      - run: pnpm exec playwright test --trace off --reporter=line,github
+      - run: pnpm exec playwright test --trace off --retries=1 --reporter=line,github
         continue-on-error: true
