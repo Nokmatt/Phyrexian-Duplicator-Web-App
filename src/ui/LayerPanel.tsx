@@ -6,6 +6,7 @@ import {
   copyLayer,
   imageLayer,
   LAYER_LIMITS,
+  LAYER_SHAPES,
   LAYER_SIZES,
   type Layer,
   MAX_LAYERS,
@@ -253,6 +254,41 @@ function LayerFields({
               }}
             >
               {t.outline}
+            </Toggle>
+          </div>
+        </>
+      )}
+      {layer.kind === "image" && (
+        <>
+          <fieldset className={styles.choices}>
+            <legend>{t.shape}</legend>
+            {LAYER_SHAPES.map((shape) => (
+              <label key={shape}>
+                <input
+                  checked={layer.shape === shape}
+                  disabled={layer.isLocked}
+                  name={`shape ${layer.id}`}
+                  onChange={() => {
+                    onChange({ shape }, "shape");
+                    onFinish();
+                  }}
+                  type="radio"
+                />
+                {t.shapes[shape]}
+              </label>
+            ))}
+          </fieldset>
+          <div className={styles.actions}>
+            <Toggle
+              checked={layer.isFlipped}
+              disabled={layer.isLocked}
+              icon="duplex"
+              onChange={(isFlipped) => {
+                onChange({ isFlipped }, "flip");
+                onFinish();
+              }}
+            >
+              {t.flip}
             </Toggle>
           </div>
         </>

@@ -479,6 +479,14 @@ export function paintScene(
       const image = assets.get(layer.image);
       if (image) {
         const height = (layer.size * image.naturalHeight) / image.naturalWidth;
+        if (layer.shape !== "whole") {
+          ctx.beginPath();
+          const side = Math.min(layer.size, height);
+          if (layer.shape === "circle") ctx.arc(0, 0, side / 2, 0, 7);
+          else ctx.roundRect(-layer.size / 2, -height / 2, layer.size, height, side * 0.12);
+          ctx.clip();
+        }
+        if (layer.isFlipped) ctx.scale(-1, 1);
         ctx.drawImage(image, -layer.size / 2, -height / 2, layer.size, height);
       }
     } else {

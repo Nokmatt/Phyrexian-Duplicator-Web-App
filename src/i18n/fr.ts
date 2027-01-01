@@ -330,6 +330,8 @@ export type Texts = {
       | "unlocked"
       | "lockedHint"
       | "outline"
+      | "shape"
+      | "flip"
       | "up"
       | "down"
       | "copy"
@@ -337,6 +339,7 @@ export type Texts = {
       | "remove",
       string
     > & {
+      shapes: { whole: string; rounded: string; circle: string };
       full: (count: number) => string;
       kinds: { text: string; image: string };
       hide: (name: string) => string;
@@ -917,6 +920,9 @@ export const fr = {
       unlocked: "Modifiable",
       lockedHint: "Ce calque est verrouillé. Ouvre le cadenas pour le modifier.",
       outline: "Contour",
+      shape: "Découpe",
+      shapes: { whole: "Entière", rounded: "Coins ronds", circle: "En cercle" },
+      flip: "Retourner en miroir",
       up: "Vers l'avant",
       down: "Vers l'arrière",
       copy: "Dupliquer",

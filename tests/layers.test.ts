@@ -40,7 +40,9 @@ test("60 : les réglages de départ gardent le contenu", () => {
   const text = { ...textLayer("a", "Foil"), size: 300, angle: 45, color: "#112233" };
   expect(resetLayer(text)).toEqual(textLayer("a", "Foil"));
   const image = imageLayer("b", "logo", "data:image/webp;base64,AAAA");
-  expect(resetLayer({ ...image, x: 3, opacity: 10 })).toEqual(image);
+  expect(
+    resetLayer({ ...image, x: 3, opacity: 10, shape: "circle", isFlipped: true } as typeof image),
+  ).toEqual(image);
 });
 
 test("60 : un calque reste sur la carte", () => {

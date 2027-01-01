@@ -7,7 +7,7 @@ import {
   isWritableName,
   MAX_CREATION_NAME,
 } from "../domain/creation.ts";
-import { HEX, LAYER_LIMITS, LAYER_SIZES, MAX_LAYERS } from "../domain/layers.ts";
+import { HEX, LAYER_LIMITS, LAYER_SHAPES, LAYER_SIZES, MAX_LAYERS } from "../domain/layers.ts";
 import type { ImageSize } from "../domain/resolution.ts";
 import {
   artResolution,
@@ -57,6 +57,9 @@ const LayerSchema = v.variant("kind", [
       v.regex(/^data:image\/(?:png|webp);base64,[A-Za-z0-9+/=]+$/),
     ),
     size: between(...LAYER_SIZES.image),
+    /** Absents des images posées avant la découpe. */
+    shape: v.optional(v.picklist(LAYER_SHAPES), "whole"),
+    isFlipped: v.optional(v.boolean(), false),
   }),
 ]);
 const SceneSchema = v.object({

@@ -77,6 +77,15 @@ test("60 E3 : une image se pose, passe devant ou derrière, et se déplace à la
   };
   await expect.poll(() => isRed(750, 690)).toBe(true);
 
+  // 68 : en cercle, le coin du carré disparaît et le centre reste.
+  await expect.poll(() => isRed(480, 420)).toBe(true);
+  await page.getByText("En cercle").click();
+  await expect.poll(() => isRed(480, 420)).toBe(false);
+  expect(await isRed(750, 690)).toBe(true);
+  await page.getByText("Coins ronds").click();
+  await expect.poll(() => isRed(480, 420)).toBe(true);
+  expect(await isRed(454, 394)).toBe(false);
+
   const box = await canvas(page).boundingBox();
   if (!box) throw new Error("aperçu absent");
   const at = (x: number, y: number) =>

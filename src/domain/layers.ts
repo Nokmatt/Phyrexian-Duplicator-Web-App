@@ -15,8 +15,17 @@ export type Layer = {
 } & (
   | { kind: "text"; text: string; color: string; hasOutline: boolean }
   /** L'image voyage dans la description de la carte : fichier, brouillon et PDF la retrouvent. */
-  | { kind: "image"; name: string; image: string }
+  | {
+      kind: "image";
+      name: string;
+      image: string;
+      /** La découpe : entière, coins ronds, ou un rond pris au centre. */
+      shape: LayerShape;
+      isFlipped: boolean;
+    }
 );
+export const LAYER_SHAPES = ["whole", "rounded", "circle"] as const;
+export type LayerShape = (typeof LAYER_SHAPES)[number];
 export type LayerOf<Kind extends Layer["kind"]> = Extract<Layer, { kind: Kind }>;
 
 export const MAX_LAYERS = 12;
@@ -42,6 +51,8 @@ export const imageLayer = (id: string, name: string, image: string): Layer => ({
   name: name.slice(0, LAYER_LIMITS.name),
   image,
   size: 600,
+  shape: "whole",
+  isFlipped: false,
 });
 
 /** Les réglages de départ. Le contenu reste. */
