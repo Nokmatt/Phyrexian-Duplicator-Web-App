@@ -14,6 +14,7 @@ export type Creation = {
   faces: 1 | 2;
   /** Le dessin d'une carte faite dans l'éditeur, pour la reprendre. */
   scene?: Scene | undefined;
+  back?: Scene | undefined;
 };
 
 /** Écrit dans la liste à la place d'une extension : « 1 Ma carte (PERSO) 3f9a07c2 ». */
@@ -51,14 +52,14 @@ export const isCreation = ({ set }: { set?: string | undefined }) => set === CRE
 export const isInvented = ({ id, oracleId }: Pick<Card, "id" | "oracleId">) =>
   oracleId === `${CREATION_SET}:${id}`;
 
-const creationFaces = ({ id, name, faces, scene }: Creation) => {
-  // Une image toute faite porte déjà son coût : rien à écrire au-dessus.
-  const parts = [{ name, manaCost: readCost(scene?.cost ?? "") ?? "" }];
-  return Array.from({ length: faces }, (_, face) => {
+const creationFaces = ({ id, name: main, faces, scene, back }: Creation) =>
+  Array.from({ length: faces }, (_, face) => {
     const url = creationUrl(id, face);
-    return { name, previewUrl: url, originalUrl: url, parts };
+    const name = (face === 1 && back?.name.trim()) || main;
+    // Une image toute faite porte déjà son coût : rien à écrire au-dessus.
+    const manaCost = readCost((face === 1 ? back : scene)?.cost ?? "") ?? "";
+    return { name, previewUrl: url, originalUrl: url, parts: [{ name, manaCost }] };
   });
-};
 
 /** Le visuel refait d'une carte du deck, face par face : ses règles et ses éditions restent les siennes. */
 export function remakeFace(card: Card, creation: Creation, face: OnlyFace): Card {

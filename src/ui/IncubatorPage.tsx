@@ -1,7 +1,7 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { readCardDetails } from "../adapters/card-details.ts";
-import { readArt } from "../adapters/creations.ts";
+import { type Arts, readArts } from "../adapters/creations.ts";
 import { useCreationsStore, useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { type RemakeRequest, useWorkshopStore } from "../app/workshop-store.ts";
@@ -39,7 +39,7 @@ export type SaveCard = (card: {
   typeLine: string;
   quantity: string | null;
   /** Absent : il manque une image. */
-  render: (() => Promise<{ images: Blob[]; scene?: Scene; art?: Blob }>) | null;
+  render: (() => Promise<{ images: Blob[]; scene?: Scene; back?: Scene; arts?: Arts }>) | null;
 }) => Promise<boolean>;
 
 export function IncubatorPage() {
@@ -97,6 +97,7 @@ export function IncubatorPage() {
             scene,
             type: group in CREATION_TYPES ? (group as CreationType) : "creatures",
             art,
+            back: null,
           },
         });
         setMode("draw");
@@ -159,11 +160,11 @@ export function IncubatorPage() {
     if (quantity !== null && !count) return fail("quantity");
     setBusy(true);
     try {
-      const { images, scene, art } = await render();
+      const { images, scene, back, arts } = await render();
       const creation = await add(
-        { name: written, typeLine, ...(scene ? { scene } : {}) },
+        { name: written, typeLine, ...(scene && { scene }), ...(back && { back }) },
         images,
-        art,
+        arts,
       );
       if (request && scene && quantity !== null) {
         useWorkshopStore.setState({ request: null });
@@ -180,16 +181,21 @@ export function IncubatorPage() {
     }
   };
 
-  const edit = async ({ id, scene, typeLine }: Creation) => {
+  const edit = async ({ id, scene, back, typeLine }: Creation) => {
     if (!scene) return;
     useWorkshopStore.setState({ request: null });
     setNotice(null);
-    const art = await readArt(id).catch(() => null);
+    const { art = null, backArt = null } = await readArts(id).catch((): Arts => ({}));
     setMode("draw");
     setMessage(null);
     setEdited({
       key: `${id} ${Date.now()}`,
-      work: { scene, type: cardGroup(typeLine) as CreationType, art },
+      work: {
+        scene,
+        type: cardGroup(typeLine) as CreationType,
+        art,
+        back: back ? { scene: back, art: backArt } : null,
+      },
     });
     top.current?.scrollIntoView();
   };

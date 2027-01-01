@@ -1,5 +1,11 @@
 /** Un morceau de texte insécable : un mot, ou un symbole entre accolades. */
-export type TextPiece = { text: string; italic: boolean; symbol: boolean };
+export type TextPiece = {
+  text: string;
+  italic: boolean;
+  symbol: boolean;
+  /** Un coût de loyauté, dessiné dans un écusson : « +1 », « −2 », « −X ». */
+  loyalty?: boolean;
+};
 /** Des pièces collées forment un bloc : « {T}: » ne se coupe pas. */
 export type TextWord = TextPiece[];
 export type PlacedPiece = TextPiece & { x: number };
@@ -15,15 +21,23 @@ const PARAGRAPH = 0.45;
 
 /**
  * Découpe un texte de règles. Un retour à la ligne ouvre un paragraphe, `*…*` passe en italique,
- * et un rappel entre parenthèses l'est toujours, comme sur une carte.
+ * et un rappel entre parenthèses l'est toujours, comme sur une carte. Avec `loyalty`, « +1 : » en
+ * début de paragraphe devient un écusson.
  */
-export function readCardText(text: string, italic = false): TextWord[][] {
+export function readCardText(text: string, { italic = false, loyalty = false } = {}): TextWord[][] {
   return text
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line !== "")
-    .map((line) => {
+    .map((written) => {
       const words: TextWord[] = [];
+      const [ability = "", cost = ""] =
+        (loyalty && /^\[?([+\-−–]?(?:\d{1,2}|X))\]?\s*:\s*/.exec(written)) || [];
+      const line = written.slice(ability.length);
+      if (cost) {
+        const shown = cost.replace(/[-–]/, "−");
+        words.push([{ text: shown, italic: false, symbol: true, loyalty: true }]);
+      }
       let word: TextWord = [];
       let isStarred = false;
       let depth = 0;

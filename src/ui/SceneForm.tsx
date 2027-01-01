@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { type Draft, readDraft, writeDraft } from "../adapters/creations.ts";
+import { type Arts, type Draft, readDraft, writeDraft } from "../adapters/creations.ts";
 import {
   loadSceneAssets,
   type PaintReport,
@@ -41,12 +41,24 @@ const DRAFT_DELAY_MS = 400;
 const MAX_ART_BYTES = 20_000_000;
 
 /** Ce que l'historique retient. L'illustration y est une référence, jamais une copie. */
-type Work = { scene: Scene; type: CreationType; art: Blob | null };
-const EMPTY: Work = { scene: EMPTY_SCENE, type: "creatures", art: null };
-const toWork = ({ scene, type, art }: Draft): Work => ({
+type Side = { scene: Scene; art: Blob | null };
+type Work = Side & { type: CreationType; back: Side | null };
+const EMPTY: Work = { scene: EMPTY_SCENE, type: "creatures", art: null, back: null };
+const toWork = ({ scene, type, art, back, backArt }: Draft): Work => ({
   scene,
   type: type in CREATION_TYPES ? (type as CreationType) : "creatures",
   art: art ?? null,
+  back: back ? { scene: back, art: backArt ?? null } : null,
+});
+
+/** Les illustrations choisies, sous la forme que garde le navigateur. */
+const artsOf = ({ art, back }: Work): Arts => ({
+  ...(art ? { art } : {}),
+  ...(back?.art ? { backArt: back.art } : {}),
+});
+const sidesOf = (work: Work) => ({
+  ...artsOf(work),
+  ...(work.back ? { back: work.back.scene } : {}),
 });
 
 type Props = {
@@ -67,7 +79,8 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
   const t = texts.editor;
   const [history, setHistory] = useState(() => startHistory<Work>(initial ?? EMPTY));
   const [isReading, setReading] = useState(true);
-  const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
+  const [face, setFace] = useState<0 | 1>(0);
+  const [loaded, setLoaded] = useState<{ art: Blob; image: ImageBitmap } | null>(null);
   const [report, setReport] = useState<PaintReport | null>(null);
   const [failed, setFailed] = useState(false);
   const [quantity, setQuantity] = useState("1");
@@ -75,7 +88,11 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
   const file = useRef<HTMLInputElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
-  const { scene, type, art } = history.present;
+  const { type, back } = history.present;
+  // « Annuler » peut retirer le verso affiché : le recto revient.
+  const isBack = face === 1 && back !== null;
+  const { scene, art } = isBack ? back : history.present;
+  const bitmap = loaded && loaded.art === art ? loaded.image : null;
   const typeLabel = texts.types[type];
 
   useEffect(() => {
@@ -99,19 +116,21 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
   // Chaque action finie est gardée : fermer la page ne perd rien.
   useEffect(() => {
     if (isReading) return;
-    const isEmpty = scene === EMPTY_SCENE && !art;
+    const { present } = history;
+    const isEmpty = present.scene === EMPTY_SCENE && !present.art && !present.back;
     const timer = setTimeout(() => {
-      writeDraft(isEmpty ? null : { scene, type, ...(art ? { art } : {}) }).catch(() => {});
+      const draft = { scene: present.scene, type: present.type, ...sidesOf(present) };
+      writeDraft(isEmpty ? null : draft).catch(() => {});
     }, DRAFT_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [scene, type, art, isReading]);
+  }, [history, isReading]);
 
   useEffect(() => {
-    if (!art) return setBitmap(null);
+    if (!art) return setLoaded(null);
     let active = true;
     createImageBitmap(art).then(
-      (image) => (active ? setBitmap(image) : image.close()),
-      () => active && setBitmap(null),
+      (image) => (active ? setLoaded({ art, image }) : image.close()),
+      () => active && setLoaded(null),
     );
     return () => {
       active = false;
@@ -137,10 +156,18 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
 
   const update = (next: Partial<Work>, gesture: string) =>
     setHistory((now) => change(now, { ...now.present, ...next }, gesture));
+  /** Change la face affichée. */
+  const updateSide = (next: (side: Side) => Partial<Side>, gesture: string) =>
+    setHistory((now) => {
+      const { present } = now;
+      const edited =
+        isBack && present.back
+          ? { ...present, back: { ...present.back, ...next(present.back) } }
+          : { ...present, ...next(present) };
+      return change(now, edited, `${gesture} ${face}`);
+    });
   const set = <Key extends keyof Scene>(key: Key, value: Scene[Key]) =>
-    setHistory((now) =>
-      change(now, { ...now.present, scene: { ...now.present.scene, [key]: value } }, key),
-    );
+    updateSide((side) => ({ scene: { ...side.scene, [key]: value } }), key);
   const finish = () => setHistory(settle);
 
   const chooseArt = async (chosen: Blob) => {
@@ -148,15 +175,11 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
       if (chosen.size > MAX_ART_BYTES) throw new Error("Image trop lourde");
       (await createImageBitmap(chosen)).close();
       // Une nouvelle illustration repart centrée.
-      setHistory((now) =>
-        settle(
-          change(
-            now,
-            { ...now.present, art: chosen, scene: { ...now.present.scene, art: EMPTY_SCENE.art } },
-            "art-file",
-          ),
-        ),
+      updateSide(
+        (side) => ({ art: chosen, scene: { ...side.scene, art: EMPTY_SCENE.art } }),
+        "art-file",
       );
+      finish();
       onFileError(false);
     } catch {
       onFileError(true);
@@ -170,10 +193,10 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
     const dx = (event.clientX - from.x) * scale;
     const dy = (event.clientY - from.y) * scale;
     drag.current = { x: event.clientX, y: event.clientY };
-    setHistory((now) => {
-      const moved = { ...now.present.scene, art: moveArt(bitmap, now.present.scene, dx, dy) };
-      return change(now, { ...now.present, scene: moved }, "drag");
-    });
+    updateSide(
+      (side) => ({ scene: { ...side.scene, art: moveArt(bitmap, side.scene, dx, dy) } }),
+      "drag",
+    );
   };
   const endDrag = () => {
     drag.current = null;
@@ -193,24 +216,34 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
   };
 
   const save = async (toDeck: boolean) => {
+    const { present } = history;
+    const sides: Side[] = [present, ...(present.back ? [present.back] : [])];
     const isSaved = await onSave({
-      name: scene.name,
+      name: present.scene.name,
       typeLine: CREATION_TYPES[type],
       quantity: toDeck ? quantity : null,
       render: async () => ({
-        images: [await renderScene(scene, bitmap, { type: typeLabel, credit, notice })],
-        scene,
-        ...(art ? { art } : {}),
+        images: await Promise.all(
+          sides.map((side) =>
+            renderScene(side.scene, side.art, { type: typeLabel, credit, notice }),
+          ),
+        ),
+        scene: present.scene,
+        ...(present.back ? { back: present.back.scene } : {}),
+        arts: artsOf(present),
       }),
     });
     if (!isSaved) return;
     setHistory(startHistory(EMPTY));
+    setFace(0);
     setQuantity("1");
   };
 
+  const statsLabel =
+    type === "planeswalkers" ? t.loyalty : type === "battles" ? t.defense : t.fields.stats;
   const input = (key: "name" | "cost" | "typeText" | "stats" | "artist", placeholder = "") => (
     <label>
-      <span>{key === "name" ? texts.name : t.fields[key]}</span>
+      <span>{key === "name" ? texts.name : key === "stats" ? statsLabel : t.fields[key]}</span>
       <input
         autoComplete="off"
         maxLength={SCENE_LIMITS[key]}
@@ -336,6 +369,61 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
         )}
       </div>
       <div className={styles.fields}>
+        {/* Une carte du deck se refait face par face. */}
+        {target === undefined && (
+          <div className={styles.actions}>
+            {back ? (
+              <>
+                <fieldset className={styles.choices}>
+                  <legend className={styles.srOnly}>{t.face}</legend>
+                  {([0, 1] as const).map((each) => (
+                    <label key={each}>
+                      <input
+                        checked={isBack === (each === 1)}
+                        name="face"
+                        onChange={() => {
+                          finish();
+                          setFace(each);
+                        }}
+                        type="radio"
+                      />
+                      {each === 0 ? texts.front : texts.back}
+                    </label>
+                  ))}
+                </fieldset>
+                <button
+                  onClick={() => {
+                    update({ back: null }, "back");
+                    finish();
+                    setFace(0);
+                  }}
+                  type="button"
+                >
+                  <ActionIcon action="delete" />
+                  {t.removeBack}
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => {
+                  finish();
+                  // Le verso part du même artiste et de la même présentation.
+                  const { layout, veil, artist } = scene;
+                  update(
+                    { back: { scene: { ...EMPTY_SCENE, layout, veil, artist }, art: null } },
+                    "back",
+                  );
+                  finish();
+                  setFace(1);
+                }}
+                type="button"
+              >
+                <ActionIcon action="duplex" />
+                {t.addBack}
+              </button>
+            )}
+          </div>
+        )}
         <div className={styles.heading}>
           {input("name")}
           {input("cost", "2RR")}
@@ -430,12 +518,12 @@ export function SceneForm({ isBusy, initial, target, onSave, onFileError, childr
         {range(t.veil, scene.veil, [0, 100, 1], (veil) => set("veil", veil), `${scene.veil} %`)}
         {area("rules", 4)}
         <p className={styles.hint} id="rules-hint">
-          {t.rulesHint}
+          {t.rulesHint} {type === "planeswalkers" && t.loyaltyHint}
         </p>
         {area("flavor", 2)}
         <div className={styles.pair}>
           {input("artist")}
-          {input("stats", "3/3")}
+          {input("stats", type === "planeswalkers" || type === "battles" ? "4" : "3/3")}
         </div>
         <SaveBar
           isBusy={isBusy}

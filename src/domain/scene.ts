@@ -93,6 +93,9 @@ export function readCost(raw: string): string | null {
   return symbols?.every(({ file }) => file) ? cost : null;
 }
 
+/** Une créature, avec « 3/3 », n'a jamais de capacité de loyauté. */
+export const hasLoyalty = ({ stats }: Pick<Scene, "stats">) => !stats.includes("/");
+
 /** Une seule couleur dans le coût donne son cadre, plusieurs le doré, aucune l'artefact. */
 export function sceneColor({ color, cost }: Pick<Scene, "color" | "cost">): SceneColor {
   if (color !== "auto") return color;

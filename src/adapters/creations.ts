@@ -42,12 +42,15 @@ const Info = {
   typeLine: v.pipe(v.string(), v.maxLength(200)),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
   scene: v.optional(SceneSchema),
+  /** Le verso, s'il est dessiné lui aussi. */
+  back: v.optional(SceneSchema),
 };
 const Stored = v.object({
   ...Info,
   images: v.pipe(v.array(v.instance(Blob)), v.minLength(1), v.maxLength(2)),
   /** L'illustration choisie, avant tout recadrage. */
   art: v.optional(v.instance(Blob)),
+  backArt: v.optional(v.instance(Blob)),
 });
 type Stored = v.InferOutput<typeof Stored>;
 const DataUrl = v.pipe(
@@ -59,11 +62,14 @@ const Shared = v.object({
   ...Info,
   images: v.pipe(v.array(DataUrl), v.minLength(1), v.maxLength(2)),
   art: v.optional(DataUrl),
+  backArt: v.optional(DataUrl),
 });
 const Draft = v.object({
   scene: SceneSchema,
   type: text(30),
   art: v.optional(v.instance(Blob)),
+  back: v.optional(SceneSchema),
+  backArt: v.optional(v.instance(Blob)),
 });
 export type Draft = v.InferOutput<typeof Draft>;
 
@@ -78,7 +84,7 @@ const open = () =>
 /** Adresses des images déjà lues, pour l'écran et pour le PDF. */
 const urls = new Map<string, string>();
 
-function keep({ id, name, typeLine, createdAt, images, scene }: Stored): Creation {
+function keep({ id, name, typeLine, createdAt, images, scene, back }: Stored): Creation {
   for (const [face, image] of images.entries()) {
     const key = creationUrl(id, face);
     if (!urls.has(key)) urls.set(key, URL.createObjectURL(image));
@@ -90,6 +96,7 @@ function keep({ id, name, typeLine, createdAt, images, scene }: Stored): Creatio
     createdAt,
     faces: images.length === 2 ? 2 : 1,
     ...(scene ? { scene } : {}),
+    ...(back ? { back } : {}),
   };
 }
 
@@ -128,17 +135,20 @@ async function write(stored: Stored): Promise<Creation> {
   return keep(stored);
 }
 
+/** Les illustrations d'origine, recto puis verso. Une clé absente : aucune image choisie. */
+export type Arts = { art?: Blob; backArt?: Blob };
+
 export const saveCreation = (
-  creation: Pick<Creation, "name" | "typeLine" | "scene">,
+  creation: Pick<Creation, "name" | "typeLine" | "scene" | "back">,
   images: Blob[],
-  art?: Blob,
+  arts: Arts = {},
 ): Promise<Creation> =>
   write({
     ...creation,
     id: newCreationId(),
     createdAt: new Date().toISOString(),
     images,
-    ...(art ? { art } : {}),
+    ...arts,
   });
 
 async function readOne(store: string, key: string): Promise<unknown> {
@@ -148,10 +158,12 @@ async function readOne(store: string, key: string): Promise<unknown> {
   return stored;
 }
 
-/** L'illustration d'une création, pour la reprendre dans l'éditeur. */
-export async function readArt(id: string): Promise<Blob | null> {
+/** Les illustrations d'une création, pour la reprendre dans l'éditeur. */
+export async function readArts(id: string): Promise<Arts> {
   const parsed = v.safeParse(Stored, await readOne(STORE, id));
-  return (parsed.success && parsed.output.art) || null;
+  if (!parsed.success) return {};
+  const { art, backArt } = parsed.output;
+  return { ...(art ? { art } : {}), ...(backArt ? { backArt } : {}) };
 }
 
 export async function readDraft(): Promise<Draft | null> {
@@ -218,10 +230,15 @@ export async function withCreations(deckFile: string): Promise<string> {
     const parsed = v.safeParse(Stored, await db.get(STORE, id as string));
     if (!parsed.success) continue;
     const images = await Promise.all(parsed.output.images.map(toDataUrl));
-    const { art } = parsed.output;
+    const { art, backArt } = parsed.output;
     lines.push(
       JSON.stringify({
-        creation: { ...parsed.output, images, art: art && (await toDataUrl(art)) },
+        creation: {
+          ...parsed.output,
+          images,
+          art: art && (await toDataUrl(art)),
+          backArt: backArt && (await toDataUrl(backArt)),
+        },
       }),
     );
   }
@@ -249,11 +266,12 @@ export async function importCreations(lines: string[]): Promise<void> {
     const parsed = v.safeParse(Shared, raw);
     // Déjà là : un fichier venu d'ailleurs ne remplace jamais une création de la personne.
     if (!parsed.success || known.has(parsed.output.id)) continue;
-    const { art, ...rest } = parsed.output;
+    const { art, backArt, ...rest } = parsed.output;
     await write({
       ...rest,
       images: rest.images.map(fromDataUrl),
       ...(art ? { art: fromDataUrl(art) } : {}),
+      ...(backArt ? { backArt: fromDataUrl(backArt) } : {}),
     });
   }
 }

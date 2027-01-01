@@ -322,6 +322,12 @@ export type Texts = {
       empty: string;
       fields: Record<"cost" | "typeText" | "rules" | "flavor" | "stats" | "artist", string>;
       rulesHint: string;
+      loyalty: string;
+      defense: string;
+      loyaltyHint: string;
+      face: string;
+      addBack: string;
+      removeBack: string;
       chooseArt: string;
       changeArt: string;
       artDpi: (dpi: number) => string;
@@ -843,6 +849,12 @@ export const fr = {
         stats: "Force et endurance",
         artist: "Artiste",
       },
+      loyalty: "Loyauté",
+      defense: "Défense",
+      loyaltyHint: "Capacité de loyauté : commence la ligne par +1 :, 0 : ou -2 :.",
+      face: "Face",
+      addBack: "Ajouter un verso",
+      removeBack: "Retirer le verso",
       rulesHint: "Symboles entre accolades : {T}, {2}, {R}. Italique entre deux étoiles : *mot*.",
       chooseArt: "Choisir l'illustration",
       changeArt: "Changer l'illustration",

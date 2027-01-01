@@ -73,7 +73,10 @@ test("55 : le texte garde ses paragraphes, ses symboles et ses italiques", () =>
   ]);
   const [words = []] = readCardText("Vol (Elle vole.) *Note* fin {");
   expect(words.map((word) => word[0]?.italic)).toEqual([false, true, true, true, false, false]);
-  expect(readCardText("Un *mot*", true)[0]?.map((word) => word[0]?.italic)).toEqual([true, false]);
+  expect(readCardText("Un *mot*", { italic: true })[0]?.map((word) => word[0]?.italic)).toEqual([
+    true,
+    false,
+  ]);
 });
 
 test("55 : un texte long rétrécit, puis se signale au lieu d'être coupé", () => {
@@ -106,4 +109,18 @@ test("55 : un geste compte pour une action, vingt s'annulent, un changement oubl
 
 test("l'apostrophe du clavier devient celle d'une carte", () => {
   expect(printedText("Jusqu'à la fin, qu'elle attaque.")).toBe("Jusqu’à la fin, qu’elle attaque.");
+});
+
+test("58 : « +1 : » en début de ligne devient un écusson, seulement si la carte a une loyauté", () => {
+  const badge = (text: string) => readCardText(text, { loyalty: true })[0]?.[0]?.[0];
+  for (const [text, shown] of [
+    ["+1 : Piochez une carte.", "+1"],
+    ["-2: Draw.", "−2"],
+    ["−X : Détruisez-la.", "−X"],
+    ["[0] : Dégagez.", "0"],
+  ] as const)
+    expect(badge(text)).toMatchObject({ text: shown, loyalty: true });
+  for (const text of ["Choisissez : piochez.", "{T} : ajoutez {G}.", "1 blessure : rien."])
+    expect(badge(text)?.loyalty).toBeUndefined();
+  expect(readCardText("+1 : Piochez.")[0]?.[0]?.[0]?.loyalty).toBeUndefined();
 });

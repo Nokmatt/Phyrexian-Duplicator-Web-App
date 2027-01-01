@@ -106,3 +106,12 @@ test("refaire une face laisse l'autre comme elle est", () => {
     "wolf",
   ]);
 });
+
+test("58 : le verso dessiné apporte son nom et son coût", () => {
+  const back = { ...EMPTY_SCENE, name: "Loup de la lande" };
+  const drawn = { ...creation, scene: { ...EMPTY_SCENE, cost: "1r" }, back };
+  const [front, other] = creationCard(drawn).faces;
+  expect(front).toMatchObject({ name: creation.name, parts: [{ manaCost: "{1}{R}" }] });
+  expect(other).toMatchObject({ name: "Loup de la lande", parts: [{ manaCost: "" }] });
+  expect(creationCard({ ...drawn, back: EMPTY_SCENE }).faces[1]?.name).toBe(creation.name);
+});

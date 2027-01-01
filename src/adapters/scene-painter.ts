@@ -11,6 +11,7 @@ import {
   artBox,
   artCrop,
   type Box,
+  hasLoyalty,
   readCost,
   SCENE_BOXES,
   SCENE_SIZE,
@@ -124,7 +125,8 @@ export function paintScene(
   const font = (size: number, { weight = 500, italic = false } = {}) => {
     ctx.font = `${italic ? "italic " : ""}${weight} ${size}px "${FONT}"`;
   };
-  const measure: Measure = ({ text, italic, symbol }, size) => {
+  const measure: Measure = ({ text, italic, symbol, loyalty }, size) => {
+    if (loyalty) return size * 1.55;
     if (symbol && assets.get(text.toUpperCase())) return size * 0.86;
     font(size, { italic });
     return ctx.measureText(text).width;
@@ -145,6 +147,32 @@ export function paintScene(
     ctx.beginPath();
     ctx.arc(x + size / 2, y + size / 2, size / 2, 0, 7);
     ctx.stroke();
+  };
+  /** Notre écusson de loyauté : un pavé sombre, pointu du côté où la loyauté va. */
+  const shield = (text: string, x: number, baseline: number, size: number) => {
+    const width = size * 1.45;
+    const top = baseline - size * 0.78;
+    const bottom = baseline + size * 0.16;
+    const tip = size * 0.16;
+    const middle = x + width / 2;
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    if (text.startsWith("+")) ctx.lineTo(middle, top - tip);
+    ctx.lineTo(x + width, top);
+    ctx.lineTo(x + width, bottom);
+    if (text.startsWith("−")) ctx.lineTo(middle, bottom + tip);
+    ctx.lineTo(x, bottom);
+    ctx.closePath();
+    ctx.fillStyle = INK;
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, size * 0.05);
+    ctx.strokeStyle = palette.light;
+    ctx.stroke();
+    font(size * 0.8, { weight: 700 });
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.fillText(text, middle, baseline - size * 0.04);
+    ctx.textAlign = "left";
   };
   /** Un fond de texte. Son opacité ne touche ni son liseré, ni le texte. */
   const panel = (box: Box, radius: number, fill: string, opacity = scene.veil / 100) => {
@@ -257,8 +285,8 @@ export function paintScene(
   );
 
   // Règles, filet, puis texte d'ambiance : un seul corps pour tous.
-  const rules = readCardText(scene.rules);
-  const flavor = readCardText(scene.flavor, true);
+  const rules = readCardText(scene.rules, { loyalty: hasLoyalty(scene) });
+  const flavor = readCardText(scene.flavor, { italic: true });
   let textFits = true;
   if (!isFull || rules.length + flavor.length > 0) panel(text, 10, palette.paper);
   if (rules.length + flavor.length > 0) {
@@ -287,6 +315,10 @@ export function paintScene(
         for (const piece of pieces) {
           const x = text.x + 40 + piece.x;
           const baseline = from + y + size * 0.82;
+          if (piece.loyalty) {
+            shield(piece.text, x, baseline, size);
+            continue;
+          }
           if (piece.symbol && assets.get(piece.text.toUpperCase())) {
             symbol(piece.text, x + size * 0.03, baseline - size * 0.69, size * 0.8);
             continue;
@@ -332,13 +364,16 @@ export function paintScene(
 /** L'image finale, à 600 DPI. */
 export async function renderScene(
   scene: Scene,
-  art: ImageBitmap | null,
+  art: Blob | null,
   labels: Parameters<typeof paintScene>[4],
 ): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = SCENE_SIZE.width;
   canvas.height = SCENE_SIZE.height;
-  paintScene(canvas, scene, art, await loadSceneAssets(scene), labels);
+  const assets = await loadSceneAssets(scene);
+  const bitmap = art && (await createImageBitmap(art));
+  paintScene(canvas, scene, bitmap, assets, labels);
+  bitmap?.close();
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Rendu impossible")))),
   );
