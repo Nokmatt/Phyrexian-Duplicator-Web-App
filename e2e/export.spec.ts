@@ -509,7 +509,9 @@ test("cartes absentes annoncées, sans défaut d'accessibilité ni débordement 
   await prepare(page, "1 Sol Ring\n2 Carte Absente\n1 Opt 2 Island\nhttps://archidekt.com/decks/1");
   await expect(page.getByText("4 cartes introuvables ne seront pas dans le PDF.")).toBeVisible();
   await expect(page.getByText("Opt 2 Island (écris une seule carte par ligne)")).toBeVisible();
-  await expect(page.getByText(/decks\/1 \(colle ce lien dans le champ « Lien d'un deck »/)).toBeVisible();
+  await expect(
+    page.getByText(/decks\/1 \(colle ce lien dans le champ « Lien d'un deck »/),
+  ).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
