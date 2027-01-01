@@ -1,4 +1,4 @@
-import{$t as e,Bt as t,Et as n,Ht as r,It as i,Kt as a,Rt as o,Tt as s,Ut as c,Vt as l,Xt as u,Zt as d,kt as f}from"./index-CSf8bt48.js";var p=e=>new Map(e.replaceAll(`
+import{$t as e,Bt as t,Et as n,Ht as r,It as i,Kt as a,Rt as o,Tt as s,Ut as c,Vt as l,Xt as u,Zt as d,kt as f}from"./index-s9BrzO8V.js";var p=e=>new Map(e.replaceAll(`
 `,``).split(`;`).map(e=>e.split(`=`))),m=p(`Adventure=aventure;Advisor=conseiller;Aetherborn=éthérien;Ajani=Ajani;Alien=extraterrestre;
 Ally=allié;Aminatou=Aminatou;Angel=ange;Antelope=antilope;Ape=grand singe;Arcane=arcane;
 Archer=archer;Archon=archonte;Arlinn=Arlinn;Armadillo=tatou;Artificer=artificier;
