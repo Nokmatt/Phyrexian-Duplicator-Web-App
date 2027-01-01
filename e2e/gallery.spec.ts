@@ -1196,6 +1196,8 @@ test("Exemplaires : Ctrl + Entrée passe à la carte suivante, les choix sont ga
 test("Exemplaires : le bouton « Flous » ne montre que les exemplaires flous, et se désactive", async ({
   page,
 }) => {
+  // Le contraste se mesure sur la couleur finale du bouton, pas pendant son fondu.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await mockScryfall(page);
   // Le début d'un fichier PNG : 745 × 1040 partout, sauf l'édition 2ED, sous 200 DPI.
   await page.route("https://cards.scryfall.io/png/**", (route) => {
