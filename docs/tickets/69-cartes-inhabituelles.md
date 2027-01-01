@@ -8,3 +8,4 @@ Constaté en reprenant dix vraies cartes : saga, aventure, double carte, bataill
 - E2: Une nouvelle présentation, « Texte long », donne au texte la moitié de la carte. Elle se choisit seule quand le texte repris serait minuscule, et se change comme les autres.
 - E3: Le texte repris ne contient plus les repères de mise en page de Scryfall. Un terrain de base n'a pas de texte.
 - E4: Quand le scan français est provisoire, l'illustration vient du même numéro en anglais, si ce scan est net.
+- E5: Les guillemets français et la ponctuation double restent avec leur mot en fin de ligne.

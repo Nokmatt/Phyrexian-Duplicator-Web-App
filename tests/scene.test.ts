@@ -76,7 +76,7 @@ test("55 : la netteté annoncée est celle de l'illustration, pas du dessin", ()
 test("55 : le texte garde ses paragraphes, ses symboles et ses italiques", () => {
   expect(plain("Vol, célérité\n\n{2}{R}, {T} : inflige 2 blessures.")).toEqual([
     ["Vol,", "célérité"],
-    ["{2}{R},", "{T}", ":", "inflige", "2", "blessures."],
+    ["{2}{R},", "{T}\u00a0:", "inflige", "2", "blessures."],
   ]);
   const [words = []] = readCardText("Vol (Elle vole.) *Note* fin {");
   expect(words.map((word) => word[0]?.italic)).toEqual([false, true, true, true, false, false]);
@@ -180,4 +180,16 @@ test("69 : seul un texte long demande ce cadre", () => {
   const short = "Vol\nQuand cette créature arrive, piochez une carte.";
   expect(isLongText({ rules: short, flavor: "Une phrase." })).toBe(false);
   expect(isLongText({ rules: `${short}\n${"mot ".repeat(130)}`, flavor: "" })).toBe(true);
+});
+
+test("69 : guillemets et deux-points restent avec leur mot", () => {
+  const [words] = readCardText("« Vol » et {T} : Ajoutez {C}. » Fin !");
+  expect(
+    words?.map((word) =>
+      word
+        .map(({ text }) => text)
+        .join("")
+        .replaceAll("\u00a0", "_"),
+    ),
+  ).toEqual(["«_Vol_»", "et", "{T}_:", "Ajoutez", "{C}._»", "Fin_!"]);
 });

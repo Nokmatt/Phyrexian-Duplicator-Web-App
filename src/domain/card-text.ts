@@ -15,6 +15,9 @@ export type Measure = (piece: TextPiece, size: number) => number;
 /** L'apostrophe du clavier est droite ; une carte porte la courbe. */
 export const printedText = (text: string) => text.replaceAll("'", "’");
 
+/** En français, guillemets et ponctuation double ne quittent jamais leur mot en fin de ligne. */
+const glued = (text: string) => text.replace(/« +/g, "«\u00a0").replace(/ +(?=[»:;!?])/g, "\u00a0");
+
 /** Interligne, et espace entre deux paragraphes, en proportion du corps. */
 const LINE = 1.08;
 const PARAGRAPH = 0.45;
@@ -33,7 +36,7 @@ export function readCardText(text: string, { italic = false, loyalty = false } =
       const words: TextWord[] = [];
       const [ability = "", cost = ""] =
         (loyalty && /^\[?([+\-−–]?(?:\d{1,2}|X))\]?\s*:\s*/.exec(written)) || [];
-      const line = written.slice(ability.length);
+      const line = glued(written.slice(ability.length));
       if (cost) {
         const shown = cost.replace(/[-–]/, "−");
         words.push([{ text: shown, italic: false, symbol: true, loyalty: true }]);
@@ -45,8 +48,10 @@ export function readCardText(text: string, { italic = false, loyalty = false } =
         if (word.length > 0) words.push(word);
         word = [];
       };
-      for (const [token] of line.matchAll(/\{[^{}\s]{1,8}\}|\s+|[*()]|[^\s*(){}]+|[{}]/g)) {
-        if (/^\s/.test(token)) close();
+      for (const [token] of line.matchAll(
+        /\{[^{}\s]{1,8}\}|[^\S\u00a0]+|[*()]|(?:[^\s*(){}]|\u00a0)+|[{}]/g,
+      )) {
+        if (/^[^\S\u00a0]/.test(token)) close();
         else if (token === "*") isStarred = !isStarred;
         else {
           if (token === "(") depth += 1;
