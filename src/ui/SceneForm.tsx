@@ -228,7 +228,7 @@ export function SceneForm({
 
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const from = drag.current;
-    if (!from) return;
+    if (!from || !canDrag) return;
     const scale = SCENE_SIZE.width / event.currentTarget.clientWidth;
     const dx = (event.clientX - from.x) * scale;
     const dy = (event.clientY - from.y) * scale;
@@ -276,7 +276,7 @@ export function SceneForm({
   const exportCard = async () => {
     try {
       const { images, arts, ...scenes } = await render();
-      const name = scene.name.trim() || texts.types[type];
+      const name = history.present.scene.name.trim() || texts.types[type];
       const typeLine = CREATION_TYPES[type];
       downloadFile(await cardFile({ name, typeLine, ...scenes }, images, arts), `${name}.json`);
       onFileError(false);
@@ -342,7 +342,9 @@ export function SceneForm({
       value={value}
     />
   );
-  const held = scene.layers.find(({ id, isLocked }) => id === layer && !isLocked);
+  const held = scene.layers.find(({ id }) => id === layer);
+  /** Un calque verrouillé reste en place, et l'illustration derrière lui aussi. */
+  const canDrag = held ? !held.isLocked : bitmap !== null;
 
   const dpi = bitmap ? printDpi(artResolution(bitmap, scene)) : null;
   const warnings = [
@@ -361,7 +363,7 @@ export function SceneForm({
 
   return (
     <form
-      className={styles.form}
+      className={styles.editor}
       noValidate
       onKeyDown={onKeyDown}
       onSubmit={(event) => {
@@ -373,11 +375,11 @@ export function SceneForm({
         <canvas
           aria-label={t.preview(scene.name)}
           className={styles.canvas}
-          data-draggable={bitmap || held ? true : undefined}
+          data-draggable={canDrag || undefined}
           height={SCENE_SIZE.height * PREVIEW}
           onPointerCancel={endDrag}
           onPointerDown={(event) => {
-            if (!bitmap && !held) return;
+            if (!canDrag) return;
             event.currentTarget.setPointerCapture(event.pointerId);
             drag.current = { x: event.clientX, y: event.clientY };
           }}
@@ -615,6 +617,8 @@ export function SceneForm({
           {input("artist")}
           {input("stats", type === "planeswalkers" || type === "battles" ? "4" : "3/3")}
         </div>
+      </div>
+      <div className={`${styles.fields} ${styles.extras}`}>
         <LayerPanel
           key={face}
           layers={scene.layers}
@@ -626,6 +630,8 @@ export function SceneForm({
           onSelect={setLayer}
           selected={layer}
         />
+      </div>
+      <div className={styles.fields}>
         <SaveBar
           isBusy={isBusy}
           onKeep={() => void save(false)}

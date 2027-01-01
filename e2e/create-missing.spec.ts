@@ -10,7 +10,7 @@ async function start(page: Page) {
   await page.goto("/");
   await page.getByLabel("Liste de cartes").fill("3 Dragon maison\n2 Autre invention");
   await page.getByRole("button", { name: "Préparer les visuels" }).click();
-  await page.getByRole("button", { name: "Créer Dragon maison dans Incubator" }).click();
+  await page.getByRole("button", { name: "Créer dans Incubator : Dragon maison" }).click();
   await expect(
     page.getByText("Ta carte prendra la place de Dragon maison dans le deck."),
   ).toBeVisible();
@@ -28,9 +28,9 @@ test("61 E1 : une carte introuvable se dessine et prend sa place, avec sa quanti
   await expect(page.getByLabel(/Quantité/).first()).toHaveValue("3");
   // L'autre carte introuvable attend toujours, à sa place.
   await expect(
-    page.getByRole("button", { name: "Créer Autre invention dans Incubator" }),
+    page.getByRole("button", { name: "Créer dans Incubator : Autre invention" }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: /Créer Dragon/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Créer dans Incubator : Dragon/ })).toHaveCount(0);
 });
 
 test("61 E2 : une image toute faite prend aussi la place d'une carte introuvable", async ({

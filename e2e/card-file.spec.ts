@@ -21,6 +21,9 @@ test("59 E1 : une carte exportée se rouvre ailleurs avec tous ses réglages", a
   await field(page, "Texte de règles").fill("Vigilance");
   await page.locator(ART).setInputFiles("tests/fixtures/card.jpg");
   await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
+  // Le verso affiché ne donne pas son nom au fichier.
+  await page.getByRole("button", { name: "Ajouter un verso" }).click();
+  await field(page, "Nom").fill("Loup de la lande");
   const waiting = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exporter" }).click();
   const download = await waiting;

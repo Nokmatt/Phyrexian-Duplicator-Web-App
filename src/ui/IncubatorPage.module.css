@@ -7,6 +7,46 @@
   margin-bottom: 2.5rem;
 }
 
+/* L'éditeur : la carte, les réglages, puis les calques, sur trois colonnes dès que l'écran le permet. */
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4) 2.5rem;
+  align-items: start;
+  margin-bottom: 2.5rem;
+}
+
+@media (min-width: 48rem) {
+  .editor {
+    grid-template-columns: minmax(0, 24rem) minmax(0, 32rem);
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .editor > :first-child {
+    grid-row: 1 / span 3;
+  }
+
+  .editor > :not(:first-child) {
+    grid-column: 2;
+  }
+}
+
+@media (min-width: 76rem) {
+  .editor {
+    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .editor > :first-child,
+  .editor > .extras {
+    grid-row: 1 / span 2;
+  }
+
+  .editor > .extras {
+    grid-column: 3;
+  }
+}
+
 .faces {
   display: flex;
   flex-wrap: wrap;
@@ -280,6 +320,13 @@
   padding: var(--space-3) 0 0;
   border: 0;
   border-top: 1px solid var(--rim);
+}
+
+@media (min-width: 76rem) {
+  .layers {
+    padding-top: 0;
+    border-top: 0;
+  }
 }
 
 .layers > legend {

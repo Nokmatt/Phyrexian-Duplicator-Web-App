@@ -91,6 +91,11 @@ test("60 E3 : une image se pose, passe devant ou derrière, et se déplace à la
   // Verrouillé, il ne bouge plus et ne se retire plus.
   await button(page, "Verrouiller carre").click();
   await expect(button(page, "Retirer")).toBeDisabled();
+  await page.mouse.move(...at(750, 1400));
+  await page.mouse.down();
+  await page.mouse.move(...at(750, 800), { steps: 4 });
+  await page.mouse.up();
+  expect(await isRed(750, 1400)).toBe(true);
   await button(page, "Verrouiller carre").click();
 
   await button(page, "Ajouter un texte").click();
