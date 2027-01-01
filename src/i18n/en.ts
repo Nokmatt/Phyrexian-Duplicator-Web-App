@@ -50,21 +50,29 @@ export const en: Texts = {
     close: "Close",
     commander: (names) => `Commander: ${names}`,
     listChanged: "List changed: prepare the images again.",
-    listHint: "One card per line, in French or English, or a deck link. Example: 4 Sol Ring",
+    listHint: "One card per line, in French or English. Example: 4 Sol Ring",
     openFile: "Open a file",
     openFileHint: "Drop a .txt, .dec, .csv or .mtga file onto the field, or choose one.",
     restorePrevious: "Restore the previous list",
     fileLoaded: "File loaded into the list.",
     link: {
+      field: "Deck link",
+      hint: "Moxfield, Archidekt or EDHREC (average deck of a commander).",
+      read: "Read",
+      readLong: "Read the link",
+      unknown: "This is not the link of a Moxfield, Archidekt or EDHREC deck.",
+      preview:
+        "EDHREC does not let this exact deck be read. Open it, follow the link to its original site and paste that link here, or paste the list below.",
       label: "Reading the deck…",
       reading: (site) => `${site} · reading the deck`,
+      waking: (site) => `${site} · reading the deck, up to a minute for the first link`,
       moxfield:
-        "Moxfield did not give this deck. On Moxfield, open “More”, then “Export”, copy the list and come back to paste it here.",
+        "Moxfield does not let this site read its decks yet. On Moxfield, open “More”, then “Export”, copy the list and come back to paste it here.",
       openMoxfield: "Open the deck on Moxfield",
       paste: "Paste the list",
       errors: {
         helper: (site) =>
-          `A ${site} link can only be read with the local helper, on your PC. Copy the list from the site and paste it here.`,
+          `The server that reads ${site} links cannot be reached. Copy the list from the site and paste it here.`,
         missing: (site) => `${site} cannot find this deck: it is private, empty or deleted.`,
         refused: (site) =>
           `${site} refuses to let this deck be read. Copy the list from the site and paste it here.`,
@@ -123,7 +131,7 @@ export const en: Texts = {
       limitLine: "line over 500 characters",
     },
     misread: {
-      link: "paste the deck link alone, with no other line",
+      link: "paste this link in the “Deck link” field",
       several: "write only one card per line",
     },
     quantityLabel: (name: string) => `Quantity for ${name}`,

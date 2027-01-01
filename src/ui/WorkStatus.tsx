@@ -3,6 +3,7 @@ import { useDeckStore } from "../app/deck-store.ts";
 import { openInTab, usePdfStore } from "../app/pdf-store.ts";
 import { deckProgress } from "../app/printings-queue.ts";
 import { usePrintingsStore } from "../app/printings-store.ts";
+import { isAideRemote } from "../domain/aide-path.ts";
 import type { DeckLink } from "../domain/deck-link.ts";
 import type { Texts } from "../i18n/fr.ts";
 import { useTexts } from "../i18n/language.ts";
@@ -27,7 +28,12 @@ export const SITE_NAMES = { archidekt: "Archidekt", moxfield: "Moxfield", edhrec
 /** La lecture d'un deck par son lien. */
 export function LinkProgress({ site }: { site: DeckLink["site"] }) {
   const texts = useTexts().duplicator.link;
-  return <LoadingBar detail={texts.reading(SITE_NAMES[site])} label={texts.label} />;
+  return (
+    <LoadingBar
+      detail={(isAideRemote && site !== "edhrec" ? texts.waking : texts.reading)(SITE_NAMES[site])}
+      label={texts.label}
+    />
+  );
 }
 
 /** La recherche des cartes de la liste. */

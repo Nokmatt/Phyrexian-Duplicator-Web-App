@@ -1,10 +1,11 @@
 import * as v from "valibot";
-import { aidePath } from "../domain/aide-path.ts";
+import { aidePath, isAideRemote } from "../domain/aide-path.ts";
 import { type DeckLink, type ListedCard, writeDecklist } from "../domain/deck-link.ts";
 import type { DeckSection } from "../domain/decklist.ts";
 import { hasAide } from "./gatherer.ts";
 
-const TIMEOUT_MS = 30_000;
+/** En ligne, l'aide peut dormir : son réveil prend jusqu'à une minute. */
+const TIMEOUT_MS = isAideRemote ? 90_000 : 30_000;
 
 export type DeckLinkReason = "helper" | "missing" | "refused" | "down" | "malformed";
 
@@ -127,7 +128,8 @@ export async function readDeckLink(
   options: { fetch?: typeof fetch; signal?: AbortSignal } = {},
 ): Promise<string> {
   const send = options.fetch ?? fetch;
-  if (link.site !== "edhrec" && !(await hasAide({ fetch: send })))
+  // En ligne, on demande le deck sans détour : une aide endormie peut répondre au deuxième essai.
+  if (link.site !== "edhrec" && !isAideRemote && !(await hasAide({ fetch: send })))
     throw new DeckLinkError("helper");
   const url =
     link.site === "edhrec"

@@ -12,7 +12,7 @@ import type { Card } from "../domain/card.ts";
 import { type CardGroup, cardGroup } from "../domain/card-type.ts";
 import { cardOfCopy, printRuns } from "../domain/copies.ts";
 import { csvToDeckList, readDeckFile } from "../domain/deck-file.ts";
-import { parseDeckLink } from "../domain/deck-link.ts";
+import { isDeckPreview, parseDeckLink } from "../domain/deck-link.ts";
 import { type DeckProblem, misreadLine } from "../domain/decklist.ts";
 import { hasBlurryFace } from "../domain/faces.ts";
 import { NO_FILTERS } from "../domain/printing.ts";
@@ -81,7 +81,9 @@ const READING_LIMIT_MS = 3_000;
 /** `isReading` : le deck gardé revient. Écrire à ce moment mélangerait les deux textes. */
 function DeckForm({ isReading }: { isReading: boolean }) {
   const texts = useTexts().duplicator;
-  const { text, setText, prepare, status, listOpen, reset, linkSite, linkError } = useDeckStore();
+  const { text, setText, prepare, status, listOpen, reset } = useDeckStore();
+  const { link, setLink, readLink, linkSite, linkError } = useDeckStore();
+  const [linkProblem, setLinkProblem] = useState<"unknown" | "preview" | null>(null);
   const { tokenSearch, addTokens } = useDeckStore();
   const hasCards = useDeckStore(({ entries }) => entries.some(({ card }) => card));
   const isChanged = useDeckStore(isListChanged);
@@ -97,16 +99,25 @@ function DeckForm({ isReading }: { isReading: boolean }) {
     setPreviousText(null);
     setFileError(null);
     setFileLoaded(false);
+    setLinkProblem(null);
+  };
+  const openLink = async () => {
+    forgetFile();
+    const deck = parseDeckLink(link);
+    if (!deck) return setLinkProblem(isDeckPreview(link) ? "preview" : "unknown");
+    const before = text;
+    if ((await readLink(deck)) && before.trim() !== "") setPreviousText(before);
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     forgetFile();
-    void prepare(text);
+    // Rien dans la liste : c'est le lien que la personne veut lire.
+    void (text.trim() === "" && link.trim() !== "" ? openLink() : prepare(text));
   };
 
   // Moxfield refuse souvent : la même solution vaut pour tous ses échecs.
   const isMoxfieldRefused = linkError?.site === "moxfield" && linkError.reason !== "missing";
-  const link = isMoxfieldRefused ? parseDeckLink(text) : null;
+  const refused = isMoxfieldRefused ? parseDeckLink(link) : null;
   const pasteList = async () => {
     const pasted = await navigator.clipboard.readText().catch(() => "");
     if (pasted.trim() && !parseDeckLink(pasted)) {
@@ -140,6 +151,67 @@ function DeckForm({ isReading }: { isReading: boolean }) {
 
   return (
     <form className={styles.form} hidden={!listOpen} id="deck-form" onSubmit={submit}>
+      <label className={styles.label} htmlFor="deck-link">
+        {texts.link.field}
+      </label>
+      <div className={styles.linkRow}>
+        <input
+          aria-describedby="deck-link-hint"
+          autoComplete="off"
+          id="deck-link"
+          inputMode="url"
+          maxLength={300}
+          onChange={(event) => {
+            setLinkProblem(null);
+            setLink(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            void openLink();
+          }}
+          placeholder="https://"
+          readOnly={isReading}
+          spellCheck={false}
+          value={link}
+        />
+        <button
+          aria-label={texts.link.readLong}
+          disabled={link.trim() === ""}
+          onClick={() => void openLink()}
+          type="button"
+        >
+          {texts.link.read}
+        </button>
+      </div>
+      <p className={styles.hint} id="deck-link-hint">
+        {texts.link.hint}
+      </p>
+      {linkProblem && (
+        <p className={styles.error} role="alert">
+          {texts.link[linkProblem]}
+        </p>
+      )}
+      {linkSite && <LinkProgress site={linkSite} />}
+      {linkError && (
+        <p className={styles.error} role="alert">
+          {isMoxfieldRefused
+            ? texts.link.moxfield
+            : texts.link.errors[linkError.reason](SITE_NAMES[linkError.site])}
+        </p>
+      )}
+      {isMoxfieldRefused && (
+        <div className={styles.fileRow}>
+          {refused?.site === "moxfield" && (
+            <a href={`https://moxfield.com/decks/${refused.id}`} rel="noreferrer" target="_blank">
+              {texts.link.openMoxfield}
+            </a>
+          )}
+          <button onClick={() => void pasteList()} type="button">
+            {texts.link.paste}
+          </button>
+        </div>
+      )}
       <label className={styles.label} htmlFor="deck-list">
         {texts.listLabel}
       </label>
@@ -152,7 +224,7 @@ function DeckForm({ isReading }: { isReading: boolean }) {
         ref={listField}
         aria-describedby="deck-list-hint"
         readOnly={isReading}
-        rows={12}
+        rows={10}
         spellCheck={false}
         value={text}
         onChange={(event) => setText(event.target.value)}
@@ -177,26 +249,6 @@ function DeckForm({ isReading }: { isReading: boolean }) {
         </p>
       )}
       {fileLoaded && !fileError && <p role="status">{texts.fileLoaded}</p>}
-      {linkSite && <LinkProgress site={linkSite} />}
-      {linkError && (
-        <p className={styles.error} role="alert">
-          {isMoxfieldRefused
-            ? texts.link.moxfield
-            : texts.link.errors[linkError.reason](SITE_NAMES[linkError.site])}
-        </p>
-      )}
-      {isMoxfieldRefused && (
-        <div className={styles.fileRow}>
-          {link?.site === "moxfield" && (
-            <a href={`https://moxfield.com/decks/${link.id}`} rel="noreferrer" target="_blank">
-              {texts.link.openMoxfield}
-            </a>
-          )}
-          <button onClick={() => void pasteList()} type="button">
-            {texts.link.paste}
-          </button>
-        </div>
-      )}
       {/* Un seul bouton rouge à la fois : ici tant que les cartes ne suivent pas la liste. */}
       <div className={styles.commandsRow}>
         <div className={styles.commands}>

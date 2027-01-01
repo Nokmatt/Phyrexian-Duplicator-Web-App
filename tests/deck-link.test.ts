@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DeckLinkError, readDeckLink } from "../src/adapters/deck-links.ts";
-import { type DeckLink, parseDeckLink, writeDecklist } from "../src/domain/deck-link.ts";
+import {
+  type DeckLink,
+  isDeckPreview,
+  parseDeckLink,
+  writeDecklist,
+} from "../src/domain/deck-link.ts";
 import { parseDecklist } from "../src/domain/decklist.ts";
 
 const ARCHIDEKT: DeckLink = { site: "archidekt", id: "42" };
@@ -43,6 +48,13 @@ describe("lien de deck (40)", () => {
     });
   });
 
+  it("111 E3 : un commandant EDHREC et la page de ses decks mènent à son deck moyen", () => {
+    for (const page of ["commanders", "decks"])
+      expect(parseDeckLink(`https://edhrec.com/${page}/atraxa-praetors-voice?x=1`)).toEqual(EDHREC);
+    expect(isDeckPreview("https://edhrec.com/deckpreview/kh0rElJiTJH-Q8qEmDayYw")).toBe(true);
+    expect(isDeckPreview("https://edhrec.com/commanders/atraxa-praetors-voice")).toBe(false);
+  });
+
   it("E1 : une liste, un lien dans une liste ou un autre site ne sont pas des liens de deck", () => {
     for (const text of [
       "",
@@ -52,7 +64,8 @@ describe("lien de deck (40)", () => {
       "https://exemple.fr/?u=https://archidekt.com/decks/42",
       "https://archidekt.com/decks/abc",
       "https://edhrec.com/average-decks/../secret",
-      "https://edhrec.com/commanders/atraxa-praetors-voice",
+      "https://edhrec.com/cards/sol-ring",
+      "https://edhrec.com/deckpreview/kh0rElJiTJH-Q8qEmDayYw",
     ])
       expect(parseDeckLink(text)).toBeNull();
   });
@@ -182,5 +195,28 @@ describe("lien de deck (40)", () => {
         throw new TypeError("coupé");
       }),
     ).toBe("down");
+  });
+
+  it("111 E4 : en ligne, le deck se demande sans détour, et un deuxième essai repart", async () => {
+    vi.stubEnv("VITE_AIDE_URL", "https://aide.exemple.fr");
+    vi.resetModules();
+    try {
+      const { readDeckLink: readOnline } = await import("../src/adapters/deck-links.ts");
+      const calls: string[] = [];
+      const fetch: typeof globalThis.fetch = async (input) => {
+        calls.push(String(input));
+        if (calls.length === 1) throw new TypeError("endormie");
+        return Response.json({
+          boards: { mainboard: { cards: { a: { quantity: 1, card: { name: "Opt" } } } } },
+        });
+      };
+      await expect(readOnline(MOXFIELD, { fetch })).rejects.toMatchObject({ reason: "down" });
+      expect(await readOnline(MOXFIELD, { fetch })).toBe("Deck\n1 Opt");
+      const address = "https://aide.exemple.fr/aide/deck/moxfield/abcDEF_123";
+      expect(calls).toEqual([address, address]);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });

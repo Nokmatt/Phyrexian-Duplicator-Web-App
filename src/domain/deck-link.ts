@@ -29,11 +29,19 @@ export function parseDeckLink(text: string): DeckLink | null {
     return id ? { site: "moxfield", id } : null;
   }
   if (site === "edhrec.com") {
-    const slug = /^\/average-decks\/([a-z0-9-]+(?:\/[a-z0-9-]+){0,3})\/?$/.exec(path)?.[1];
+    // Un commandant, ou la liste de ses decks, mène à son deck moyen.
+    const slug =
+      /^\/(?:average-decks|commanders|decks)\/([a-z0-9-]+(?:\/[a-z0-9-]+){0,3})\/?$/.exec(
+        path,
+      )?.[1];
     return slug ? { site: "edhrec", path: slug } : null;
   }
   return null;
 }
+
+/** Un deck précis vu sur EDHREC : le site demande aux robots de ne pas lire ces pages. */
+export const isDeckPreview = (text: string): boolean =>
+  /^(?:https?:\/\/)?(?:www\.)?edhrec\.com\/deckpreview\//i.test(text.trim());
 
 /** Les titres que `parseDecklist` sait lire, dans l'ordre de l'écran. */
 export const DECK_TITLES: [DeckSection, string][] = [

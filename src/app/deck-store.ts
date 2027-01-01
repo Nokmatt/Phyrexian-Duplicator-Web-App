@@ -65,7 +65,9 @@ type DeckState = {
   searchStep: SearchStep | null;
   /** Lecture de ce qui manque à un ancien deck, de 0 à 1 ; `null` quand il n'y en a pas. */
   infoProgress: number | null;
-  /** Site du deck en cours de lecture, quand la liste est un lien. */
+  /** Le champ du lien, gardé quand on change de page. */
+  link: string;
+  /** Site du deck en cours de lecture. */
   linkSite: DeckLink["site"] | null;
   linkError: { site: DeckLink["site"]; reason: DeckLinkReason } | null;
   /** Recherche des jetons du deck, puis le nombre de jetons ajoutés. */
@@ -94,6 +96,9 @@ type DeckState = {
   deckSetUndo: SavedVisuals[] | null;
   toggleList: () => void;
   setText: (text: string) => void;
+  setLink: (link: string) => void;
+  /** Lit le deck de ce lien, l'écrit dans la liste et la prépare. Faux : la liste n'a pas changé. */
+  readLink: (link: DeckLink) => Promise<boolean>;
   prepare: (text: string) => Promise<void>;
   /** Ajoute à la liste les jetons que créent les cartes du deck, puis la prépare. */
   addTokens: () => Promise<void>;
@@ -388,6 +393,7 @@ export const useDeckStore = create<DeckState>((set) => ({
   searchStep: null,
   infoProgress: null,
   tokenSearch: null,
+  link: "",
   linkSite: null,
   linkError: null,
   preparedText: null,
@@ -409,32 +415,43 @@ export const useDeckStore = create<DeckState>((set) => ({
     set({ text });
     scheduleSave();
   },
-  prepare: async (text): Promise<void> => {
+  setLink: (link) => set({ link, linkError: null }),
+  readLink: async (link): Promise<boolean> => {
     stopReading();
     current = new AbortController();
     const { signal } = current;
-
+    const { site } = link;
+    const before = useDeckStore.getState().text;
+    set({ linkSite: site });
+    let list: string;
+    try {
+      list = await readDeckLink(link, { signal });
+    } catch (error) {
+      if (signal.aborted) return false;
+      // Le lien reste dans son champ, et les cartes déjà prêtes à l'écran.
+      const reason = error instanceof DeckLinkError ? error.reason : "down";
+      set({ linkSite: null, linkError: { site, reason } });
+      return false;
+    }
+    if (signal.aborted) return false;
+    set({ linkSite: null });
+    // La personne a écrit dans la liste pendant la lecture : son texte reste.
+    if (useDeckStore.getState().text !== before) return false;
+    set({ text: list });
+    void useDeckStore.getState().prepare(list);
+    return true;
+  },
+  prepare: async (text): Promise<void> => {
+    // Un lien collé dans la liste passe dans son champ.
     const link = parseDeckLink(text);
     if (link) {
-      const { site } = link;
-      set({ linkSite: site });
-      let list: string;
-      try {
-        list = await readDeckLink(link, { signal });
-      } catch (error) {
-        if (signal.aborted) return;
-        // Le lien reste dans le champ, et les cartes déjà prêtes à l'écran.
-        const reason = error instanceof DeckLinkError ? error.reason : "down";
-        set({ linkSite: null, linkError: { site, reason } });
-        return;
-      }
-      if (signal.aborted) return;
-      set({ linkSite: null });
-      // La personne a écrit autre chose pendant la lecture : son texte reste.
-      if (useDeckStore.getState().text !== text) return;
-      set({ text: list });
-      return useDeckStore.getState().prepare(list);
+      set({ link: text.trim(), text: "" });
+      await useDeckStore.getState().readLink(link);
+      return;
     }
+    stopReading();
+    current = new AbortController();
+    const { signal } = current;
     printingsQueue.stop();
 
     const { entries: lines, problems } = parseDecklist(text);
@@ -668,6 +685,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     settleAll(snapshot.entries);
     set({
       text: snapshot.text,
+      link: "",
       status: snapshot.status,
       preparedText: preparedTextOf(snapshot),
       entries: snapshot.entries,
@@ -750,6 +768,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     void useBackStore.getState().clear();
     set((state) => ({
       text: "",
+      link: "",
       status: "idle",
       searchProgress: 0,
       searchStep: null,

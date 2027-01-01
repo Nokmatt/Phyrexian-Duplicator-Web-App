@@ -35,7 +35,7 @@ type Started = {
 
 async function start(
   handler?: FakeHandler,
-  options: Pick<AideOptions, "pythonApp" | "publicHost"> = {},
+  options: Pick<AideOptions, "pythonApp" | "publicHost" | "moxfieldKey"> = {},
 ): Promise<Started> {
   const dist = await mkdtemp(join(tmpdir(), "aide-dist-"));
   await writeFile(join(dist, "index.html"), "<h1>accueil</h1>");
@@ -729,6 +729,37 @@ test("40 E4+E7 : absence, refus et panne sont transmis sans nouvel essai", async
     try {
       expect((await fetch(`${aide.base}/aide/deck/moxfield/abcDEF_123`)).status).toBe(expected);
       expect(aide.calls).toHaveLength(1);
+    } finally {
+      await aide.close();
+    }
+  }
+});
+
+test("111 E5 : la clé ne part que vers Moxfield, une demande par seconde, et ne revient jamais", async () => {
+  for (const [moxfieldKey, name, value] of [
+    ["Foundry-essai/1", "user-agent", "Foundry-essai/1"],
+    ["X-Cle: secrete", "x-cle", "secrete"],
+    [undefined, "user-agent", "PhyrexianFoundry/1.0"],
+  ] as const) {
+    const sent: Headers[] = [];
+    const aide = await start(
+      (_, init) => {
+        sent.push(new Headers(init?.headers));
+        return Response.json({ cards: [] });
+      },
+      { moxfieldKey },
+    );
+    try {
+      const answer = await fetch(`${aide.base}/aide/deck/moxfield/abcDEF_123`);
+      expect(await answer.text()).toBe('{"cards":[]}');
+      await fetch(`${aide.base}/aide/deck/moxfield/abcDEF_123`);
+      await fetch(`${aide.base}/aide/deck/archidekt/42`);
+      expect(sent.map((headers) => headers.get(name) === value)).toEqual([
+        true,
+        true,
+        moxfieldKey === undefined,
+      ]);
+      expect(aide.waits).toEqual([1000]);
     } finally {
       await aide.close();
     }

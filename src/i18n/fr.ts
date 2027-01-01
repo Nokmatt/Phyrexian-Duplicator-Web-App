@@ -69,8 +69,15 @@ export type Texts = {
     restorePrevious: string;
     fileLoaded: string;
     link: {
+      field: string;
+      hint: string;
+      read: string;
+      readLong: string;
+      unknown: string;
+      preview: string;
       label: string;
       reading: (site: string) => string;
+      waking: (site: string) => string;
       moxfield: string;
       openMoxfield: string;
       paste: string;
@@ -443,22 +450,29 @@ export const fr = {
     close: "Fermer",
     commander: (names: string) => `Commandant : ${names}`,
     listChanged: "Liste modifiée : prépare de nouveau les visuels.",
-    listHint:
-      "Une carte par ligne, en français ou en anglais, ou le lien d'un deck. Exemple : 4 Sol Ring",
+    listHint: "Une carte par ligne, en français ou en anglais. Exemple : 4 Sol Ring",
     openFile: "Ouvrir un fichier",
     openFileHint: "Dépose un fichier .txt, .dec, .csv ou .mtga sur le champ, ou choisis-le.",
     restorePrevious: "Reprendre l'ancienne liste",
     fileLoaded: "Fichier chargé dans la liste.",
     link: {
+      field: "Lien d'un deck",
+      hint: "Moxfield, Archidekt ou EDHREC (deck moyen d'un commandant).",
+      read: "Lire",
+      readLong: "Lire le lien",
+      unknown: "Ce lien n'est pas celui d'un deck Moxfield, Archidekt ou EDHREC.",
+      preview:
+        "EDHREC ne laisse pas lire ce deck précis. Ouvre-le, suis le lien vers son site d'origine et colle ce lien ici, ou colle la liste plus bas.",
       label: "Lecture du deck…",
       reading: (site: string) => `${site} · lecture du deck`,
+      waking: (site: string) => `${site} · lecture du deck, jusqu'à une minute au premier lien`,
       moxfield:
-        "Moxfield n'a pas donné ce deck. Sur Moxfield, ouvre « More », puis « Export », copie la liste et reviens la coller ici.",
+        "Moxfield ne laisse pas encore ce site lire ses decks. Sur Moxfield, ouvre « More », puis « Export », copie la liste et reviens la coller ici.",
       openMoxfield: "Ouvrir le deck sur Moxfield",
       paste: "Coller la liste",
       errors: {
         helper: (site: string) =>
-          `Un lien ${site} se lit seulement avec l'aide locale, sur ton PC. Copie la liste depuis le site et colle-la ici.`,
+          `Le serveur qui lit les liens ${site} n'est pas joignable. Copie la liste depuis le site et colle-la ici.`,
         missing: (site: string) =>
           `${site} ne trouve pas ce deck : il est privé, vide ou supprimé.`,
         refused: (site: string) =>
@@ -520,7 +534,7 @@ export const fr = {
       limitLine: "ligne de plus de 500 caractères",
     },
     misread: {
-      link: "colle le lien du deck seul, sans autre ligne",
+      link: "colle ce lien dans le champ « Lien d'un deck »",
       several: "écris une seule carte par ligne",
     },
     quantityLabel: (name: string) => `Quantité de ${name}`,

@@ -13,7 +13,10 @@ const publicHost = process.env.RENDER_EXTERNAL_HOSTNAME || undefined;
 const { FOUNDRY_PYTHON: python, FOUNDRY_PYTHON_APP: folder } = process.env;
 const pythonApp = python && folder ? { python, folder } : undefined;
 
-const server = createAide({ dist, publicHost, pythonApp });
+/** Donnée par Moxfield et gardée par l'hébergeur. Sans elle, Moxfield refuse, et le site le dit. */
+const moxfieldKey = process.env.MOXFIELD_KEY || undefined;
+
+const server = createAide({ dist, publicHost, pythonApp, moxfieldKey });
 server.listen(listenPort, publicHost ? "0.0.0.0" : "127.0.0.1", () => {
   console.log(`Aide : ${publicHost ? `https://${publicHost}` : `http://127.0.0.1:${listenPort}`}`);
 });

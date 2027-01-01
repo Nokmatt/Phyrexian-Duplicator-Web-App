@@ -450,6 +450,8 @@ test("plan 4, clavier : parcours complet sans souris", async ({ page }) => {
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Replier la liste" })).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Lien d'un deck")).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.getByLabel("Liste de cartes")).toBeFocused();
   await expect(page.getByLabel("Liste de cartes")).toBeEditable();
   await page.keyboard.type("1 Sol Ring");
@@ -459,8 +461,7 @@ test("plan 4, clavier : parcours complet sans souris", async ({ page }) => {
   // La barre est au-dessus de la liste : on y remonte.
   const massicot = page.getByLabel("Massicot (cartes collées)");
   const gap = page.getByLabel("Espace", { exact: true });
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
+  for (let back = 0; back < 3; back += 1) await page.keyboard.press("Shift+Tab");
   await expect(create(page)).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(massicot).toBeFocused();
@@ -508,7 +509,7 @@ test("cartes absentes annoncées, sans défaut d'accessibilité ni débordement 
   await prepare(page, "1 Sol Ring\n2 Carte Absente\n1 Opt 2 Island\nhttps://archidekt.com/decks/1");
   await expect(page.getByText("4 cartes introuvables ne seront pas dans le PDF.")).toBeVisible();
   await expect(page.getByText("Opt 2 Island (écris une seule carte par ligne)")).toBeVisible();
-  await expect(page.getByText(/decks\/1 \(colle le lien du deck seul/)).toBeVisible();
+  await expect(page.getByText(/decks\/1 \(colle ce lien dans le champ « Lien d'un deck »/)).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

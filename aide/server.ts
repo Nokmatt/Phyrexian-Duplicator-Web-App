@@ -11,6 +11,8 @@ export type AideOptions = {
   publicHost?: string | undefined;
   /** Présente sur ce PC, elle lit les decks Moxfield. Jamais utilisée quand le site est en ligne. */
   pythonApp?: PythonApp | undefined;
+  /** Donnée par Moxfield, jamais écrite dans le dépôt : elle ne part que vers Moxfield. */
+  moxfieldKey?: string | undefined;
   fetch?: typeof fetch;
   wait?: (ms: number) => Promise<void>;
   now?: () => number;
@@ -51,6 +53,15 @@ const DECKS = [
   },
 ];
 const DECK_TIMEOUT_MS = 20_000;
+/** Avec une clé, une demande par seconde au plus. */
+const MOXFIELD_INTERVAL_MS = 1000;
+/** « Nom: valeur » est un en-tête à part. Sinon, la clé est le nom que Moxfield a donné au site. */
+function keyHeaders(key: string | undefined): Record<string, string> {
+  const value = key?.trim();
+  if (!value) return {};
+  const [, name, rest] = /^([A-Za-z][A-Za-z0-9-]*): +(.+)$/.exec(value) ?? [];
+  return name && rest ? { [name]: rest } : { "User-Agent": value };
+}
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -245,14 +256,31 @@ export function createAide(options: AideOptions): import("node:http").Server {
   }
 
   /** Un seul essai : si le site refuse la lecture, ce refus est transmis, jamais contourné. */
-  async function fetchDeck(url: string): Promise<{ status: number; body: unknown }> {
+  async function fetchDeck(
+    url: string,
+    headers: Record<string, string> = {},
+  ): Promise<{ status: number; body: unknown }> {
     const response = await fetchImpl(url, {
-      headers: { "User-Agent": "PhyrexianFoundry/1.0", Accept: "application/json" },
+      headers: { "User-Agent": "PhyrexianFoundry/1.0", Accept: "application/json", ...headers },
       redirect: "error",
       signal: AbortSignal.timeout(DECK_TIMEOUT_MS),
     });
     const { status } = response;
     return { status, body: status === 200 ? await response.json() : null };
+  }
+
+  let moxfieldTurn: Promise<unknown> = Promise.resolve();
+  let lastMoxfield = Number.NEGATIVE_INFINITY;
+  /** Les demandes à Moxfield partent l'une après l'autre. */
+  function fetchMoxfield(url: string): Promise<{ status: number; body: unknown }> {
+    const turn = moxfieldTurn.then(async () => {
+      const spacing = MOXFIELD_INTERVAL_MS - (now() - lastMoxfield);
+      if (spacing > 0) await wait(spacing);
+      lastMoxfield = now();
+      return fetchDeck(url, keyHeaders(options.moxfieldKey));
+    });
+    moxfieldTurn = turn.catch(() => undefined);
+    return turn;
   }
 
   async function sendDeck(
@@ -410,7 +438,9 @@ export function createAide(options: AideOptions): import("node:http").Server {
         await sendDeck(res, () =>
           isMoxfield && pythonApp && !options.publicHost
             ? readMoxfieldDeck(pythonApp, deck.id)
-            : fetchDeck(deck.url),
+            : isMoxfield
+              ? fetchMoxfield(deck.url)
+              : fetchDeck(deck.url),
         );
         return;
       }

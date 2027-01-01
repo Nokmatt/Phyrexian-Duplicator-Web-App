@@ -70,6 +70,8 @@ async function mockScryfall(page: Page, { status = 200, delay = 0 } = {}) {
 }
 
 const list = (page: Page) => page.getByLabel("Liste de cartes");
+const linkField = (page: Page) => page.getByLabel("Lien d'un deck");
+const readLink = (page: Page) => page.getByRole("button", { name: "Lire le lien" });
 const button = (page: Page) => page.getByRole("button", { name: "Préparer les visuels" });
 const status = (page: Page) => page.getByRole("status");
 
@@ -214,6 +216,9 @@ test("tout se fait au clavier, avec un focus visible", async ({ page }) => {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  // Le lien vient d'abord ; son bouton, éteint tant qu'il est vide, se passe.
+  await expect(linkField(page)).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(list(page)).toBeFocused();
   // Le champ s'ouvre à l'écriture une fois le deck gardé relu.
@@ -596,6 +601,38 @@ test("40 E1+E3 : un lien EDHREC remplit la liste, puis prépare les cartes", asy
   await expect(status(page)).toHaveText("3 cartes prêtes");
 });
 
+test("111 : le lien a son champ, l'ancienne liste se reprend, un lien inconnu se dit", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  const asked: string[] = [];
+  await page.route("https://json.edhrec.com/**", (route) => {
+    asked.push(new URL(route.request().url()).pathname);
+    return route.fulfill({
+      json: { deck: { commander: ["Atraxa"], cards: { Artifact: [["Sol Ring", 2]] } } },
+    });
+  });
+  await prepare(page, "4 Sol Ring");
+  await expect(status(page)).toHaveText("4 cartes prêtes");
+  await expect(readLink(page)).toBeDisabled();
+  for (const [link, message] of [
+    ["https://exemple.fr/deck", "Ce lien n'est pas celui d'un deck"],
+    ["https://edhrec.com/deckpreview/abc", "EDHREC ne laisse pas lire ce deck précis"],
+  ] as const) {
+    await linkField(page).fill(link);
+    await readLink(page).click();
+    await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible();
+  }
+  await linkField(page).fill("https://edhrec.com/commanders/atraxa");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await linkField(page).press("Enter");
+  await expect(list(page)).toHaveValue("Commander\n1 Atraxa\n\nDeck\n2 Sol Ring");
+  await expect(status(page)).toHaveText("3 cartes prêtes");
+  expect(asked).toEqual(["/pages/average-decks/atraxa.json"]);
+  await page.getByRole("button", { name: "Reprendre l'ancienne liste" }).click();
+  await expect(list(page)).toHaveValue("4 Sol Ring");
+});
+
 test("40 E4+E5+E7 : un lien non lu reste dans le champ, et les cartes prêtes aussi", async ({
   page,
 }) => {
@@ -604,13 +641,17 @@ test("40 E4+E5+E7 : un lien non lu reste dans le champ, et les cartes prêtes au
   await prepare(page, "4 Sol Ring");
   await expect(status(page)).toHaveText("4 cartes prêtes");
   for (const [link, message] of [
-    ["https://archidekt.com/decks/42", "Un lien Archidekt se lit seulement avec l'aide locale"],
+    [
+      "https://archidekt.com/decks/42",
+      "Le serveur qui lit les liens Archidekt n'est pas joignable",
+    ],
     ["https://moxfield.com/decks/abcDEF_123", "Sur Moxfield, ouvre « More », puis « Export »"],
   ] as const) {
-    await list(page).fill(link);
-    await button(page).click();
+    await linkField(page).fill(link);
+    await readLink(page).click();
     await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible();
-    await expect(list(page)).toHaveValue(link);
+    await expect(linkField(page)).toHaveValue(link);
+    await expect(list(page)).toHaveValue("4 Sol Ring");
     await expect(page.getByRole("img", { name: "Sol Ring" })).toBeVisible();
   }
 });
@@ -631,8 +672,8 @@ test("52 : après un refus de Moxfield, la liste copiée se colle et se prépare
     route.fulfill({ status: 403, json: { erreur: "refus" } }),
   );
   await page.goto("/");
-  await list(page).fill("https://moxfield.com/decks/abcDEF_123");
-  await button(page).click();
+  await linkField(page).fill("https://moxfield.com/decks/abcDEF_123");
+  await readLink(page).click();
   await expect(page.getByRole("link", { name: "Ouvrir le deck sur Moxfield" })).toHaveAttribute(
     "href",
     "https://moxfield.com/decks/abcDEF_123",
