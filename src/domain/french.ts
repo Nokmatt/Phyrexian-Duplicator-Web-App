@@ -21,7 +21,20 @@ const ADJECTIVES: Record<string, Record<Gender, string>> = {
   Legendary: { m: "légendaire", f: "légendaire" },
 };
 
-/** « Legendary Creature — Human Ninja » devient « Créature légendaire — humain et ninja ». */
+/** Les terrains d'Urza sont les seuls sous-types de deux mots qui changent d'ordre. */
+const URZA: [RegExp, string][] = [
+  [/Urza.s Mine/, "mine d'Urza"],
+  [/Urza.s Power-Plant/, "centrale énergétique d'Urza"],
+  [/Urza.s Tower/, "tour d'Urza"],
+];
+
+/** Une carte française imprimée porte « : », même quand Scryfall écrit « — ». */
+export const printedFrenchTypeLine = (line: string) => line.replace(/\s+[—–]\s+/, " : ");
+
+/**
+ * « Legendary Creature — Human Ninja » devient « Créature légendaire : humain et ninja »,
+ * et « Token Creature — Angel », « Créature-jeton : ange », comme sur les vraies cartes.
+ */
 export function frenchTypeLine(line: string): string {
   const [left = "", right = ""] = line.split(/\s+[—–-]\s+/);
   const wanted = left.trim().split(/\s+/);
@@ -30,19 +43,20 @@ export function frenchTypeLine(line: string): string {
   const known = new Set([...found.map(([type]) => type), ...Object.keys(ADJECTIVES), "Token"]);
   // Un type que le lexique ne connaît pas : la ligne reste comme elle est.
   if (!main || wanted.some((word) => !known.has(word))) return line;
-  const noun = [main[1], ...others.map(([, name]) => name.toLowerCase())].join("-");
+  const names = [main[1], ...others.map(([, name]) => name.toLowerCase())];
+  const noun = [...names, ...(wanted.includes("Token") ? ["jeton"] : [])].join("-");
   const adjectives = Object.keys(ADJECTIVES)
     .filter((word) => wanted.includes(word))
     .map((word) => ` ${ADJECTIVES[word]?.[main[2]]}`);
-  const isToken = wanted.includes("Token");
-  const lower = noun.toLowerCase();
-  const kind = isToken ? `Jeton ${/^[aeé]/.test(lower) ? "d'" : "de "}${lower}` : noun;
-  const subtypes = right
-    .replace("Time Lord", "Time_Lord")
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => SUBTYPES.get(word) ?? word.replace("Time_Lord", "time lord"));
-  return `${kind}${adjectives.join("")}${subtypes.length ? ` — ${subtypes.join(" et ")}` : ""}`;
+  const urza = URZA.find(([pattern]) => pattern.test(right))?.[1];
+  const subtypes = urza
+    ? [urza]
+    : right
+        .replace("Time Lord", "Time_Lord")
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((word) => SUBTYPES.get(word) ?? word.replace("Time_Lord", "time lord"));
+  return `${noun}${adjectives.join("")}${subtypes.length ? ` : ${subtypes.join(" et ")}` : ""}`;
 }
 
 /** Ce qui suit le nom d'une capacité : « 2 », « {1}{W} ». */

@@ -20,15 +20,19 @@ const card = (more: object = {}) => ({ name: "", typeText: "", rules: "", flavor
 describe("93 : le lexique", () => {
   it("écrit les lignes de type comme les cartes imprimées", () => {
     const lines = {
-      "Legendary Creature — Human Ninja": "Créature légendaire — humain et ninja",
-      "Artifact Creature — Golem": "Créature-artefact — golem",
-      "Basic Snow Land — Forest": "Terrain neigeux de base — forêt",
+      "Legendary Creature — Human Ninja": "Créature légendaire : humain et ninja",
+      "Artifact Creature — Golem": "Créature-artefact : golem",
+      "Basic Snow Land — Forest": "Terrain neigeux de base : forêt",
       "Legendary Snow Creature — Time Lord Doctor":
-        "Créature neigeuse légendaire — time lord et docteur",
-      "Legendary Planeswalker — Ugin": "Planeswalker légendaire — Ugin",
-      "Token Artifact — Treasure": "Jeton d'artefact — trésor",
+        "Créature neigeuse légendaire : time lord et docteur",
+      "Legendary Planeswalker — Ugin": "Planeswalker légendaire : Ugin",
+      "Token Artifact — Treasure": "Artefact-jeton : trésor",
+      "Token Artifact Creature — Construct": "Créature-artefact-jeton : construction",
+      "Token Land Creature — Forest Dryad": "Créature-terrain-jeton : forêt et dryade",
+      "Land — Urza's Power-Plant": "Terrain : centrale énergétique d'Urza",
+      "Artifact — Spacecraft": "Artefact : vaisseau spatial",
       Instant: "Éphémère",
-      "Creature — Blorb": "Créature — Blorb",
+      "Creature — Blorb": "Créature : Blorb",
       "Carte inventée": "Carte inventée",
     };
     for (const [english, french] of Object.entries(lines))

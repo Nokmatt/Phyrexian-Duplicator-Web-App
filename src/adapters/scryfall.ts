@@ -22,7 +22,14 @@ export type CardLookupResult = {
 export type LookupResult = { results: CardLookupResult[] };
 /** Le verrou partagé entre onglets, injectable pour les tests. */
 export type LockManagerLike = {
-  request: (name: string, callback: () => Promise<void> | void) => Promise<unknown>;
+  request: {
+    (name: string, callback: () => Promise<void> | void): Promise<unknown>;
+    (
+      name: string,
+      options: { steal: true },
+      callback: () => Promise<void> | void,
+    ): Promise<unknown>;
+  };
 };
 /** Le stockage partagé entre onglets, injectable pour les tests. */
 export type StorageLike = {
@@ -312,6 +319,8 @@ export function toCard(raw: unknown): ValidCard | null {
 
 const STORAGE_KEY = "phyrexian-foundry:scryfall-next";
 const NETWORK_RETRY_MS = [1_000, 3_000];
+/** Un tour dure 550 ms au plus. Sans mouvement pendant ce temps, la page qui le tient est endormie. */
+const STUCK_MS = 3_000;
 
 /** `Retry-After` en secondes entières. Absent ou illisible, il vaut 30 s. */
 const retryAfterMs = (response: Response): number => {
@@ -322,7 +331,10 @@ const retryAfterMs = (response: Response): number => {
 };
 
 /** Délai partagé par tous les clients qui utilisent le même `fetch` : une requête toutes les 550 ms pour tout le site. */
-const rateGates = new Map<typeof fetch, { nextAt: number; chain: Promise<void> }>();
+const rateGates = new Map<
+  typeof fetch,
+  { nextAt: number; chain: Promise<void>; isStealing: boolean }
+>();
 
 /** Fait les requêtes l'une après l'autre, avec les pauses demandées. Un 404 rend une liste vide. */
 export function createClient(options: LookupOptions) {
@@ -348,7 +360,7 @@ export function createClient(options: LookupOptions) {
   const gate = (() => {
     const existing = rateGates.get(send);
     if (existing) return existing;
-    const created = { nextAt: 0, chain: Promise.resolve() };
+    const created = { nextAt: 0, chain: Promise.resolve(), isStealing: false };
     rateGates.set(send, created);
     return created;
   })();
@@ -373,53 +385,69 @@ export function createClient(options: LookupOptions) {
     });
   };
 
-  const acquireShared = async (): Promise<void> => {
-    signal?.throwIfAborted();
-    // Tout se passe dans le rappel : le verrou se rend quand il finit,
-    // la réponse n'est jamais attendue dedans.
-    const granted = Promise.resolve(
-      locks?.request("scryfall", async () => {
-        signal?.throwIfAborted();
+  /** L'heure gardée par le site. Illisible ou refusée : 0. */
+  const storedAt = (): number => {
+    try {
+      return Number(storage?.getItem(STORAGE_KEY)) || 0;
+    } catch {
+      return 0;
+    }
+  };
+
+  const acquireShared = (): Promise<void> =>
+    new Promise<void>((resolve, reject) => {
+      signal?.throwIfAborted();
+      let isOver = false;
+      let watch: ReturnType<typeof setInterval> | undefined;
+      const onAbort = () => finish(() => reject(signal?.reason));
+      const finish = (end: () => void) => {
+        isOver = true;
+        clearInterval(watch);
+        signal?.removeEventListener("abort", onAbort);
+        end();
+      };
+      // Arrêt pendant l'attente du verrou : on rejette aussitôt, et le tour, quand il vient, passe.
+      signal?.addEventListener("abort", onAbort, { once: true });
+      // Tout se passe dans le rappel : le verrou se rend quand il finit,
+      // la réponse n'est jamais attendue dedans.
+      const turn = async () => {
+        if (isOver) return;
+        clearInterval(watch);
         // L'heure gardée en mémoire tient la pause de cet onglet si le stockage refuse.
-        let nextAt = gate.nextAt;
-        try {
-          const raw = storage?.getItem(STORAGE_KEY);
-          const parsed = raw === null || raw === undefined ? Number.NaN : Number(raw);
-          if (Number.isFinite(parsed)) nextAt = Math.max(nextAt, parsed);
-        } catch {
-          // Stockage refusé en lecture : reste l'heure de cet onglet.
-        }
         // Une pause entière, comme dans la file locale : Scryfall souffle aussi après sa réponse.
-        if (nextAt > Date.now()) await waitAbortable(PAUSE_MS);
+        if (Math.max(gate.nextAt, storedAt()) > Date.now()) await waitAbortable(PAUSE_MS);
         gate.nextAt = Date.now() + PAUSE_MS;
         try {
           storage?.setItem(STORAGE_KEY, String(gate.nextAt));
         } catch {
           // Stockage plein ou refusé : la demande part quand même.
         }
-      }),
-    );
-    if (!signal) {
-      await granted;
-      return;
-    }
-    // Arrêt pendant l'attente du verrou : on rejette aussitôt ; le rappel,
-    // quand il viendra, tombe sur `throwIfAborted` et ne fait rien.
-    await new Promise<void>((resolve, reject) => {
-      const onAbort = () => reject(signal.reason);
-      signal.addEventListener("abort", onAbort, { once: true });
-      granted.then(
-        () => {
-          signal.removeEventListener("abort", onAbort);
-          resolve();
-        },
-        (error) => {
-          signal.removeEventListener("abort", onAbort);
-          reject(error);
-        },
-      );
+      };
+      // Un verrou repris par une autre page rejette aussi : la demande part quand même.
+      const pass = () => finish(resolve);
+      locks?.request("scryfall", turn).then(pass, pass);
+
+      // Un onglet endormi, ou une page rechargée dans Safari, peut garder le verrou sans fin.
+      const mark = () => `${gate.nextAt} ${storedAt()}`;
+      let seen = mark();
+      let since = Date.now();
+      if (isOver) return;
+      watch = setInterval(() => {
+        const now = mark();
+        if (now !== seen) {
+          seen = now;
+          since = Date.now();
+        }
+        // Une seule reprise à la fois : les autres demandes de cet onglet suivent leur tour.
+        if (Date.now() - since < STUCK_MS || gate.isStealing) return;
+        gate.isStealing = true;
+        const done = () => {
+          gate.isStealing = false;
+          pass();
+        };
+        locks?.request("scryfall", { steal: true }, turn).then(done, done);
+      }, 500);
     });
-  };
 
   const acquireLocal = (skipWait: boolean): Promise<void> => {
     const slot = gate.chain.then(async () => {

@@ -1016,20 +1016,39 @@ describe("findCards", () => {
 });
 
 describe("Ticket 53 : file globale multi-onglets", () => {
-  /** Faux verrou exclusif : les rappels passent l'un après l'autre, dans l'ordre. */
-  function fakeLocks() {
-    let chain: Promise<void> = Promise.resolve();
+  type Turn = () => Promise<void> | void;
+  /** Faux verrou exclusif : un rappel à la fois, dans l'ordre. `isHeld` : une page endormie le garde. */
+  function fakeLocks(isHeld = false) {
     const names: string[] = [];
+    const steals: string[] = [];
+    const queue: (() => Promise<void>)[] = [];
+    let isBusy = isHeld;
+    const next = () => {
+      const run = isBusy ? undefined : queue.shift();
+      if (!run) return;
+      isBusy = true;
+      void run().finally(() => {
+        isBusy = false;
+        next();
+      });
+    };
     return {
       names,
-      request: async (name: string, callback: () => Promise<void> | void): Promise<void> => {
-        names.push(name);
-        const run = chain.then(async () => {
-          await callback();
-        });
-        chain = run.catch(() => undefined);
-        await run;
-      },
+      steals,
+      request: (name: string, options: Turn | { steal: true }, callback?: Turn) =>
+        new Promise<void>((resolve, reject) => {
+          const turn = typeof options === "function" ? options : callback;
+          const run = async () => turn?.();
+          const entry = () => run().then(resolve, reject);
+          names.push(name);
+          if (typeof options === "function") queue.push(entry);
+          else {
+            steals.push(name);
+            isBusy = false;
+            queue.unshift(entry);
+          }
+          next();
+        }),
     };
   }
   /** Faux stockage partagé : une carte mémoire, lisible par tous les clients. */
@@ -1163,6 +1182,27 @@ describe("Ticket 53 : file globale multi-onglets", () => {
     );
     expect(serverError.fetch).toHaveBeenCalledTimes(1);
     expect(serverError.waits()).toEqual([]);
+  });
+
+  it("98 : un verrou gardé sans fin par une page endormie est repris, un tour après l'autre", async () => {
+    vi.useFakeTimers();
+    try {
+      const locks = fakeLocks(true);
+      const api = fakeScryfall(list(rawCard("Sol Ring")), list(rawCard("Island")));
+      const client = createClient({ ...api, locks, storage: fakeStorage() });
+      const both = Promise.all([
+        client("https://api.scryfall.com/cards/named?exact=Sol%20Ring"),
+        client("https://api.scryfall.com/cards/named?exact=Island"),
+      ]);
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(api.fetch).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(8_000);
+      await both;
+      expect(api.fetch).toHaveBeenCalledTimes(2);
+      expect(locks.steals).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("E5 : un arrêt pendant la pause libère la place et garde son erreur", async () => {

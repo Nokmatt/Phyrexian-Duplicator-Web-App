@@ -308,6 +308,8 @@ test("un deck déjà enregistré retrouve ses filtres, ses images floues et ses 
         };
       }),
   );
+  // La page qui se ferme a fini de lire la carte, puis ses éditions : rien ne part plus d'elle.
+  await expect.poll(() => counter.requests).toBe(2);
   counter.requests = 0;
   await page.reload();
   await expect(filter).toBeVisible();

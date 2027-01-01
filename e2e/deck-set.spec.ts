@@ -218,3 +218,28 @@ test("86 : « Tout au hasard » change chaque exemplaire, garde les choix, et se
   await undo(page).click();
   await expect.poll(() => visuals(page)).toEqual(BEFORE);
 });
+
+test("98 : une page endormie qui garde le tour de Scryfall ne bloque pas les autres", async ({
+  page,
+  context,
+}) => {
+  await mock(page);
+  await prepare(page, "1 Alpha\n1 Beta");
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  const asleep = await context.newPage();
+  await asleep.goto("/");
+  await asleep.evaluate(
+    () =>
+      new Promise<void>((held) => {
+        void navigator.locks.request("scryfall", () => {
+          held();
+          return new Promise(() => {});
+        });
+      }),
+  );
+  await page.reload();
+  await opener(page).click();
+  await expect(panel(page).getByRole("button", { name: /^Extension/ })).toBeVisible({
+    timeout: 9000,
+  });
+});
