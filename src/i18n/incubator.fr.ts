@@ -135,6 +135,7 @@ export type IncubatorTexts = {
       longText: string;
       shortText: string;
       column: string;
+      token: string;
       fullArt: string;
     };
     color: string;
@@ -428,6 +429,7 @@ export const incubatorFr: IncubatorTexts = {
       longText: "Texte long",
       shortText: "Peu de texte",
       column: "En colonne",
+      token: "Jeton",
       fullArt: "Grande illustration",
     },
     color: "Couleur",

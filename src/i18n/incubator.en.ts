@@ -173,6 +173,7 @@ export const incubatorEn: IncubatorTexts = {
       longText: "Long text",
       shortText: "Little text",
       column: "Column",
+      token: "Token",
       fullArt: "Large illustration",
     },
     color: "Color",

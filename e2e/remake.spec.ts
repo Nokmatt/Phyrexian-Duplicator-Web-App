@@ -471,3 +471,34 @@ test("96 E1+E3+E4 : une carte sans bord reprend l'illustration entière, et gard
   await edge.click();
   await expect.poll(drawn).not.toBe(plain);
 });
+
+test("97 E1+E2+E3 : un jeton, une saga et un terrain de base ont leur vrai dessin", async ({
+  page,
+}) => {
+  await mock(page);
+  await page.goto("/incubator");
+  await page.getByLabel("Partir d'une carte existante").fill("Treasure");
+  await page.getByRole("button", { name: "Reprendre" }).click();
+  await expect(field(page, "Nom")).toHaveValue("Treasure");
+  await expect(page.getByRole("radio", { name: "Jeton", exact: true })).toBeChecked();
+
+  const canvas = page.getByRole("img", { name: /^Aperçu/ });
+  const drawn = () => canvas.evaluate((each) => (each as HTMLCanvasElement).toDataURL());
+  // Le même texte, avec et sans chapitre : seul le premier prend les hexagones.
+  await page.getByRole("radio", { name: "En colonne" }).check();
+  await field(page, "Texte de règles").fill("Piochez une carte.");
+  await expect(field(page, "Texte de règles")).toHaveValue("Piochez une carte.");
+  await page.waitForTimeout(300);
+  const column = await drawn();
+  await field(page, "Texte de règles").fill("I — Piochez une carte.");
+  await expect.poll(drawn).not.toBe(column);
+
+  await page.getByRole("radio", { name: "Avec cadre" }).check();
+  await field(page, "Texte de règles").fill("");
+  await field(page, "Ligne de type").fill("Terrain : forêt");
+  await page.waitForTimeout(300);
+  const land = await drawn();
+  await field(page, "Ligne de type").fill("Terrain de base : forêt");
+  await page.getByRole("button", { name: "Texte", exact: true }).first().waitFor();
+  await expect.poll(drawn).not.toBe(land);
+});

@@ -4,7 +4,9 @@ import { CREATION_TYPES, type CreationType } from "../domain/creation.ts";
 import { WHITE_BORDER } from "../domain/dress.ts";
 import { isDoubleFaced } from "../domain/faces.ts";
 import {
+  basicSymbol,
   EMPTY_SCENE,
+  hasText,
   isLongText,
   isShortText,
   isWalker,
@@ -34,9 +36,14 @@ async function readSide(
     const text = (written as Partial<Record<typeof key, string | undefined>>)[key];
     if (text) scene[key] = text.slice(0, SCENE_LIMITS[key]);
   }
-  if (cardGroup(card.typeLine) === "lands") scene.color = "land";
+  // Un terrain enchantement ou artefact garde la pierre des terrains.
+  if (/\bland\b/i.test(card.typeLine ?? "") && cardGroup(card.typeLine) !== "creatures")
+    scene.color = "land";
   if (details?.isTall) scene.layout = "column";
-  else if (!scene.rules && !scene.flavor && details) scene.layout = "shortText";
+  else if (cardGroup(card.typeLine) === "tokens" && (details?.look?.era ?? "2015") === "2015")
+    scene.layout = "token";
+  else if (basicSymbol(scene)) scene.layout = "framed";
+  else if (!hasText(scene) && details) scene.layout = "shortText";
   else if (cardGroup(card.typeLine) === "tokens" && isShortText(scene)) scene.layout = "shortText";
   // Une vraie carte garde son cadre et réduit son texte : il ne s'agrandit que si rien d'autre ne tient.
   else if (isLongText(scene) && !(await fitsFrame(scene))) {
@@ -56,7 +63,8 @@ async function readSide(
     scene.hasStamp = look.hasStamp;
     if (look.isWhite) scene.parts = { border: { color: WHITE_BORDER } };
     if (!hasMark(look.set)) scene.parts = { ...scene.parts, symbol: { isRemoved: true } };
-    if (look.isFull) scene.layout = "fullArt";
+    // Les jetons récents sont déjà à pleine illustration.
+    if (look.isFull && scene.layout !== "token") scene.layout = "fullArt";
     scene.isBorderless = look.isBorderless;
   }
   return {

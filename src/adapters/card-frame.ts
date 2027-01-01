@@ -1,13 +1,17 @@
 import { isPresent, type Part, partEra, partStyle, STAMP_BOX } from "../domain/parts.ts";
 import {
   type Box,
+  basicSymbol,
   hasText,
+  isDarkPart,
   isOldEra,
+  isOverArt,
   isWalker,
   landColors,
   SCENE_SIZE,
   type Scene,
   type SceneColor,
+  sagaChapters,
   sceneBoxes,
   sceneColor,
   splitColors,
@@ -35,6 +39,15 @@ export const FRAME_PARTS = [
 ] as const satisfies readonly Part[];
 export type FramePart = (typeof FRAME_PARTS)[number];
 
+/** Le fond des terrains de base, bien plus teinté que celui des autres cartes. */
+const BASIC_PAPER: Partial<Record<SceneColor, string>> = {
+  white: "#f3e4c0",
+  blue: "#b1c8e8",
+  black: "#b3adb2",
+  red: "#eda189",
+  green: "#bbd5c5",
+};
+
 type Colors = {
   /** La matière du cadre et des bandeaux. */
   main: Material;
@@ -50,10 +63,14 @@ function colorsOf(scene: Scene, part: FramePart): Colors {
   if (color !== "custom") {
     const land = landColors(scene);
     if (land) {
+      const isBasic = basicSymbol(scene) !== null;
       // Le cadre reste de pierre ; le filet et le papier prennent les couleurs produites, plus soutenues.
       const half = (each: SceneColor): Material => {
         const { paper, line } = MATERIALS[each];
-        return { ...MATERIALS[each], paper: mixed(paper, line, 0.26) };
+        return {
+          ...MATERIALS[each],
+          paper: (isBasic && BASIC_PAPER[each]) || mixed(paper, line, 0.26),
+        };
       };
       return {
         main: isOld ? oldMaterial("land") : MATERIALS.land,
@@ -219,7 +236,8 @@ function sheet(width: number): [HTMLCanvasElement, CanvasRenderingContext2D, num
 /** Un seul élément, sur une feuille transparente au format de la carte. */
 function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSource | null) {
   const boxes = sceneBoxes(scene);
-  const isFull = scene.layout === "fullArt";
+  const isFull = isOverArt(scene);
+  const isDark = isDarkPart(scene, part);
   const { main, halves } = colorsOf(scene, part);
   const [canvas, above, scale] = sheet(width);
   const below = above;
@@ -437,13 +455,14 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   }
 
   // La matière ne fait que teinter le papier, sauf si la personne baisse le voile.
-  const veil = isFull ? scene.veil / 100 : 1 - (1 - scene.veil / 100) ** 1.35;
+  const veil = isDark ? scene.veil / 100 : 1 - (1 - scene.veil / 100) ** 1.35;
   /** Un fond de texte : la matière du cadre, voilée de clair ; sur une grande illustration, de sombre. */
+  const shade = mixed(main.low, "#0e0d11", 0.8);
   const surface = (path: Path2D, fill: string | CanvasGradient, grain = 0.42) => {
     if (!isFull) lay(above, path);
     above.save();
     above.globalAlpha = veil;
-    above.fillStyle = isFull ? mixed(main.low, "#0e0d11", 0.8) : fill;
+    above.fillStyle = isDark ? shade : fill;
     above.fill(path);
     above.restore();
     if (isFull) return;
@@ -468,8 +487,19 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
       above.stroke(bar(box, 4));
       above.restore();
     }
-    surface(shape, isCustomPair ? tone(above, "bar") : main.bar, 0.16);
-    const glow = isFull ? "rgb(255 255 255 / 45%)" : "rgb(255 255 255 / 95%)";
+    surface(shape, isCustomPair || scene.color === "land" ? tone(above, "bar") : main.bar, 0.16);
+    if (isDark && scene.layout === "token") {
+      // Le bandeau d'un jeton : sa couleur aux deux bouts, le noir au milieu.
+      const ends = mixed(halves?.[0].line ?? main.line, "#0e0d11", 0.3);
+      const fill = above.createLinearGradient(box.x, 0, box.x + box.width, 0);
+      fill.addColorStop(0, ends);
+      fill.addColorStop(0.34, "#14130f");
+      fill.addColorStop(0.66, "#14130f");
+      fill.addColorStop(1, mixed(halves?.[1].line ?? main.line, "#0e0d11", 0.3));
+      above.fillStyle = fill;
+      above.fill(shape);
+    }
+    const glow = isDark ? "rgb(255 255 255 / 45%)" : "rgb(255 255 255 / 95%)";
     inner(above, shape, { x: 3, y: 8, blur: 4, color: glow });
     inner(above, shape, { x: 7, y: -2, blur: 9, color: "rgb(30 24 22 / 45%)" });
     inner(above, shape, { x: -5, y: -10, blur: 8, color: "rgb(30 24 22 / 72%)" });
@@ -506,7 +536,15 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
       above.stroke(shape);
       above.restore();
     }
-    surface(shape, tone(above, "paper"));
+    if (scene.layout === "token" && !hasText(scene)) {
+      // Sans texte, il ne reste du cadre qu'une bande ombrée sur l'illustration.
+      above.fillStyle = "rgb(12 10 12 / 46%)";
+      above.fill(shape);
+      return canvas;
+    }
+    // Le papier d'une saga est presque blanc.
+    const paper = sagaChapters(scene) ? mixed(main.paper, "#ffffff", 0.5) : tone(above, "paper");
+    surface(shape, scene.layout === "token" ? main.bar : paper);
     inner(above, shape, { x: 5, y: -6, blur: 5, color: "rgb(255 255 255 / 70%)" });
     inner(above, shape, { x: -5, y: 9, blur: 10, color: "rgb(30 24 22 / 60%)" });
   }
@@ -542,10 +580,10 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
       width: stats.width - 34,
       height: stats.height - 34,
     });
-    above.fillStyle = isFull ? mixed(main.low, "#0e0d11", 0.8) : main.bar;
+    above.fillStyle = isDark ? shade : main.bar;
     above.fill(well);
     inner(above, well, { x: 6, y: 9, blur: 8, color: "rgb(20 16 14 / 72%)" });
-    if (!isFull) inner(above, well, { x: -3, y: -5, blur: 4, color: "rgb(255 255 255 / 90%)" });
+    if (!isDark) inner(above, well, { x: -3, y: -5, blur: 4, color: "rgb(255 255 255 / 90%)" });
   }
   if (part === "stamp") stamp(above, scale, partStyle(scene, part).color, logo);
   return canvas;
@@ -648,6 +686,9 @@ export function framePart(
           scene.stats !== "",
           hasText(scene),
           isWalker(scene),
+          basicSymbol(scene),
+          sagaChapters(scene) !== null,
+          sceneBoxes(scene).type.y,
           isCrowned(scene),
         ],
   ]);

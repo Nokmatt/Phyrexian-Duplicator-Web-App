@@ -24,19 +24,24 @@ import {
 import {
   artCrop,
   type Box,
+  basicSymbol,
   type Era,
   hasLoyalty,
+  isDarkPart,
   isOldEra,
+  isOverArt,
   isWalker,
   type Rarity,
   SCENE_SIZE,
   type Scene,
+  sagaChapters,
   sceneBoxes,
 } from "../domain/scene.ts";
 import { markOf, markRarity } from "../domain/set-mark.ts";
 import { costShield, type FramePart, frameMaterial, framePart, metal, WELL } from "./card-frame.ts";
 import { readSetSymbol } from "./set-symbol.ts";
 import { sitePath } from "./site-path.ts";
+import { bareSymbol, chapterHeight, chapterMark, groove, ribbon } from "./special-text.ts";
 
 /** Newsreader pour les règles, Philosopher pour les titres : libres (OFL), chargées avec l'éditeur. */
 const FONT = "Foundry Card";
@@ -122,7 +127,8 @@ export async function loadSceneAssets(scene: Scene): Promise<SceneAssets> {
   await loadFonts();
   if (isOldEra(partEra(scene, "name"))) await loadOldTitle();
   const setCode = markOf(scene);
-  const text = `${readCost(scene.cost) ?? ""}${scene.rules}${scene.flavor}`.toUpperCase();
+  const text =
+    `${readCost(scene.cost) ?? ""}${scene.rules}${scene.flavor}${basicSymbol(scene) ?? ""}`.toUpperCase();
   const codes = [...new Set(text.match(/\{[^{}\s]{1,8}\}/g) ?? [])];
   const placed = scene.layers.flatMap((layer) => (layer.kind === "image" ? [layer.image] : []));
   // Une image retirée de la carte ne reste pas en mémoire.
@@ -149,6 +155,14 @@ export async function loadSceneAssets(scene: Scene): Promise<SceneAssets> {
 }
 
 const INK = "#16110f";
+/** Les symboles des terrains de base. */
+const BASIC_INKS: Record<string, string> = {
+  "{W}": "#fffefb",
+  "{U}": "#2448a6",
+  "{B}": "#14110f",
+  "{R}": "#cf1a20",
+  "{G}": "#067238",
+};
 const linear = (value: number) => ((value / 255 + 0.055) / 1.055) ** 2.4;
 const luminance = (red: number, green: number, blue: number) =>
   0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
@@ -352,11 +366,14 @@ export function paintScene(
   ctx.clearRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
   ctx.imageSmoothingQuality = "high";
   const material = frameMaterial(scene);
-  const isFull = scene.layout === "fullArt";
+  const isFull = isOverArt(scene);
+  const isToken = scene.layout === "token";
   /** Claire sur une grande illustration et sur les premiers cadres, sauf dans le fond du texte. */
   const inkOf = (part: Part) =>
     partStyle(scene, part).color ??
-    (isFull || (part !== "text" && isOldEra(partEra(scene, part))) ? "#ffffff" : INK);
+    (isDarkPart(scene, part) || (!isFull && part !== "text" && isOldEra(partEra(scene, part)))
+      ? "#ffffff"
+      : INK);
   const isShown = (part: Part) => isPresent(scene, part) && !partStyle(scene, part).isHidden;
 
   const font = (size: number, { title = false, italic = false } = {}) => {
@@ -435,7 +452,9 @@ export function paintScene(
   const penOf = (part: "name" | "type" | "stats" | "artist") => {
     const isOld = !isFull && isOldEra(partEra(scene, part));
     const face = !isOld ? TITLE : part === "name" ? OLD_TITLE : FONT;
-    return { face, isOld, narrow: isOld ? 1 : NARROW };
+    // Le nom d'un jeton s'écrit en petites capitales.
+    const caps: CanvasFontVariantCaps = isToken && part === "name" ? "small-caps" : "normal";
+    return { face, isOld, narrow: isOld ? 1 : NARROW, caps };
   };
   /** Un texte sur une ligne, réduit pour tenir. */
   const line = (
@@ -443,11 +462,12 @@ export function paintScene(
     box: Box,
     sizes: { max: number; min: number },
     color: string,
-    { face, isOld, narrow }: ReturnType<typeof penOf>,
+    { face, isOld, narrow, caps }: ReturnType<typeof penOf>,
     align: "left" | "center" = "left",
   ) => {
     const write = (size: number) => {
       ctx.font = `${size}px "${face}"`;
+      ctx.fontVariantCaps = caps;
     };
     const fitted = fitText(
       (size) => {
@@ -621,7 +641,7 @@ export function paintScene(
       window.y + inset,
       window.width - 2 * inset,
       window.height - 2 * inset,
-      isFull ? (scene.isBorderless ? [0, 0, 120, 120] : 24) : 0,
+      isToken ? [24, 24, 110, 110] : isFull ? (scene.isBorderless ? [0, 0, 120, 120] : 24) : 0,
     );
     ctx.clip();
     const place = [window.x, window.y, window.width, window.height] as const;
@@ -720,7 +740,59 @@ export function paintScene(
       }
     }
   };
+  /** Une saga : un ruban à gauche, et un hexagone par chapitre en face de son texte. */
+  function chapters(rows: NonNullable<ReturnType<typeof sagaChapters>>): boolean {
+    const tail = 80;
+    const room = text.height - 34;
+    const fitted = fitText(
+      (size) => {
+        const placed = rows.map(({ numbers, text: words }) => {
+          const left = numbers.length > 0 ? 88 : MARGIN;
+          const body = layoutText(readCardText(words), size, text.width - left - 24, measure);
+          const height = Math.max(body.height, chapterHeight(numbers.length));
+          return { numbers, left, body, height };
+        });
+        return {
+          placed,
+          height: placed.reduce((sum, { height }) => sum + height + size * 0.5, 0),
+          overflows: placed.some(({ body }) => body.overflows),
+        };
+      },
+      room,
+      { max: 62, min: 38, step: 2 },
+    );
+    const { size, placed } = fitted;
+    const gap = size * 0.5 + Math.max(0, (room - fitted.height) / placed.length);
+    let top = text.y + 17;
+    const spots = placed.map((row) => {
+      const spot = { ...row, top, middle: top + (row.height + gap) / 2 };
+      top += row.height + gap;
+      return spot;
+    });
+    const first = spots.find(({ numbers }) => numbers.length > 0);
+    const last = spots.findLast(({ numbers }) => numbers.length > 0);
+    const rail = text.x - 48;
+    if (first && last) {
+      const half = chapterHeight(last.numbers.length) / 2;
+      const end = Math.min(last.middle + half + 30, text.y + text.height - tail);
+      ribbon(ctx, rail, first.top, end);
+    }
+    for (const { numbers, left, body, top: start, middle } of spots) {
+      if (numbers.length > 0) groove(ctx, rail + 94, text.x + text.width, start);
+      lines(body.lines, text.x + left, middle - body.height / 2, size);
+      for (const [index, number] of numbers.entries()) {
+        const shift = (index - (numbers.length - 1) / 2) * chapterHeight(1);
+        chapterMark(ctx, number, rail + 45, middle + shift, `68px "${TITLE}"`);
+      }
+    }
+    return fitted.fits;
+  }
   const paintText = () => {
+    const saga = sagaChapters(scene);
+    if (saga) {
+      fits.text = chapters(saga);
+      return { ...text, x: text.x - 55, width: text.width + 55 };
+    }
     if (isWalker(scene)) {
       fits.text = abilities([...rules, ...flavor]);
       return undefined;
@@ -747,8 +819,10 @@ export function paintScene(
     fits.text = fitted.fits;
     const { size, top, bottom } = fitted;
     // Avant 1997, un texte court se centrait.
-    const isCentered =
-      !isFull && partEra(scene, "text") === "1993" && top.lines.length + bottom.lines.length < 6;
+    const count = top.lines.length + bottom.lines.length;
+    const isCentered = isToken
+      ? count === 1
+      : !isFull && partEra(scene, "text") === "1993" && count < 6;
     const start = text.y + 27 + Math.max(0, (room - fitted.height) / 2);
     lines(top.lines, text.x + MARGIN, start, size, isCentered ? width : 0);
     // Un trait gravé, qui se perd aux deux bouts : il date des cartes récentes.
@@ -762,13 +836,46 @@ export function paintScene(
         fill.addColorStop(1, "transparent");
         return fill;
       };
-      ctx.fillStyle = fade(isFull ? "rgb(255 255 255 / 55%)" : "rgb(40 32 30 / 55%)");
+      ctx.fillStyle = fade(
+        isDarkPart(scene, "text") ? "rgb(255 255 255 / 55%)" : "rgb(40 32 30 / 55%)",
+      );
       ctx.fillRect(text.x + 40, middle, text.width - 80, 3);
-      ctx.fillStyle = fade(isFull ? "rgb(0 0 0 / 55%)" : "rgb(255 255 255 / 80%)");
+      ctx.fillStyle = fade(
+        isDarkPart(scene, "text") ? "rgb(0 0 0 / 55%)" : "rgb(255 255 255 / 80%)",
+      );
       ctx.fillRect(text.x + 40, middle + 3, text.width - 80, 3);
     }
     lines(bottom.lines, text.x + MARGIN, start + top.height + gap, size, isCentered ? width : 0);
     return { ...text, y: start - 10, height: fitted.height + 20 };
+  };
+
+  /** Le symbole d'un terrain de base : dans le fond du texte, ou en médaillon sur la ligne de type. */
+  const isMedal = scene.layout === "fullArt";
+  const basicBox = isMedal
+    ? { x: 615, y: type.y + type.height / 2 - 135, width: 270, height: 270 }
+    : { ...text, y: text.y + 62, height: Math.max(0, text.height - 124) };
+  const paintBasic = (image: HTMLImageElement | HTMLCanvasElement) => () => {
+    const color = partStyle(scene, "text").color ?? BASIC_INKS[basicSymbol(scene) ?? ""] ?? INK;
+    if (isMedal) {
+      const middle = basicBox.y + 135;
+      ctx.fillStyle = "#efeae2";
+      ctx.beginPath();
+      ctx.arc(750, middle, 134, 0, 7);
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      ctx.fillStyle = "#131114";
+      ctx.beginPath();
+      ctx.arc(750, middle, 122, 0, 7);
+      ctx.fill();
+      const inside = { x: 655, y: middle - 95, width: 190, height: 190 };
+      bareSymbol(ctx, image, inside, partStyle(scene, "text").color ?? "#f6f3ee", false);
+      return undefined;
+    }
+    bareSymbol(ctx, image, basicBox, color, true);
+    const size = Math.min(basicBox.width, basicBox.height);
+    return { ...basicBox, x: basicBox.x + (basicBox.width - size) / 2, width: size };
   };
 
   const baseline = credits.y + credits.height - 8;
@@ -847,26 +954,59 @@ export function paintScene(
             const { color } = partStyle(scene, part);
             const set = markOf(scene);
             if (setImage && set)
-              setMark(ctx, setImage, symbolBox, markRarity(set, scene.rarity), isFull, color);
-            else mark(ctx, symbolBox.x + 50, type.y + type.height / 2, scene.rarity, isFull, color);
+              setMark(
+                ctx,
+                setImage,
+                symbolBox,
+                markRarity(set, scene.rarity),
+                isDarkPart(scene, part),
+                color,
+              );
+            else
+              mark(
+                ctx,
+                symbolBox.x + 50,
+                type.y + type.height / 2,
+                scene.rarity,
+                isDarkPart(scene, part),
+                color,
+              );
             return undefined;
           },
         ];
-      case "text":
-        return rules.length + flavor.length > 0 ? [text, paintText] : null;
+      case "text": {
+        if (rules.length + flavor.length > 0) return [text, paintText];
+        const code = basicSymbol(scene);
+        const image = code && assets.get(code);
+        return image ? [basicBox, paintBasic(image)] : null;
+      }
       case "artist":
         return scene.artist ? [artistBox, paintArtist] : null;
       case "name": {
         const box = inside(name);
         const room = { ...box, width: box.width - (costWidth ? costWidth + 24 : 0) };
+        // Le nom d'un jeton est au milieu, en petites capitales.
+        const paintToken = () => {
+          const drawn = line(
+            scene.name,
+            room,
+            { max: 88, min: 44 },
+            inkOf(part),
+            penOf(part),
+            "center",
+          );
+          return written(part, drawn);
+        };
         return scene.name
           ? [
               name,
-              () =>
-                written(
-                  part,
-                  line(scene.name, room, { max: 85, min: 44 }, inkOf(part), penOf(part)),
-                ),
+              isToken
+                ? paintToken
+                : () =>
+                    written(
+                      part,
+                      line(scene.name, room, { max: 85, min: 44 }, inkOf(part), penOf(part)),
+                    ),
             ]
           : null;
       }
@@ -875,6 +1015,24 @@ export function paintScene(
         const end = isPresent(scene, "symbol") ? symbolBox.x - 12 : type.x + type.width - 32;
         const room = { ...type, x, width: end - x };
         const words = scene.typeText || labels.type;
+        // Autour du médaillon : « Terrain de base » à gauche, « Plaine » à droite.
+        const [kind, ...rest] = words.split(/\s+[—–:-]\s+/);
+        if (isMedal && basicSymbol(scene) && kind && rest.length > 0) {
+          const sides = [
+            { ...room, width: 590 - x },
+            { ...room, x: 940, width: end - 940 },
+          ] as const;
+          return [
+            type,
+            () => {
+              const sizes = { max: 72, min: 40 };
+              const other = line(rest.join(" "), sides[1], sizes, inkOf(part), penOf(part));
+              const own = line(kind, sides[0], sizes, inkOf(part), penOf(part));
+              fits.type = own.fits && other.fits;
+              return undefined;
+            },
+          ];
+        }
         return [
           type,
           () => written(part, line(words, room, { max: 72, min: 40 }, inkOf(part), penOf(part))),

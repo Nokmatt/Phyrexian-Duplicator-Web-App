@@ -2,7 +2,15 @@ import * as v from "valibot";
 import { CARD_IMAGE_ORIGIN, type Card } from "../domain/card.ts";
 import { isCreation } from "../domain/creation.ts";
 import { faceOrigin } from "../domain/faces.ts";
-import { ERAS, type Era, frameColor, RARITIES, type Rarity, type Scene } from "../domain/scene.ts";
+import {
+  ERAS,
+  type Era,
+  frameColor,
+  RARITIES,
+  type Rarity,
+  type Scene,
+  sceneBoxes,
+} from "../domain/scene.ts";
 import { imageSource } from "../domain/source.ts";
 import { createClient, type LookupOptions } from "./scryfall.ts";
 import { wholeArt } from "./whole-art.ts";
@@ -32,6 +40,8 @@ const Face = v.object({
     }),
   ),
 });
+/** Depuis Magic 2020, l'illustration d'un jeton passe sous ses bandeaux. */
+const WIDE_TOKENS = "2019-07";
 type Face = v.InferOutput<typeof Face>;
 const Raw = v.object({
   ...Face.entries,
@@ -44,6 +54,7 @@ const Raw = v.object({
   image_status: Text,
   frame: v.optional(v.fallback(v.picklist(ERAS), "2015")),
   border_color: Text,
+  released_at: Text,
   full_art: v.optional(v.boolean()),
   frame_effects: v.optional(v.array(v.string())),
   security_stamp: Text,
@@ -230,6 +241,10 @@ export async function readCardDetails(
     shown.border_color === "borderless" &&
     effects.includes("inverted") &&
     !effects.includes("showcase");
+  const isToken =
+    shown.frame === "2015" &&
+    /\btoken\b/i.test(face.type_line ?? "") &&
+    (shown.released_at ?? "") > WIDE_TOKENS;
   const details: CardDetails = {
     name: main.name || name,
     cost,
@@ -294,9 +309,11 @@ export async function readCardDetails(
 
   /** L'illustration entière, sur l'image de la carte elle-même. */
   async function wideArt() {
-    if (!isBorderless) return null;
+    if (!isBorderless && !isToken) return null;
     const whole = await readArt(face.image_uris?.png, options);
-    return whole && wholeArt(whole).catch(() => null);
+    const layout = isBorderless ? "fullArt" : "token";
+    const boxes = sceneBoxes({ layout, isBorderless, rules: main.rules, flavor: main.flavor });
+    return whole && wholeArt(whole, boxes).catch(() => null);
   }
   /** Un scan provisoire est petit et parfois mal découpé : le même numéro en anglais le remplace. */
   async function sharpArt() {

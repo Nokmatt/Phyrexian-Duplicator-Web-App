@@ -1,4 +1,12 @@
-import { type Box, type Era, hasText, SCENE_SIZE, type Scene, sceneBoxes } from "./scene.ts";
+import {
+  type Box,
+  type Era,
+  hasText,
+  isOverArt,
+  SCENE_SIZE,
+  type Scene,
+  sceneBoxes,
+} from "./scene.ts";
 
 /** Les éléments d'une carte, du fond vers le dessus. Chacun est un calque. */
 export const PARTS = [
@@ -88,9 +96,9 @@ export function isUsed(scene: Scene, part: Part): boolean {
   if (part === "crown") return scene.hasCrown;
   if (part === "stamp") return hasStamp(scene);
   if (part === "statsBox") return scene.stats !== "";
-  if (scene.layout === "fullArt") {
+  if (isOverArt(scene)) {
     if (part === "frame" || part === "line") return false;
-    if (part === "textBox") return hasText(scene);
+    if (part === "textBox") return scene.layout === "token" || hasText(scene);
   }
   return part !== "textBox" || sceneBoxes(scene).text.height > 0;
 }

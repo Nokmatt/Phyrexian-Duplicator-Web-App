@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { basicSymbol, isDarkPart, sagaChapters, sceneBoxes } from "../src/domain/scene.ts";
+
+describe("97 E1 : les chapitres d'une saga", () => {
+  it("sépare le rappel, les chapitres seuls et ceux qui partagent un texte", () => {
+    const rules =
+      "(Ajoutez un marqueur.)\nI, II — Piochez une carte.\nIII — Gagnez 3 points de vie.";
+    expect(sagaChapters({ layout: "column", rules })).toEqual([
+      { numbers: [], text: "(Ajoutez un marqueur.)" },
+      { numbers: ["I", "II"], text: "Piochez une carte." },
+      { numbers: ["III"], text: "Gagnez 3 points de vie." },
+    ]);
+  });
+  it("ne change rien à une classe, ni à un cadre ordinaire", () => {
+    expect(sagaChapters({ layout: "column", rules: "Niveau 2" })).toBeNull();
+    expect(sagaChapters({ layout: "framed", rules: "I — Piochez une carte." })).toBeNull();
+  });
+  it("met le texte à gauche et l'illustration à droite", () => {
+    const { art, text } = sceneBoxes({ layout: "column", rules: "I — Piochez une carte." });
+    expect(text.x + text.width).toBeLessThanOrEqual(art.x);
+  });
+});
+
+describe("97 E2 : le symbole d'un terrain de base", () => {
+  const scene = { typeText: "Terrain de base : forêt", rules: "", flavor: "" };
+  it("suit le type, en français comme en anglais", () => {
+    expect(basicSymbol(scene)).toBe("{G}");
+    expect(basicSymbol({ ...scene, typeText: "Basic Snow Land — Island" })).toBe("{U}");
+  });
+  it("laisse la place au texte, et ne se montre pas ailleurs", () => {
+    expect(basicSymbol({ ...scene, rules: "{T} : Ajoutez {G}." })).toBeNull();
+    expect(basicSymbol({ ...scene, typeText: "Terrain : forêt" })).toBeNull();
+    expect(basicSymbol({ ...scene, typeText: "Terrain de base" })).toBeNull();
+  });
+});
+
+describe("97 E3 : un jeton", () => {
+  const typeAt = (rules: string) => sceneBoxes({ layout: "token", rules }).type.y;
+  it("descend son type quand le texte est court ou absent", () => {
+    const long = Array(5).fill("Une capacité assez longue pour prendre une ligne.").join("\n");
+    expect(typeAt("")).toBeGreaterThan(typeAt("Vol"));
+    expect(typeAt("Vol")).toBeGreaterThan(typeAt(long));
+  });
+  it("écrit son nom en clair, sauf s'il est blanc", () => {
+    expect(isDarkPart({ layout: "token", color: "green", cost: "" }, "name")).toBe(true);
+    expect(isDarkPart({ layout: "token", color: "white", cost: "" }, "name")).toBe(false);
+    expect(isDarkPart({ layout: "token", color: "green", cost: "" }, "type")).toBe(false);
+  });
+});

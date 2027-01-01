@@ -1,4 +1,4 @@
-import { BORDERLESS, type Box, SCENE_BOXES, SCENE_SIZE } from "../domain/scene.ts";
+import { type Box, SCENE_SIZE, type sceneBoxes } from "../domain/scene.ts";
 
 /** Ce que le flou efface : des lettres, pas les couleurs. */
 const BLUR = 14;
@@ -6,19 +6,23 @@ const BLUR = 14;
 const EDGE = 18;
 
 /**
- * L'illustration entière d'une carte sans bord, prise sur son image : Scryfall n'en donne sinon qu'un
+ * L'illustration entière d'une carte sans bord ou d'un jeton, prise sur son image : Scryfall n'en donne sinon qu'un
  * morceau. Sous le nom et sous les textes, rien de la carte d'origine ne reste : l'illustration s'y
  * prolonge en flou, et nos propres bandeaux se posent dessus.
  */
-export async function wholeArt(card: Blob): Promise<Blob | null> {
+export async function wholeArt(
+  card: Blob,
+  { art, name, type, text, stats }: ReturnType<typeof sceneBoxes>,
+): Promise<Blob | null> {
   const image = await createImageBitmap(card);
   const scale = image.width / SCENE_SIZE.width;
   const sheet = document.createElement("canvas");
-  sheet.width = image.width;
-  sheet.height = Math.round(BORDERLESS.height * scale);
+  sheet.width = Math.round(art.width * scale);
+  sheet.height = Math.round(art.height * scale);
   const pen = sheet.getContext("2d");
   if (!pen) return null;
   pen.imageSmoothingQuality = "high";
+  pen.translate(-art.x * scale, -art.y * scale);
   // Les coins ronds de la carte sont vides : l'image, un peu agrandie, les remplit.
   const more = 0.06;
   const grown = [image.width * (1 + 2 * more), image.height * (1 + 2 * more)] as const;
@@ -48,11 +52,10 @@ export async function wholeArt(card: Blob): Promise<Blob | null> {
     width: width + 2 * edge,
     height: height + 2 * edge,
   });
-  const { name, type, text, stats } = SCENE_BOXES;
   cover(around(name), name.y + name.height + EDGE);
   // Le cartouche couvre déjà celui d'origine : au-delà, le reflet ferait un carré clair.
   for (const wide of [around(type), around(text), around(stats, 0)]) {
-    cover({ ...wide, height: Math.min(wide.height, BORDERLESS.height - wide.y) }, type.y - EDGE);
+    cover({ ...wide, height: Math.min(wide.height, art.y + art.height - wide.y) }, type.y - EDGE);
   }
   image.close();
   return new Promise((resolve) => sheet.toBlob(resolve, "image/png"));

@@ -7,7 +7,14 @@ import type { PartStyles } from "./parts.ts";
  * « longText » donne au texte la moitié de la carte, « shortText » la donne à l'image, « column » les
  * pose côte à côte.
  */
-export const SCENE_LAYOUTS = ["framed", "longText", "shortText", "column", "fullArt"] as const;
+export const SCENE_LAYOUTS = [
+  "framed",
+  "longText",
+  "shortText",
+  "column",
+  "token",
+  "fullArt",
+] as const;
 
 /** La rareté donne sa couleur au symbole d'extension. */
 export const RARITIES = ["common", "uncommon", "rare", "mythic"] as const;
@@ -191,6 +198,8 @@ const MIDDLE_BOXES: Boxes = {
 const FULL: Box = { ...SCENE_BOXES.frame, height: 1883 };
 /** Sans bord : d'un côté à l'autre de la carte, jusqu'aux mentions. */
 export const BORDERLESS: Box = { x: 0, y: 0, width: 1500, height: 1938 };
+/** Sans aucun texte, le type descend en bas de la carte. */
+const LOW_TYPE = 1724;
 /** La hauteur que l'illustration cède au texte, ou qu'elle lui prend. */
 const GIVEN = { longText: 400, shortText: -323 } as const;
 type Placed = Pick<Scene, "layout"> &
@@ -200,6 +209,28 @@ export const hasText = ({ rules = "", flavor = "" }: Partial<Pick<Scene, "rules"
 /** Un planeswalker : ses coûts pendent à gauche du texte, et sa loyauté a son propre écusson. */
 export const isWalker = ({ layout, stats = "", rules = "" }: Placed): boolean =>
   layout !== "column" && !stats.includes("/") && hasLoyaltyCost(rules);
+/** L'illustration passe sous les bandeaux et les textes : ni plaque, ni filet autour d'elle. */
+export const isOverArt = ({ layout }: Pick<Scene, "layout">): boolean =>
+  layout === "fullArt" || layout === "token";
+
+const CHAPTER = /^((?:I{1,3}|IV|VI{0,3})(?:, ?(?:I{1,3}|IV|VI{0,3}))*)\s+[—–-]\s+(.+)$/;
+/** Les paragraphes d'une saga, chacun avec les chapitres qui le déclenchent. Aucun chapitre : null. */
+export function sagaChapters({
+  layout,
+  rules = "",
+}: Placed): { numbers: string[]; text: string }[] | null {
+  if (layout !== "column") return null;
+  const rows = rules
+    .split("\n")
+    .filter((each) => each.trim() !== "")
+    .map((each) => {
+      const [, numbers, text] = CHAPTER.exec(each.trim()) ?? [];
+      return numbers && text
+        ? { numbers: numbers.split(/, ?/), text }
+        : { numbers: [], text: each };
+    });
+  return rows.some(({ numbers }) => numbers.length > 0) ? rows : null;
+}
 export function sceneBoxes(scene: Placed): Boxes {
   const boxes = placedBoxes(scene);
   if (!isWalker(scene)) return boxes;
@@ -212,7 +243,24 @@ export function sceneBoxes(scene: Placed): Boxes {
 }
 function placedBoxes(scene: Placed): Boxes {
   const { layout, stats, era = "2015", isBorderless } = scene;
+  if (layout === "fullArt" && !isBorderless && !hasText(scene))
+    return { ...SCENE_BOXES, art: FULL, type: { ...SCENE_BOXES.type, y: LOW_TYPE } };
   if (layout === "fullArt") return { ...SCENE_BOXES, art: isBorderless ? BORDERLESS : FULL };
+  if (layout === "token") {
+    const { frame: plate, type, text } = SCENE_BOXES;
+    const { rules = "", flavor = "" } = scene;
+    const rows = `${rules}\n${flavor}`.split("\n").filter((each) => each.trim() !== "");
+    const count = rows.reduce((sum, each) => sum + Math.ceil(each.length / 48), 0);
+    // Les vrais jetons ont trois hauteurs de texte : aucun, quelques lignes, ou l'ordinaire.
+    const y = count === 0 ? LOW_TYPE : count < 4 ? 1413 : type.y;
+    const top = y + type.height + 14;
+    return {
+      ...SCENE_BOXES,
+      art: plate,
+      type: { ...type, y },
+      text: { ...text, y: top, height: text.y + text.height - top },
+    };
+  }
   const base = era === "2015" ? SCENE_BOXES : isOldEra(era) ? OLD_BOXES : MIDDLE_BOXES;
   const { art, type, text } = base;
   if (layout === "framed") return base;
@@ -224,6 +272,19 @@ function placedBoxes(scene: Placed): Boxes {
     width: stats ? base.stats.x - 24 - type.x : type.width,
   };
   const tall = low.y - 15 - art.y;
+  if (sagaChapters(scene)) {
+    const width = 630;
+    const y = era === "2015" ? 1774 : low.y;
+    const right = art.x + art.width;
+    const x = text.x + width + 2;
+    const height = y - 15 - art.y;
+    return {
+      ...base,
+      art: { x, y: art.y, width: right - x, height },
+      text: { x: text.x, y: art.y, width, height },
+      type: { ...type, y },
+    };
+  }
   if (layout === "column") {
     const width = Math.round(art.width * 0.48);
     const x = art.x + width + 12;
@@ -318,6 +379,24 @@ export function landColors({
   const [left, right = left] = colors;
   return left && right ? [left, right] : null;
 }
+
+/** Un terrain de base sans texte montre son symbole de mana en grand : « {W} », ou null. */
+export function basicSymbol(scene: Pick<Scene, "typeText" | "rules" | "flavor">): string | null {
+  if (hasText(scene) || !/\bbasic\b|\bde base\b/i.test(scene.typeText)) return null;
+  const found = Object.entries(BASIC_TYPES).filter(([, name]) => name.test(scene.typeText));
+  const [letter] = found[0] ?? [];
+  return letter && found.length === 1 ? `{${letter}}` : null;
+}
+
+/** Ce bandeau ou ce texte est-il sombre, et donc écrit en clair ? */
+export const isDarkPart = (
+  scene: Pick<Scene, "layout" | "color" | "cost">,
+  part: string,
+): boolean =>
+  scene.layout === "fullArt" ||
+  (scene.layout === "token" &&
+    (part === "name" || part === "nameBar") &&
+    sceneColor(scene) !== "white");
 
 /** Une seule couleur dans le coût donne son cadre, plusieurs le doré, aucune l'artefact. */
 export function sceneColor({ color, cost }: Pick<Scene, "color" | "cost">): SceneColor | "custom" {

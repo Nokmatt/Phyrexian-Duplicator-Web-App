@@ -1,0 +1,143 @@
+import { type Box, SCENE_SIZE } from "../domain/scene.ts";
+
+const GOLD = ["#f1e3ae", "#c9a95a", "#8d6b2a"] as const;
+const DARK = "#191614";
+const HEXAGON = { width: 116, height: 134 } as const;
+
+function gilded(ctx: CanvasRenderingContext2D, top: number, bottom: number) {
+  const fill = ctx.createLinearGradient(0, top, 0, bottom);
+  for (const [index, stop] of GOLD.entries()) fill.addColorStop(index / 2, stop);
+  return fill;
+}
+
+/** La place d'un chapitre : ses hexagones se suivent de haut en bas. */
+export const chapterHeight = (count: number) => count * (HEXAGON.height + 6);
+
+/** Le ruban d'une saga, du premier chapitre à sa pointe, sous les hexagones. */
+export function ribbon(ctx: CanvasRenderingContext2D, left: number, top: number, bottom: number) {
+  const right = left + 90;
+  const shape = new Path2D();
+  shape.moveTo(left, top - 170);
+  shape.quadraticCurveTo(left + 14, top - 50, right, top);
+  shape.lineTo(right, bottom);
+  shape.lineTo(left + 45, bottom + 76);
+  shape.lineTo(left, bottom);
+  shape.closePath();
+  ctx.save();
+  ctx.shadowColor = "rgb(0 0 0 / 55%)";
+  ctx.shadowBlur = (10 * ctx.canvas.width) / SCENE_SIZE.width;
+  const fill = ctx.createLinearGradient(left, 0, right, 0);
+  fill.addColorStop(0, "#3b3632");
+  fill.addColorStop(0.5, DARK);
+  fill.addColorStop(1, "#3b3632");
+  ctx.fillStyle = fill;
+  ctx.fill(shape);
+  ctx.restore();
+  ctx.lineWidth = 7;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#b8974c";
+  ctx.stroke(shape);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgb(255 240 190 / 55%)";
+  ctx.stroke(shape);
+}
+
+/** Un trait gravé dans le papier, au-dessus d'un chapitre. */
+export function groove(ctx: CanvasRenderingContext2D, left: number, right: number, y: number) {
+  ctx.fillStyle = "rgb(40 32 30 / 30%)";
+  ctx.fillRect(left, y, right - left, 3);
+  ctx.fillStyle = "rgb(255 255 255 / 85%)";
+  ctx.fillRect(left, y + 3, right - left, 3);
+}
+
+/** Le numéro d'un chapitre, dans son hexagone doré. */
+export function chapterMark(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  font: string,
+) {
+  const hexagon = (less: number) => {
+    const [w, h] = [HEXAGON.width / 2 - less, HEXAGON.height / 2 - less * 1.1];
+    const path = new Path2D();
+    path.moveTo(x, y - h);
+    path.lineTo(x + w, y - h * 0.52);
+    path.lineTo(x + w, y + h * 0.52);
+    path.lineTo(x, y + h);
+    path.lineTo(x - w, y + h * 0.52);
+    path.lineTo(x - w, y - h * 0.52);
+    path.closePath();
+    return path;
+  };
+  ctx.save();
+  ctx.shadowColor = "rgb(0 0 0 / 70%)";
+  ctx.shadowBlur = (10 * ctx.canvas.width) / SCENE_SIZE.width;
+  ctx.fillStyle = gilded(ctx, y - 67, y + 67);
+  ctx.fill(hexagon(0));
+  ctx.restore();
+  const face = ctx.createLinearGradient(0, y - 60, 0, y + 60);
+  face.addColorStop(0, "#f3ebd0");
+  face.addColorStop(1, "#d3bf8a");
+  ctx.fillStyle = face;
+  ctx.fill(hexagon(9));
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgb(70 50 15 / 75%)";
+  ctx.stroke(hexagon(9));
+  ctx.stroke(hexagon(0));
+  ctx.font = font;
+  ctx.fillStyle = DARK;
+  ctx.textAlign = "center";
+  ctx.fillText(text, x, y + 23);
+  // Les chiffres romains portent une barre en haut et en bas.
+  const half = ctx.measureText(text).width / 2 + 3;
+  ctx.fillRect(x - half, y - 27, 2 * half, 5);
+  ctx.fillRect(x - half, y + 21, 2 * half, 5);
+  ctx.textAlign = "left";
+}
+
+/** Un symbole de mana sans son rond, teint et légèrement en relief, au milieu de cette boîte. */
+export function bareSymbol(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement | HTMLCanvasElement,
+  { x, y, width, height }: Box,
+  color: string,
+  hasShadow: boolean,
+) {
+  const scale = ctx.canvas.width / SCENE_SIZE.width;
+  const size = Math.min(width, height);
+  const sheet = document.createElement("canvas");
+  sheet.width = Math.max(1, Math.round(size * scale));
+  sheet.height = sheet.width;
+  const pen = sheet.getContext("2d");
+  if (!pen) return;
+  pen.drawImage(image, 0, 0, sheet.width, sheet.height);
+  const pixels = pen.getImageData(0, 0, sheet.width, sheet.height);
+  const { data } = pixels;
+  for (let index = 0; index < data.length; index += 4) {
+    const light = Math.max(data[index] ?? 0, data[index + 1] ?? 0, data[index + 2] ?? 0);
+    // Le dessin est noir sur un rond clair : plus c'est sombre, plus on le garde.
+    data[index + 3] = (data[index + 3] ?? 0) * Math.min(1, Math.max(0, (160 - light) / 130));
+  }
+  pen.putImageData(pixels, 0, 0);
+  pen.globalCompositeOperation = "source-in";
+  pen.fillStyle = color;
+  pen.fillRect(0, 0, sheet.width, sheet.height);
+  ctx.save();
+  const place = [x + (width - size) / 2, y + (height - size) / 2, size, size] as const;
+  if (hasShadow) {
+    for (const [shadow, shift] of [
+      ["rgb(255 255 255 / 80%)", -4],
+      ["rgb(30 20 15 / 70%)", 5],
+    ] as const) {
+      ctx.shadowColor = shadow;
+      ctx.shadowBlur = 7 * scale;
+      ctx.shadowOffsetX = -shift * scale;
+      ctx.shadowOffsetY = shift * scale;
+      ctx.drawImage(sheet, ...place);
+    }
+    ctx.shadowColor = "transparent";
+  }
+  ctx.drawImage(sheet, ...place);
+  ctx.restore();
+}
