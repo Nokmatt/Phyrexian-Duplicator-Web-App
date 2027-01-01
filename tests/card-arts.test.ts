@@ -80,7 +80,7 @@ describe("90 : les illustrations d'une carte", () => {
     expect(searchArts(arts, "autre")).toEqual([]);
   });
 
-  it("prend la face demandée, et retrouve une carte sans identifiant", async () => {
+  it("prend la face demandée, et retrouve une carte par son nom", async () => {
     const faces = [
       { illustration_id: "recto", artist: "A", image_uris: crop("r") },
       { illustration_id: "verso", artist: "B", image_uris: crop("v") },
@@ -91,7 +91,7 @@ describe("90 : les illustrations d'une carte", () => {
     );
     const arts = await listCardArts(card({ oracleId: undefined }), 1, options);
     expect(arts).toMatchObject([{ id: "verso", artist: "B" }]);
-    expect(asked[0]?.body).toEqual({ identifiers: [{ id: "c1" }] });
+    expect(asked[0]?.body).toEqual({ identifiers: [{ name: "Essai" }] });
     expect(asked[1]?.url).toContain("o9");
   });
 

@@ -1,6 +1,5 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { listCardArts, readArtImage } from "../adapters/card-arts.ts";
-import type { Card } from "../domain/card.ts";
 import { type CardArt, searchArts } from "../domain/card-art.ts";
 import type { OnlyFace } from "../domain/faces.ts";
 import { useIncubatorTexts } from "../i18n/incubator.ts";
@@ -9,10 +8,12 @@ import { CloseIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
 
 type Props = {
-  card: Card;
-  face: OnlyFace;
-  /** L'illustration choisie et son image, déjà reçue. La fenêtre se ferme ensuite. */
-  onPick: (art: CardArt, image: Blob) => void;
+  /** Le nom anglais de la carte. */
+  name: string;
+  oracleId?: string | undefined;
+  face?: OnlyFace;
+  /** L'image choisie, déjà reçue, et son artiste. La fenêtre se ferme ensuite. */
+  onChoose: (art: Blob, artist: string) => void;
   onClose: () => void;
 };
 
@@ -20,7 +21,7 @@ type Props = {
 const SEARCH_FROM = 9;
 
 /** Toutes les illustrations officielles d'une carte, toutes éditions réunies. */
-export function ArtPicker({ card, face, onPick, onClose }: Props) {
+export function ArtPicker({ name, oracleId, face = 0, onChoose, onClose }: Props) {
   const texts = useIncubatorTexts().arts;
   const dialog = useRef<HTMLDialogElement>(null);
   const closing = useRef<HTMLButtonElement>(null);
@@ -47,7 +48,7 @@ export function ArtPicker({ card, face, onPick, onClose }: Props) {
     const controller = new AbortController();
     const { signal } = controller;
     setProgress(0);
-    listCardArts(card, face, {
+    listCardArts({ name, oracleId }, face, {
       signal,
       onPage: (found, done) => {
         if (signal.aborted) return;
@@ -64,7 +65,7 @@ export function ArtPicker({ card, face, onPick, onClose }: Props) {
         if (!signal.aborted) setProgress("failed");
       });
     return () => controller.abort();
-  }, [card, face, attempt]);
+  }, [name, oracleId, face, attempt]);
 
   const pick = async (art: CardArt) => {
     reading.current?.abort();
@@ -75,7 +76,7 @@ export function ArtPicker({ card, face, onPick, onClose }: Props) {
     try {
       const image = await readArtImage(art, { signal });
       if (signal.aborted) return;
-      onPick(art, image);
+      onChoose(image, art.artist);
       dialog.current?.close();
     } catch {
       if (!signal.aborted) setWanted({ id: art.id, isLost: true });
@@ -99,7 +100,7 @@ export function ArtPicker({ card, face, onPick, onClose }: Props) {
     >
       <div className={styles.panel}>
         <div className={styles.head}>
-          <h2 id="arts-title">{texts.title(card.faces[face]?.name ?? card.name)}</h2>
+          <h2 id="arts-title">{texts.title(name.split(" // ")[face] ?? name)}</h2>
           <button
             aria-label={texts.close}
             onClick={() => dialog.current?.close()}
@@ -113,7 +114,8 @@ export function ArtPicker({ card, face, onPick, onClose }: Props) {
           <p role="status">
             {isReading
               ? texts.loading
-              : progress !== "failed" && (arts.length ? texts.count(shown.length) : texts.none)}
+              : progress !== "failed" &&
+                (arts.length ? `${texts.count(shown.length)} · Scryfall` : texts.none)}
           </p>
           {canSearch && (
             <input

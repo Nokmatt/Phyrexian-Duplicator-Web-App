@@ -1,9 +1,8 @@
 import * as v from "valibot";
-import { CARD_IMAGE_ORIGIN, type Card } from "../domain/card.ts";
+import { CARD_IMAGE_ORIGIN } from "../domain/card.ts";
 import type { CardArt } from "../domain/card-art.ts";
-import { isInvented } from "../domain/creation.ts";
+import { CREATION_SET } from "../domain/creation.ts";
 import type { OnlyFace } from "../domain/faces.ts";
-import { scryfallIdentifier } from "./card-details.ts";
 import { createClient, type LookupOptions } from "./scryfall.ts";
 
 const API = "https://api.scryfall.com/cards";
@@ -48,26 +47,29 @@ function toArt(raw: unknown, index: OnlyFace): CardArt[] {
   ];
 }
 
+/** La carte dont on cherche les illustrations : son nom anglais suffit. */
+export type ArtOwner = { name: string; oracleId?: string | undefined };
+
 /**
  * Toutes les illustrations différentes d'une face, des éditions les plus récentes aux plus
  * anciennes. `onPage` rend tout ce qui est déjà reçu. Une panne lance une erreur.
  */
 export async function listCardArts(
-  card: Card,
+  { name, oracleId: known }: ArtOwner,
   face: OnlyFace,
   {
     onPage,
     ...options
   }: LookupOptions & { onPage?: (arts: CardArt[], progress: number) => void } = {},
 ): Promise<CardArt[]> {
-  if (isInvented(card)) return [];
+  if (known?.startsWith(`${CREATION_SET}:`)) return [];
   const request = createClient(options);
-  let { oracleId } = card;
+  let oracleId = known;
   if (!oracleId) {
     const { data } = await request(`${API}/collection`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ identifiers: [scryfallIdentifier(card, face)] }),
+      body: JSON.stringify({ identifiers: [{ name: name.split(" // ")[0] }] }),
     });
     const found = v.safeParse(Raw, data[0]);
     oracleId = found.success ? found.output.oracle_id : undefined;
