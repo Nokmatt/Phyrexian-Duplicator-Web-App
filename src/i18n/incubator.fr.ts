@@ -3,7 +3,10 @@ const plural = (count: number, one: string, many: string) => `${count} ${count >
 export type IncubatorTexts = {
   newCard: string;
   modes: { draw: string; image: string };
-  from: Record<"label" | "placeholder" | "start" | "english" | "photo" | "comparing", string>;
+  from: Record<
+    "label" | "placeholder" | "start" | "english" | "photo" | "naming" | "comparing",
+    string
+  >;
   straighten: Record<
     "open" | "title" | "hint" | "photo" | "crossed" | "apply" | "cancel",
     string
@@ -362,6 +365,7 @@ export const incubatorFr: IncubatorTexts = {
     start: "Reprendre",
     english: "Texte anglais",
     photo: "Reconnaître une image",
+    naming: "Lecture du nom sur l'image…",
     comparing: "Recherche de l'édition de cette image…",
   },
   modes: { draw: "Dessiner la carte", image: "Partir d'une image" },

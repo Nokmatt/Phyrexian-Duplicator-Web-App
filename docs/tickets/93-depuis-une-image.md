@@ -14,3 +14,8 @@ Demande du 1er janvier 2027 : reprendre une carte à partir de son image, et ret
 - Chaque image se réduit à 16 × 22 points, sans sa clarté ni son contraste : un scan plus clair reste reconnu.
 - Une photo prise de travail est remise à plat avant d'être comparée. Si la ressemblance est faible, la page le dit.
 - Un nom français sur des règles en anglais ne compte plus comme un texte français.
+
+## Ajout : le nom lu sur l'image
+
+- E4 : si le nom du fichier ne désigne aucune carte, ou une carte qui ne ressemble pas à l'image, le nom se lit sur l'image.
+- Le lecteur (Tesseract) se charge seulement à ce moment-là, depuis notre site. L'image ne quitte pas le navigateur.

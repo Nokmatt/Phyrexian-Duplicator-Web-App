@@ -32,7 +32,9 @@ const SITE_BYTES = 500;
 const SITE_DELAY_MS = 300;
 const SITE_TIMEOUT_MS = 15_000;
 /** Certains navigateurs annoncent ce traducteur sans jamais répondre. */
-const BROWSER_TIMEOUT_MS = 3000;
+const BROWSER_TIMEOUT_MS = 1500;
+/** Resté muet une fois : on ne l'attend plus de la visite. */
+const silent = new WeakSet<BrowserTranslator>();
 
 const Status = v.pipe(v.union([v.number(), v.string()]), v.transform(Number));
 const Answer = v.object({
@@ -123,10 +125,19 @@ async function browserTranslator(
   }: TranslateOptions,
   onDownload: (progress: number) => void,
 ): Promise<{ translate: Translate; destroy: () => void } | null> {
-  if (!browser) return null;
+  if (!browser || silent.has(browser)) return null;
+  let hasAnswered = false;
   const state = await Promise.race([
-    browser.availability(PAIR).catch(() => "unavailable"),
-    pause(BROWSER_TIMEOUT_MS).then(() => "unavailable"),
+    browser
+      .availability(PAIR)
+      .catch(() => "unavailable")
+      .finally(() => {
+        hasAnswered = true;
+      }),
+    pause(BROWSER_TIMEOUT_MS).then(() => {
+      if (!hasAnswered) silent.add(browser);
+      return "unavailable";
+    }),
   ]);
   if (state === "unavailable") return null;
   return browser

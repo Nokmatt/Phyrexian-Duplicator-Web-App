@@ -1,9 +1,8 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, useCallback, useEffect, useRef, useState } from "react";
-import { findPrinting } from "../adapters/card-photo.ts";
+import { findByName, recogniseCard } from "../adapters/card-photo.ts";
 import { type CardNotice, readCardWork } from "../adapters/card-scene.ts";
 import { type Arts, importCreations, readArts } from "../adapters/creations.ts";
-import { findCards } from "../adapters/scryfall.ts";
 import { useCreationsStore, useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { type RemakeRequest, useWorkshopStore } from "../app/workshop-store.ts";
@@ -81,7 +80,7 @@ export function IncubatorPage() {
     () => request !== null && !useWorkshopStore.getState().isOpen,
   );
   /** Ce qui se passe pendant l'attente. */
-  const [step, setStep] = useState<"reading" | "comparing" | "translating">("reading");
+  const [step, setStep] = useState<"reading" | "naming" | "comparing" | "translating">("reading");
   /** La part déjà comparée ou traduite. */
   const [found, setFound] = useState(0);
   const showTranslation = useCallback((progress: number) => {
@@ -267,7 +266,7 @@ export function IncubatorPage() {
 
   /** Une carte qui existe, sans passer par un deck : son texte et son illustration servent de départ. */
   const startFrom = async (names: string[], image: File | null) => {
-    if (names.length === 0) return;
+    if (names.length === 0 && !image) return;
     search.current?.abort();
     const controller = new AbortController();
     search.current = controller;
@@ -276,26 +275,26 @@ export function IncubatorPage() {
     setNotice(null);
     setReading(true);
     try {
-      // « Treasure » n'est le nom d'aucune carte, mais celui d'un jeton.
-      const asked = names.flatMap((name) => [{ name }, { name, isToken: true }]);
-      let named: Card | null = null;
-      for (const each of asked)
-        named ??= (await findCards([each], { signal })).results[0]?.card ?? null;
-      if (!named) {
+      const onStep = (next: typeof step, progress: number) => {
+        setStep(next);
+        setFound(progress);
+      };
+      // L'image dit de quelle carte et de quelle édition il s'agit : son cadre et son illustration.
+      const match = image
+        ? await recogniseCard(image, names, { signal, onStep })
+        : await findByName(names[0] ?? "", { signal });
+      if (!match) {
         setPhoto(image);
         return setMessage({ kind: "error", reason: image ? "photo" : "unknown" });
       }
-      // L'image dit de quelle édition il s'agit : son cadre et son illustration.
-      if (image) setStep("comparing");
-      const match = image && (await findPrinting(image, named, { signal, onProgress: setFound }));
       setStep("reading");
-      const card = match?.card ?? named;
+      const { card, isSure } = match;
       const { work, notice } = await readCardWork(card, undefined, {
         signal,
         isEnglish,
         onTranslate: showTranslation,
       });
-      setNotice(image && !match?.isSure ? "noMatch" : notice);
+      setNotice(isSure ? notice : "noMatch");
       const of = card.oracleId ? { oracleId: card.oracleId, face: 0 as const } : undefined;
       setEdited({ key: `from ${card.id} ${Date.now()}`, work, of, source: card });
       setWanted("");
@@ -331,6 +330,7 @@ export function IncubatorPage() {
   const form = { isBusy, onSave: save, onFileError };
   const steps = {
     reading: texts.remake.reading,
+    naming: texts.from.naming,
     comparing: texts.from.comparing,
     translating: texts.source.translating,
   };

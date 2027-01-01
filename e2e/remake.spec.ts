@@ -92,6 +92,7 @@ async function mock(page: Page, { french = true } = {}) {
       return route.fulfill({
         json: { icon_svg_uri: `https://svgs.scryfall.io/sets/${request.url().slice(-3)}.svg` },
       });
+    if (request.url().includes("/named")) return route.fulfill({ status: 404, json: {} });
     if (request.url().includes("/search")) {
       const query = decodeURIComponent(request.url());
       if (query.includes("is:token")) return list(query.includes("reasure") ? [TOKEN] : []);
@@ -370,6 +371,8 @@ test("93 E1+E2 : l'image d'une carte retrouve son édition, et demande le nom si
       path: `tests/fixtures/${route.request().url().includes("sol-ltc") ? "card" : "portrait"}.png`,
     }),
   );
+  // Le lecteur de texte a ses propres essais : ici, l'image ne porte aucun nom lisible.
+  await page.route("**/ocr/**", (route) => route.fulfill({ status: 404, body: "" }));
   await page.goto("/incubator");
   const photo = page.locator('input[aria-label="Reconnaître une image"]');
   await photo.setInputFiles({

@@ -1,6 +1,8 @@
+import * as v from "valibot";
 import type { Card } from "../domain/card.ts";
 import { distance, SIGNATURE, SURE_DISTANCE, signatureOf } from "../domain/likeness.ts";
 import { listPrintings, type PrintingOptions } from "./printings.ts";
+import { findCards, type LookupOptions } from "./scryfall.ts";
 import { flatten } from "./straighten.ts";
 
 const CARD_RATIO = 63.5 / 88.9;
@@ -67,4 +69,87 @@ export async function findPrinting(
   await Promise.all(Array.from({ length: AT_ONCE }, work));
   const found = best as { card: Card; away: number } | null;
   return found && { card: found.card, isSure: found.away <= SURE_DISTANCE };
+}
+
+/** La carte remise à plat, si l'image montre autre chose qu'elle. Un scan déjà cadré reste tel quel. */
+async function straightCard(image: Blob): Promise<Blob | null> {
+  const bitmap = await createImageBitmap(image);
+  const { width, height } = bitmap;
+  bitmap.close();
+  const isFramed = Math.abs(width / height / CARD_RATIO - 1) < 0.03;
+  return isFramed ? null : flatten(image);
+}
+
+const Named = v.object({ name: v.pipe(v.string(), v.minLength(1)) });
+/** Un nom lu de travers : Scryfall retrouve la carte la plus proche, ou dit qu'il hésite. */
+async function nearestName(name: string, options: LookupOptions): Promise<string | null> {
+  const url = `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(name)}`;
+  const response = await (options.fetch ?? fetch)(
+    url,
+    options.signal ? { signal: options.signal } : {},
+  );
+  if (!response.ok) return null;
+  const parsed = v.safeParse(Named, await response.json());
+  return parsed.success ? parsed.output.name : null;
+}
+
+/** La carte qui porte ce nom. */
+export async function findByName(
+  name: string,
+  options: LookupOptions = {},
+): Promise<{ card: Card; isSure: boolean } | null> {
+  // « Treasure » n'est le nom d'aucune carte, mais celui d'un jeton.
+  for (const isToken of [false, true]) {
+    const { results } = await findCards([{ name, isToken }], options);
+    if (results[0]?.card) return { card: results[0].card, isSure: true };
+  }
+  return null;
+}
+
+export type PhotoStep = "naming" | "comparing";
+type Options = LookupOptions & { onStep?: (step: PhotoStep, progress: number) => void };
+
+/**
+ * La carte que montre cette image, et son tirage. Les noms déjà connus d'abord ; s'ils manquent, ou si
+ * aucun tirage ne ressemble à l'image, le nom se lit dessus. `null` : il faut demander le nom.
+ */
+export async function recogniseCard(
+  image: Blob,
+  names: readonly string[],
+  { onStep, ...options }: Options = {},
+): Promise<{ card: Card; isSure: boolean } | null> {
+  const find = async (name: string) => (await findByName(name, options))?.card ?? null;
+  const compared = async (card: Card) =>
+    (await findPrinting(image, card, {
+      ...options,
+      onProgress: (progress) => onStep?.("comparing", progress),
+    })) ?? { card, isSure: false };
+
+  let guess: { card: Card; isSure: boolean } | null = null;
+  for (const name of names) {
+    const card = await find(name);
+    if (!card) continue;
+    guess = await compared(card);
+    if (guess.isSure) return guess;
+    break;
+  }
+  onStep?.("naming", 0);
+  const read = await import("./read-name.ts")
+    .then(async ({ readCardName }) =>
+      readCardName((await straightCard(image).catch(() => null)) ?? image, {
+        ...(options.signal && { signal: options.signal }),
+        onProgress: (progress) => onStep?.("naming", progress),
+      }),
+    )
+    .catch(() => []);
+  options.signal?.throwIfAborted();
+  for (const name of read) {
+    const nearest = (await find(name)) ? name : await nearestName(name, options);
+    const card = nearest && (await find(nearest));
+    if (!card || (guess && card.oracleId === guess.card.oracleId)) continue;
+    const other = await compared(card);
+    if (other.isSure) return other;
+    guess ??= other;
+  }
+  return guess;
 }

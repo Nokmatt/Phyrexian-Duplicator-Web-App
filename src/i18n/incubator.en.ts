@@ -113,6 +113,7 @@ export const incubatorEn: IncubatorTexts = {
     start: "Use it",
     english: "English text",
     photo: "Recognise a picture",
+    naming: "Reading the name in the picture…",
     comparing: "Looking for the edition in this picture…",
   },
   modes: { draw: "Draw the card", image: "Start from an image" },
