@@ -47,6 +47,17 @@ const DOUBLE = {
     },
   ],
 };
+const TOKEN = {
+  ...ENGLISH,
+  id: "jeton-en",
+  oracle_id: "oracle-jeton",
+  name: "Treasure",
+  set: "tznr",
+  layout: "token",
+  type_line: "Token Artifact — Treasure",
+  mana_cost: "",
+  oracle_text: "{T}, Sacrifice this token: Add one mana of any color.",
+};
 
 async function mock(page: Page, { french = true } = {}) {
   await page.route("**/aide/**", (route) => route.fulfill({ status: 404, json: {} }));
@@ -58,6 +69,7 @@ async function mock(page: Page, { french = true } = {}) {
         : route.fulfill({ status: 404, json: {} });
     if (request.url().includes("/search")) {
       const query = decodeURIComponent(request.url());
+      if (query.includes("is:token")) return list(query.includes("reasure") ? [TOKEN] : []);
       if (!/lang(:|%3A)en/.test(query))
         return list(french && query.includes("sol") ? [FRENCH] : []);
       return list([ENGLISH, OTHER]);
@@ -65,7 +77,13 @@ async function mock(page: Page, { french = true } = {}) {
     const { identifiers } = request.postDataJSON() as { identifiers: Record<string, string>[] };
     return list(
       identifiers.flatMap(({ name = "", id = "" }) =>
-        name.startsWith("Zz") ? [] : /^(Man|loup)/.test(name + id) ? DOUBLE : ENGLISH,
+        name + id === "jeton-en"
+          ? TOKEN
+          : /^(Zz|Treasure)/.test(name)
+            ? []
+            : /^(Man|loup)/.test(name + id)
+              ? DOUBLE
+              : ENGLISH,
       ),
     );
   });
@@ -212,4 +230,9 @@ test("62 E1+E2 : une carte existante sert de départ sans deck, avec ses deux fa
   await expect(page.getByRole("button", { name: "Ajouter au deck", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Annuler" }).click();
   await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
+
+  // Aucune carte ne s'appelle ainsi, mais un jeton oui.
+  await from.fill("Treasure");
+  await from.press("Enter");
+  await expect(field(page, "Ligne de type")).toHaveValue("Token Artifact — Treasure");
 });

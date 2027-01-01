@@ -227,8 +227,10 @@ export function IncubatorPage() {
     setNotice(null);
     setReading(true);
     try {
-      const { results } = await findCards([{ name }], { signal });
-      const card = results[0]?.card;
+      const find = async (isToken: boolean) =>
+        (await findCards([{ name, isToken }], { signal })).results[0]?.card;
+      // « Treasure » n'est le nom d'aucune carte, mais celui d'un jeton.
+      const card = (await find(false)) ?? (await find(true));
       if (!card) return setMessage({ kind: "error", reason: "unknown" });
       const { work, notice } = await readCardWork(card, undefined, { signal });
       setNotice(notice);

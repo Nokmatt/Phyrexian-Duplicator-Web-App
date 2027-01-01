@@ -186,6 +186,11 @@ button[data-variant="primary"]:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* `*` seul perd devant `button` : la durée commune s'annule aussi. */
+  :root {
+    --duration: 0s;
+  }
+
   * {
     transition: none;
     animation: none;
