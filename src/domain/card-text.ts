@@ -28,7 +28,7 @@ export const hasLoyaltyCost = (text: string) =>
   text.split(/\r?\n/).some((line) => LOYALTY.test(line.trim()));
 
 /** Interligne, et espace entre deux paragraphes, en proportion du corps. */
-const LINE = 1.08;
+const LINE = 1.05;
 const PARAGRAPH = 0.45;
 
 /**

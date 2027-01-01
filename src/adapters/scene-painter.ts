@@ -64,6 +64,8 @@ const FACES = [
 ] as const;
 /** Les titres d'une carte sont un peu plus étroits que la police. */
 const NARROW = 0.93;
+/** Les lettres des règles sont un peu plus larges sur les vraies cartes que dans notre police. */
+const WIDE = 1.06;
 /** Du bord du fond de texte à la première lettre. */
 const MARGIN = 20;
 async function loadFace(family: string, file: string, style: string) {
@@ -394,7 +396,7 @@ export function paintScene(
     if (loyalty) return size * 1.55;
     if (symbol && assets.get(text.toUpperCase())) return size * 0.86;
     font(size, { italic });
-    return ctx.measureText(text).width;
+    return ctx.measureText(text).width * WIDE;
   };
   const symbol = (code: string, x: number, y: number, size: number) => {
     const image = assets.get(code.toUpperCase());
@@ -747,7 +749,11 @@ export function paintScene(
         }
         font(size, { italic: piece.italic });
         ctx.fillStyle = inkOf("text");
-        ctx.fillText(piece.text, x, baseline);
+        ctx.save();
+        ctx.translate(x, baseline);
+        ctx.scale(WIDE, 1);
+        ctx.fillText(piece.text, 0, 0);
+        ctx.restore();
       }
     }
   };
@@ -868,19 +874,32 @@ export function paintScene(
       return undefined;
     }
     const width = text.width - 2 * MARGIN;
-    const isCut = (scene.stats !== "" && stats.y < text.y + text.height) || isShown("stamp");
-    const room = text.height - (isCut ? 84 : 56);
+    const room = text.height - 54;
+    const firstLine = (height: number) => text.y + 24 + Math.max(0, (room - height) / 2);
+    /** Comme sur une vraie carte, la dernière ligne peut passer à côté de la force, pas dessous. */
+    const isUnderStats = (placed: TextLine[], from: number, size: number) =>
+      scene.stats !== "" &&
+      placed.some(
+        ({ y, width: wide }) =>
+          from + y + size * 0.9 > stats.y && text.x + MARGIN + wide > stats.x - 14,
+      );
     const gap = rules.length > 0 && flavor.length > 0 ? 46 : 0;
     const fitted = fitText(
       (size) => {
         const top = layoutText(rules, size, width, measure);
         // Une citation et son auteur se suivent, sans espace entre eux.
         const bottom = layoutText(flavor, size, width, measure, 0);
+        const height = top.height + gap + bottom.height;
+        const from = firstLine(height);
         return {
           top,
           bottom,
-          height: top.height + gap + bottom.height,
-          overflows: top.overflows || bottom.overflows,
+          height,
+          overflows:
+            top.overflows ||
+            bottom.overflows ||
+            isUnderStats(top.lines, from, size) ||
+            isUnderStats(bottom.lines, from + top.height + gap, size),
         };
       },
       room,
@@ -893,7 +912,7 @@ export function paintScene(
     const isCentered = isToken
       ? count === 1
       : !isFull && partEra(scene, "text") === "1993" && count < 6;
-    const start = text.y + 27 + Math.max(0, (room - fitted.height) / 2);
+    const start = firstLine(fitted.height);
     lines(top.lines, text.x + MARGIN, start, size, isCentered ? width : 0);
     // Un trait gravé, qui se perd aux deux bouts : il date des cartes récentes.
     if (gap && (isFull || partEra(scene, "text") === "2015")) {
