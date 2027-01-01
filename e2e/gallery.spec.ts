@@ -12,6 +12,8 @@ type State = {
   printRequests: number;
   failSecondPage: boolean;
   delaySecondPage: number;
+  /** La deuxième page attend cette promesse. */
+  secondPage?: Promise<void>;
   /** Faux : seule la lecture de toutes les éditions trouve le français. */
   frenchForDeck: boolean;
 };
@@ -69,6 +71,7 @@ async function mockScryfall(page: Page) {
       if (isFullRead) state.printRequests += 1;
       const pageParam = new URL(url).searchParams.get("page");
       if (pageParam === "2") {
+        await state.secondPage;
         if (state.delaySecondPage) await new Promise((r) => setTimeout(r, state.delaySecondPage));
         if (state.failSecondPage) return route.fulfill({ status: 503, json: {} });
         if (url.includes("oracle-Delver"))
@@ -233,12 +236,17 @@ test("E5: partiel puis complet, erreur à la deuxième page, visuels gardés, R�
   page,
 }) => {
   const state = await mockScryfall(page);
-  state.delaySecondPage = 500;
+  // La préparation du deck lit aussi une deuxième page : l'attente commence après elle.
   await prepare(page, "1 Sol Ring");
   state.failSecondPage = true;
+  let release = () => {};
+  state.secondPage = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   const d = await openGallery(page);
   await expect(d.getByRole("status")).toHaveText("2 visuels, recherche en cours");
   await expect(d.getByRole("progressbar")).toBeVisible();
+  release();
   await expect(d.getByRole("alert")).toContainText("échoué");
   await expect(d.getByRole("status")).toHaveText("2 visuels");
   await expect(d.getByRole("progressbar")).toHaveCount(0);
