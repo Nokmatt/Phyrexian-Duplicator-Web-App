@@ -95,6 +95,7 @@ const SceneSchema = v.object({
   secondTint: v.optional(v.nullable(v.pipe(v.string(), v.regex(HEX))), null),
   hasCrown: v.optional(v.boolean(), false),
   isBorderless: v.optional(v.boolean(), false),
+  isInverted: v.optional(v.boolean(), false),
   rarity: v.optional(v.picklist(RARITIES), "common"),
   name: text(SCENE_LIMITS.name),
   cost: text(SCENE_LIMITS.cost),

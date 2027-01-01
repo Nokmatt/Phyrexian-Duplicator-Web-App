@@ -43,6 +43,8 @@ export type Scene = {
   hasCrown: boolean;
   /** Une grande illustration qui va jusqu'aux bords de la carte. */
   isBorderless: boolean;
+  /** Un cadre sombre : bandeaux et textes foncés, écrits en clair. */
+  isInverted: boolean;
   rarity: Rarity;
   name: string;
   cost: string;
@@ -87,6 +89,7 @@ export const EMPTY_SCENE: Scene = {
   secondTint: null,
   hasCrown: false,
   isBorderless: false,
+  isInverted: false,
   rarity: "common",
   name: "",
   cost: "",
@@ -130,6 +133,7 @@ export const withStyle = (
     secondTint,
     hasCrown,
     isBorderless,
+    isInverted,
     hasStamp,
     veil,
     layers,
@@ -149,6 +153,7 @@ export const withStyle = (
     secondTint,
     hasCrown,
     isBorderless,
+    isInverted,
     hasStamp,
     veil,
     parts,
@@ -404,12 +409,21 @@ export function basicSymbol(scene: Pick<Scene, "typeText" | "rules" | "flavor">)
   return letter && found.length === 1 ? `{${letter}}` : null;
 }
 
+/** Le cadre sombre n'existe qu'au dessin récent, et pas sous une grande illustration. */
+export const hasDarkFrame = ({
+  layout,
+  isInverted = false,
+  era = "2015",
+}: Pick<Scene, "layout"> & Partial<Pick<Scene, "isInverted" | "era">>): boolean =>
+  isInverted && era === "2015" && !isOverArt({ layout });
+
 /** Ce bandeau ou ce texte est-il sombre, et donc écrit en clair ? */
 export const isDarkPart = (
-  scene: Pick<Scene, "layout" | "color" | "cost">,
+  scene: Pick<Scene, "layout" | "color" | "cost"> & Partial<Pick<Scene, "isInverted" | "era">>,
   part: string,
 ): boolean =>
   scene.layout === "fullArt" ||
+  hasDarkFrame(scene) ||
   (scene.layout === "token" &&
     (part === "name" || part === "nameBar") &&
     sceneColor(scene) !== "white");

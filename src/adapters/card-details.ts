@@ -94,6 +94,7 @@ export type CardDetails = {
     isWhite: boolean;
     isFull: boolean;
     isBorderless: boolean;
+    isInverted: boolean;
     hasStamp: boolean;
   } | null;
   isLegendary: boolean;
@@ -286,6 +287,7 @@ export async function readCardDetails(
           set: shown.set ?? null,
           isWhite: shown.border_color === "white",
           isBorderless,
+          isInverted: effects.includes("inverted"),
           isFull: shown.border_color === "borderless" || shown.full_art === true,
           hasStamp: Boolean(shown.security_stamp),
         }

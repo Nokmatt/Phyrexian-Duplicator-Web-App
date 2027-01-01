@@ -70,3 +70,12 @@ describe("99 : une aventure", () => {
     expect(adventureOf({ layout: "column", rules })).toBeNull();
   });
 });
+
+describe("100 : le cadre sombre", () => {
+  const scene = { color: "gold", cost: "", isInverted: true } as const;
+  it("écrit tout en clair, au dessin récent seulement", () => {
+    expect(isDarkPart({ ...scene, layout: "framed" }, "text")).toBe(true);
+    expect(isDarkPart({ ...scene, layout: "framed", era: "1997" }, "text")).toBe(false);
+    expect(isDarkPart({ ...scene, layout: "framed", isInverted: false }, "text")).toBe(false);
+  });
+});

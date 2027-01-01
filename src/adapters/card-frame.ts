@@ -2,6 +2,7 @@ import { isPresent, type Part, partEra, partStyle, STAMP_BOX } from "../domain/p
 import {
   type Box,
   basicSymbol,
+  hasDarkFrame,
   hasText,
   isDarkPart,
   isOldEra,
@@ -238,6 +239,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   const boxes = sceneBoxes(scene);
   const isFull = isOverArt(scene);
   const isDark = isDarkPart(scene, part);
+  const isInverted = hasDarkFrame(scene);
   const { main, halves } = colorsOf(scene, part);
   const [canvas, above, scale] = sheet(width);
   const below = above;
@@ -381,6 +383,18 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     const { x, y, width, height } = frame;
     plate.roundRect(x, y, width, corners === 6 ? Math.max(height, 1932) : height, corners);
     lay(below, plate);
+    if (isInverted) {
+      below.save();
+      below.globalAlpha = 0.9;
+      const fill = below.createLinearGradient(x, 0, x + width, 0);
+      const [one, two] = [halves?.[0] ?? main, halves?.[1] ?? main];
+      fill.addColorStop(0.1, mixed(one.line, "#0e0d11", 0.2));
+      fill.addColorStop(0.5, mixed(mixed(one.line, two.line, 0.5), "#0e0d11", 0.55));
+      fill.addColorStop(0.9, mixed(two.line, "#0e0d11", 0.2));
+      below.fillStyle = fill;
+      below.fill(plate);
+      below.restore();
+    }
     inner(below, plate, { x: 3, y: 5, blur: 5, color: "rgb(255 255 255 / 55%)" });
     inner(below, plate, { x: -5, y: -6, blur: 12, color: "rgb(0 0 0 / 50%)" });
     // Sous une couronne, le cadre ne commence qu'à son pied : le bord de la carte l'entoure.
@@ -457,8 +471,32 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   // La matière ne fait que teinter le papier, sauf si la personne baisse le voile.
   const veil = isDark ? scene.veil / 100 : 1 - (1 - scene.veil / 100) ** 1.35;
   /** Un fond de texte : la matière du cadre, voilée de clair ; sur une grande illustration, de sombre. */
-  const shade = mixed(main.low, "#0e0d11", 0.8);
+  const ink = (each: Material, part: number) => mixed(each.line, "#0e0d11", part);
+  const shade = (() => {
+    if (!isInverted) return mixed(main.low, "#0e0d11", 0.8);
+    // Un cadre sombre garde la teinte de ses couleurs, surtout aux bords de la carte.
+    const fill = above.createLinearGradient(frame.x, 0, frame.x + frame.width, 0);
+    if (part === "textBox") {
+      fill.addColorStop(0, ink(halves?.[0] ?? main, 0.72));
+      fill.addColorStop(0.5, ink(halves?.[0] ?? main, 0.84));
+      fill.addColorStop(1, ink(halves?.[1] ?? main, 0.78));
+      return fill;
+    }
+    const [side, middle] = [
+      mixed(main.line, "#0e0d11", 0.34),
+      mixed(main.low, "#0e0d11", halves ? 0.42 : 0.6),
+    ];
+    for (const [stop, color] of [side, middle, middle, side].entries())
+      fill.addColorStop([0, 0.25, 0.75, 1][stop] ?? 1, color);
+    return fill;
+  })();
   const surface = (path: Path2D, fill: string | CanvasGradient, grain = 0.3) => {
+    if (isInverted) {
+      // Le fond d'un texte sombre est lisse : la matière y ferait des taches.
+      above.fillStyle = shade;
+      above.fill(path);
+      return;
+    }
     if (!isFull) lay(above, path);
     above.save();
     above.globalAlpha = veil;
@@ -543,7 +581,8 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
       return canvas;
     }
     // Le papier d'une saga est presque blanc.
-    const paper = sagaChapters(scene) ? mixed(main.paper, "#ffffff", 0.5) : tone(above, "paper");
+    const paper =
+      sagaChapters(scene) && !isDark ? mixed(main.paper, "#ffffff", 0.5) : tone(above, "paper");
     surface(shape, scene.layout === "token" ? main.bar : paper);
     inner(above, shape, { x: 5, y: -6, blur: 5, color: "rgb(255 255 255 / 70%)" });
     inner(above, shape, { x: -5, y: 9, blur: 10, color: "rgb(30 24 22 / 60%)" });
@@ -688,6 +727,7 @@ export function framePart(
           isWalker(scene),
           basicSymbol(scene),
           sagaChapters(scene) !== null,
+          hasDarkFrame(scene),
           sceneBoxes(scene).type.y,
           isCrowned(scene),
         ],

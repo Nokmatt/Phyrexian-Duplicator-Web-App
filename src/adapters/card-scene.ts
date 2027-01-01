@@ -53,7 +53,8 @@ async function readSide(
   }
   const walker = isWalker(scene);
   // Un planeswalker n'a pas de couronne, et les coins noirs de son illustration sortent de la fenêtre.
-  if (walker) scene.art = { ...scene.art, zoom: 1.1 };
+  // Sa tête dépasse souvent en haut : on garde le haut de l'image.
+  if (walker) scene.art = { ...scene.art, zoom: 1.06, y: -0.9 };
   scene.hasCrown = !walker && (details?.isLegendary ?? false);
   scene.rarity = details?.rarity ?? "common";
   const look = details?.look;
@@ -66,6 +67,7 @@ async function readSide(
     // Les jetons récents sont déjà à pleine illustration.
     if (look.isFull && scene.layout !== "token") scene.layout = "fullArt";
     scene.isBorderless = look.isBorderless;
+    scene.isInverted = look.isInverted;
   }
   return {
     side: { scene, art: details?.art ?? null },

@@ -26,6 +26,7 @@ import {
   ART_LIMITS,
   artResolution,
   EMPTY_SCENE,
+  isOverArt,
   MAX_ZOOM,
   MIN_ZOOM,
   RARITIES,
@@ -704,6 +705,20 @@ export function SceneForm({
             </label>
           ))}
         </fieldset>
+        {scene.era === "2015" && !isOverArt(scene) && (
+          <div className={styles.actions}>
+            <Toggle
+              checked={scene.isInverted}
+              icon="fullArt"
+              onChange={(isInverted) => {
+                set("isInverted", isInverted);
+                finish();
+              }}
+            >
+              {t.inverted}
+            </Toggle>
+          </div>
+        )}
         {scene.layout === "fullArt" && (
           <div className={styles.actions}>
             <Toggle

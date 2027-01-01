@@ -157,6 +157,7 @@ export type IncubatorTexts = {
     secondTint: string;
     crown: string;
     borderless: string;
+    inverted: string;
     rarity: string;
     rarities: Record<"common" | "uncommon" | "rare" | "mythic", string>;
     veil: string;
@@ -450,6 +451,7 @@ export const incubatorFr: IncubatorTexts = {
     secondTint: "Couleur de droite",
     crown: "Couronne de légende",
     borderless: "Sans bord",
+    inverted: "Cadre sombre",
     rarity: "Rareté",
     rarities: { common: "Commune", uncommon: "Peu commune", rare: "Rare", mythic: "Mythique" },
     veil: "Opacité des fonds de texte",
