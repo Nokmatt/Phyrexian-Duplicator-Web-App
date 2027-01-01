@@ -31,6 +31,9 @@ type Face = v.InferOutput<typeof Face>;
 const Raw = v.object({
   ...Face.entries,
   lang: v.string(),
+  set: Text,
+  collector_number: Text,
+  image_status: Text,
   card_faces: v.optional(v.array(Face)),
 });
 
@@ -56,13 +59,22 @@ const parseCard = (raw: unknown) => {
   const parsed = v.safeParse(Raw, raw);
   return parsed.success ? parsed.output : null;
 };
+type Raw = v.InferOutput<typeof Raw>;
 /** La face demandée, complétée par ce qui n'est écrit que sur la carte entière. */
-const faceOf = (raw: v.InferOutput<typeof Raw>, index: number): Face => {
+const faceOf = (raw: Raw, index: number): Face => {
   const face = raw.card_faces?.[index];
   return face
     ? { ...face, image_uris: face.image_uris ?? raw.image_uris, artist: face.artist ?? raw.artist }
     : raw;
 };
+
+/** Aventure, double carte, carte à retourner : une seule image porte les deux moitiés. */
+const secondPart = (raw: Raw) => (raw.image_uris ? raw.card_faces?.[1] : undefined);
+
+/** Scryfall laisse ses repères de mise en page dans le texte français des classes. */
+const withoutMarks = (text: string) => text.replace(/^\/\/\w+\/\/\n?/gm, "");
+const statsOf = ({ power, toughness, loyalty, defense }: Face) =>
+  power && toughness ? `${power}/${toughness}` : (loyalty ?? defense ?? "");
 
 const isTranslated = ({ name, printed_name }: Face) =>
   Boolean(printed_name) && printed_name !== name;
@@ -75,6 +87,23 @@ async function readArt(
   // Sans illustration, la carte se reprend quand même : la personne en choisit une.
   const response = await send(url, signal ? { signal } : {}).catch(() => null);
   return response?.ok ? response.blob() : null;
+}
+
+/** Le texte d'une face : ce que portent les tirages français, sinon l'anglais. */
+function printedOf(face: Face, prints: Face[]) {
+  // Un type qui finit par un point est une phrase : les lignes de ce tirage sont décalées.
+  const french = prints.filter((each) => !each.printed_type_line?.trim().endsWith("."));
+  const printed = (key: "printed_name" | "printed_type_line" | "printed_text" | "flavor_text") =>
+    french.find((each) => each[key])?.[key];
+  const isFrench = Boolean(printed("printed_name") || printed("printed_text"));
+  return {
+    // Scryfall écrit parfois le nom anglais sur un tirage français : un autre tirage a le vrai.
+    name: french.find(isTranslated)?.printed_name ?? printed("printed_name") ?? face.name ?? "",
+    typeText: printed("printed_type_line") ?? face.type_line ?? "",
+    rules: withoutMarks(printed("printed_text") ?? face.oracle_text ?? ""),
+    flavor: (isFrench ? printed("flavor_text") : face.flavor_text) ?? "",
+    isFrench,
+  };
 }
 
 /**
@@ -95,46 +124,78 @@ export async function readCardDetails(
       : card.oracleId
         ? { oracle_id: card.oracleId }
         : { name };
-  const { data } = await request(`${API}/collection`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ identifiers: [identifier] }),
-  });
-  const shown = parseCard(data[0]);
+  const collect = async (wanted: object) => {
+    const { data } = await request(`${API}/collection`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifiers: [wanted] }),
+    });
+    return parseCard(data[0]);
+  };
+  const shown = await collect(identifier);
   if (!shown) return null;
   const face = faceOf(shown, index);
-  const own = shown.lang === "fr" ? [face] : [];
+  const second = index === 0 ? secondPart(shown) : undefined;
+  let prints = shown.lang === "fr" ? [shown] : [];
   // Certains tirages français n'ont pas tout : un autre tirage de la même carte complète.
-  const isWhole = isTranslated(face) && face.printed_type_line && face.printed_text;
-  let french = own;
-  if (!(own.length > 0 && isWhole) && card.oracleId) {
+  const isWhole = [face, ...(second ? [second] : [])].every(
+    (part) => isTranslated(part) && part.printed_type_line && part.printed_text,
+  );
+  if (!(prints.length > 0 && isWhole) && card.oracleId) {
     const query = new URLSearchParams({
       q: `oracleid:${card.oracleId} lang:fr`,
       unique: "prints",
       order: "released",
     });
     const found = await request(`${API}/search?${query}`);
-    const others = found.data.map(parseCard).flatMap((raw) => (raw ? [faceOf(raw, index)] : []));
-    french = [...own, ...others];
+    prints = [...prints, ...found.data.map(parseCard).flatMap((raw) => raw ?? [])];
   }
-  const printed = (key: "printed_name" | "printed_type_line" | "printed_text" | "flavor_text") =>
-    french.find((each) => each[key])?.[key];
-  // Scryfall écrit parfois le nom anglais sur un tirage français : un autre tirage a le vrai.
-  const frenchName = french.find(isTranslated)?.printed_name ?? printed("printed_name");
-  const isFrench = Boolean(printed("printed_name") || printed("printed_text"));
+  const main = printedOf(
+    face,
+    prints.map((raw) => faceOf(raw, index)),
+  );
+  const other =
+    second &&
+    printedOf(
+      second,
+      prints.flatMap((raw) => secondPart(raw) ?? []),
+    );
   const cost = face.mana_cost ?? "";
-  const { power, toughness, loyalty, defense } = face;
   return {
-    name: frenchName ?? face.name ?? name,
+    name: main.name || name,
     cost,
-    typeText: printed("printed_type_line") ?? face.type_line ?? "",
-    rules: printed("printed_text") ?? face.oracle_text ?? "",
-    flavor: (isFrench ? printed("flavor_text") : face.flavor_text) ?? "",
-    stats: power && toughness ? `${power}/${toughness}` : (loyalty ?? defense ?? ""),
+    typeText: main.typeText,
+    rules: [
+      // Un terrain de base n'a pas de texte imprimé, seulement un rappel anglais chez Scryfall.
+      /\bbasic\b/i.test(face.type_line ?? "") ? "" : main.rules,
+      ...(other && second
+        ? [
+            [`${other.name} ${second.mana_cost ?? ""}`.trim(), other.typeText, statsOf(second)]
+              .filter(Boolean)
+              .join(" — "),
+            other.rules,
+          ]
+        : []),
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    flavor: main.flavor,
+    stats: statsOf(face),
     artist: face.artist ?? "",
-    art: await readArt(face.image_uris?.art_crop, options),
+    art: await readArt(await sharpArt(), options),
     color: cost || !face.colors ? "auto" : frameColor(face.colors),
     isLegendary: /\blegendary\b/i.test(face.type_line ?? ""),
-    isFrench,
+    isFrench: main.isFrench,
   };
+
+  /** Un scan provisoire est petit et parfois mal découpé : le même numéro en anglais le remplace. */
+  async function sharpArt() {
+    const own = face.image_uris?.art_crop;
+    const { lang, set, collector_number, image_status } = shown as Raw;
+    if (lang === "en" || !set || !collector_number || !image_status) return own;
+    if (image_status === "highres_scan") return own;
+    const english = await collect({ set, collector_number }).catch(() => null);
+    const isSharper = english?.image_status === "highres_scan";
+    return (isSharper && faceOf(english, index).image_uris?.art_crop) || own;
+  }
 }

@@ -14,10 +14,10 @@ import {
   type Box,
   hasLoyalty,
   readCost,
-  SCENE_BOXES,
   SCENE_SIZE,
   type Scene,
   type SceneColor,
+  sceneBoxes,
   sceneColor,
   splitColors,
 } from "../domain/scene.ts";
@@ -294,7 +294,7 @@ export function paintScene(
 
   ctx.fillStyle = "#0b090d";
   ctx.fillRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
-  const { frame, name, type, text, stats, credits } = SCENE_BOXES;
+  const { frame, name, type, text, stats, credits } = sceneBoxes(scene);
   if (!isFull) {
     ctx.beginPath();
     ctx.roundRect(frame.x, frame.y, frame.width, frame.height, 36);

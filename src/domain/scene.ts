@@ -1,10 +1,13 @@
 import type { Layer } from "./layers.ts";
 import { parseManaCost } from "./mana.ts";
 
+/** « longText » donne au texte la moitié de la carte. */
+export const SCENE_LAYOUTS = ["framed", "longText", "fullArt"] as const;
+
 /** Une carte dessinée par la personne, décrite sans aucun pixel : l'écran et le PDF la dessinent pareil. */
 export type Scene = {
   version: 1;
-  layout: "framed" | "fullArt";
+  layout: (typeof SCENE_LAYOUTS)[number];
   /** « auto » suit le coût de mana. */
   color: "auto" | "custom" | SceneColor;
   /** La couleur choisie par la personne, pour « custom ». */
@@ -99,8 +102,29 @@ export const SCENE_BOXES = {
   stats: { x: 1120, y: 1858, width: 284, height: 116 },
   credits: { x: 96, y: 2008, width: 1308, height: 50 },
 } as const;
-export const artBox = ({ layout }: Pick<Scene, "layout">): Box =>
-  layout === "fullArt" ? FRAME : SCENE_BOXES.art;
+/** La hauteur que l'illustration cède au texte. */
+const GIVEN = 400;
+export function sceneBoxes({
+  layout,
+}: Pick<Scene, "layout">): Record<keyof typeof SCENE_BOXES, Box> {
+  const { art, type, text } = SCENE_BOXES;
+  if (layout === "fullArt") return { ...SCENE_BOXES, art: FRAME };
+  if (layout === "framed") return SCENE_BOXES;
+  return {
+    ...SCENE_BOXES,
+    art: { ...art, height: art.height - GIVEN },
+    type: { ...type, y: type.y - GIVEN },
+    text: { ...text, y: text.y - GIVEN, height: text.height + GIVEN },
+  };
+}
+export const artBox = (scene: Pick<Scene, "layout">): Box => sceneBoxes(scene).art;
+
+/** Une estimation, avant tout dessin : au-delà, le texte d'un cadre ordinaire serait minuscule. */
+export function isLongText({ rules, flavor }: Pick<Scene, "rules" | "flavor">): boolean {
+  const paragraphs = `${rules}\n${flavor}`.split("\n").filter(Boolean);
+  const lines = paragraphs.reduce((sum, each) => sum + Math.ceil(each.length / 58) + 0.4, 0);
+  return lines > 9;
+}
 
 const COLOR_OF: Record<string, SceneColor> = {
   W: "white",

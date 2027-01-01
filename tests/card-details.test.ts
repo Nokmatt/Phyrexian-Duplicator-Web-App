@@ -126,3 +126,71 @@ test("56 : un nom resté anglais sur un tirage français se prend sur un autre t
   );
   expect((await readCardDetails(card, 0, site({ shown }).options))?.name).toBe("Sol Ring");
 });
+
+test("69 : la deuxième moitié d'une carte à une seule image suit la première", async () => {
+  const half = (part: object) => ({ ...part, printed_type_line: "Éphémère : aventure" });
+  const giant = {
+    lang: "fr",
+    image_uris: ENGLISH.image_uris,
+    card_faces: [
+      {
+        name: "Giant",
+        printed_name: "Géant",
+        mana_cost: "{2}{R}",
+        type_line: "Creature",
+        printed_type_line: "Créature : géant",
+        printed_text: "Vigilance",
+        power: "4",
+        toughness: "3",
+      },
+      half({
+        name: "Stomp",
+        printed_name: "Piétinement",
+        mana_cost: "{1}{R}",
+        printed_text: "Deux.",
+      }),
+    ],
+  };
+  expect(await readCardDetails(card, 0, site({ shown: [giant] }).options)).toMatchObject({
+    name: "Géant",
+    stats: "4/3",
+    rules: "Vigilance\nPiétinement {1}{R} — Éphémère : aventure\nDeux.",
+  });
+});
+
+test("69 : un tirage français aux lignes décalées est écarté", async () => {
+  const shifted = { ...FRENCH, printed_type_line: "Engagez ceci.", printed_text: "Un peintre" };
+  const details = await readCardDetails(card, 0, site({ french: [shifted, FRENCH] }).options);
+  expect(details).toMatchObject({ typeText: "Artefact", rules: FRENCH.printed_text });
+});
+
+test("69 : ni repères de mise en page, ni rappel anglais sur un terrain de base", async () => {
+  const rules = async (shown: object) =>
+    (await readCardDetails(card, 0, site({ shown: [shown] }).options))?.rules;
+  expect(await rules({ ...FRENCH, printed_text: "Un.\n//Level_2//\nDeux." })).toBe("Un.\nDeux.");
+  expect(await rules({ ...ENGLISH, type_line: "Basic Land — Forest" })).toBe("");
+});
+
+test("69 : un scan français provisoire laisse l'illustration au même numéro anglais, s'il est net", async () => {
+  const blurry = {
+    ...FRENCH,
+    set: "afr",
+    collector_number: "131",
+    image_status: "lowres",
+    image_uris: { art_crop: "https://cards.scryfall.io/art_crop/flou.jpg" },
+  };
+  const art = async (image_status: string) => {
+    const { asked, options } = site();
+    let calls = 0;
+    const fetch = (async (url: string) => {
+      const response = await options.fetch(url);
+      if (!url.includes("/collection")) return response;
+      calls += 1;
+      return Response.json({ data: [calls === 1 ? blurry : { ...ENGLISH, image_status }] });
+    }) as typeof globalThis.fetch;
+    await readCardDetails(card, 0, { ...options, fetch });
+    return asked.filter((url) => url.includes("art_crop"));
+  };
+  expect(await art("highres_scan")).toEqual([ENGLISH.image_uris.art_crop]);
+  expect(await art("lowres")).toEqual([blurry.image_uris.art_crop]);
+});

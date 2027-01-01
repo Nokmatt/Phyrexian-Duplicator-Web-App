@@ -377,7 +377,7 @@ export type Texts = {
       style: string;
       noStyle: string;
       layout: string;
-      layouts: { framed: string; fullArt: string };
+      layouts: { framed: string; longText: string; fullArt: string };
       color: string;
       colors: Record<
         | "auto"
@@ -1005,7 +1005,7 @@ export const fr = {
       style: "Présentation d'une autre de tes cartes",
       noStyle: "Choisir une carte",
       layout: "Présentation",
-      layouts: { framed: "Avec cadre", fullArt: "Grande illustration" },
+      layouts: { framed: "Avec cadre", longText: "Texte long", fullArt: "Grande illustration" },
       color: "Couleur",
       colors: {
         auto: "Selon le coût",

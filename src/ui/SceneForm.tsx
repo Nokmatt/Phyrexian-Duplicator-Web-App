@@ -33,6 +33,7 @@ import {
   moveArt,
   readCost,
   SCENE_COLORS,
+  SCENE_LAYOUTS,
   SCENE_LIMITS,
   SCENE_SIZE,
   type Scene,
@@ -629,7 +630,7 @@ export function SceneForm({
         )}
         <fieldset className={styles.choices}>
           <legend>{t.layout}</legend>
-          {(["framed", "fullArt"] as const).map((each) => (
+          {SCENE_LAYOUTS.map((each) => (
             <label key={each}>
               <input
                 checked={scene.layout === each}

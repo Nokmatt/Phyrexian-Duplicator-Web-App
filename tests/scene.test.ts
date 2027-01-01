@@ -13,9 +13,12 @@ import {
   artCrop,
   artResolution,
   EMPTY_SCENE,
+  isLongText,
   moveArt,
   readCost,
+  SCENE_BOXES,
   type Scene,
+  sceneBoxes,
   sceneColor,
   splitColors,
   withStyle,
@@ -162,4 +165,19 @@ test("66 : deux couleurs dans le coût partagent le cadre, une ou trois non", ()
   expect(colors("2RR")).toBeNull();
   expect(colors("WUB")).toBeNull();
   expect(splitColors({ color: "gold", cost: "1WU" })).toBeNull();
+});
+
+test("69 : « Texte long » donne au texte ce que l'illustration cède, sans trou ni chevauchement", () => {
+  const { art, type, text } = sceneBoxes({ layout: "longText" });
+  const usual = SCENE_BOXES;
+  expect(type.y - (art.y + art.height)).toBe(usual.type.y - (usual.art.y + usual.art.height));
+  expect(text.y - type.y).toBe(usual.text.y - usual.type.y);
+  expect(text.y + text.height).toBe(usual.text.y + usual.text.height);
+  expect(text.height).toBeGreaterThan(usual.text.height * 1.5);
+});
+
+test("69 : seul un texte long demande ce cadre", () => {
+  const short = "Vol\nQuand cette créature arrive, piochez une carte.";
+  expect(isLongText({ rules: short, flavor: "Une phrase." })).toBe(false);
+  expect(isLongText({ rules: `${short}\n${"mot ".repeat(130)}`, flavor: "" })).toBe(true);
 });

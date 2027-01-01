@@ -14,6 +14,7 @@ import {
   EMPTY_SCENE,
   MAX_ZOOM,
   SCENE_COLORS,
+  SCENE_LAYOUTS,
   SCENE_LIMITS,
   SCENE_SIZE,
 } from "../domain/scene.ts";
@@ -64,7 +65,7 @@ const LayerSchema = v.variant("kind", [
 ]);
 const SceneSchema = v.object({
   version: v.literal(1),
-  layout: v.picklist(["framed", "fullArt"]),
+  layout: v.picklist(SCENE_LAYOUTS),
   color: v.picklist(["auto", "custom", ...SCENE_COLORS]),
   /** Absents des premières cartes gardées. */
   tint: v.optional(v.pipe(v.string(), v.regex(HEX)), EMPTY_SCENE.tint),

@@ -55,7 +55,8 @@ test("57 E4 : deux faces donnent deux fichiers d'un seul clic", async ({ page })
     downloads.push(download.suggestedFilename());
   });
   await page.getByRole("button", { name: "Télécharger l'image de Loup" }).click();
-  await expect.poll(() => downloads).toEqual(["Loup.png", "Loup (verso).png"]);
+  // Le navigateur annonce deux téléchargements presque simultanés dans un ordre ou dans l'autre.
+  await expect.poll(() => downloads.toSorted()).toEqual(["Loup (verso).png", "Loup.png"]);
 });
 
 test("57 E5 : une image illisible dit ce qui se passe et ne télécharge rien", async ({ page }) => {
