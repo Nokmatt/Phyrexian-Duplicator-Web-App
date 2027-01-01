@@ -69,6 +69,36 @@
   content: "";
 }
 
+/* Au-dessus du doigt, ou dessous près du haut de la photo. Une croix marque le coin. */
+.loupe {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background-color: #000;
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 2rem));
+}
+
+.loupe[data-below] {
+  transform: translate(-50%, 2rem);
+}
+
+.loupe::before,
+.loupe::after {
+  position: absolute;
+  inset: 50% 30%;
+  border-top: 1px solid var(--accent);
+  content: "";
+}
+
+.loupe::after {
+  transform: rotate(90deg);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

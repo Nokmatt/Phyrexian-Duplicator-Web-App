@@ -84,10 +84,19 @@ test("64 E3 : des coins croisés ne s'appliquent pas, et on peut renoncer", asyn
   const handle = page.getByRole("button", { name: "Coin haut gauche" });
   const target = await page.getByRole("button", { name: "Coin bas droit" }).boundingBox();
   if (!target) throw new Error("coin absent");
+  const loupe = page.locator('[class*="loupe"]');
+  // Un autre coin que celui qui a le focus : le quitter ne cache pas la loupe du nouveau.
+  await page.getByRole("button", { name: "Coin bas droit" }).hover();
+  await page.mouse.down();
+  await expect(loupe).toBeVisible();
+  await page.mouse.up();
   await handle.hover();
   await page.mouse.down();
   await page.mouse.move(target.x + 60, target.y + 60, { steps: 5 });
+  // 71 : pendant le geste, une loupe montre le coin que le doigt cache.
+  await expect(loupe).toBeVisible();
   await page.mouse.up();
+  await expect(loupe).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText("ne forment pas une carte");
   await expect(page.getByRole("button", { name: "Mettre à plat" })).toBeDisabled();
   await page.getByRole("button", { name: "Garder l'image comme avant" }).click();

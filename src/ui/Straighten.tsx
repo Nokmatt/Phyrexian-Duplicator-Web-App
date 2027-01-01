@@ -12,6 +12,8 @@ import { ActionIcon } from "./icons.tsx";
 import styles from "./Straighten.module.css";
 
 const STEP = 0.005;
+/** La loupe montre le coin trois fois plus grand : le doigt le cache. */
+const LOUPE = { zoom: 3, size: 112 };
 const ARROWS: Record<string, Point> = {
   ArrowLeft: { x: -STEP, y: 0 },
   ArrowRight: { x: STEP, y: 0 },
@@ -32,6 +34,8 @@ export function Straighten({ photo, onDone, onCancel, onFail }: Props) {
   const [url, setUrl] = useState<string>();
   const [corners, setCorners] = useState<Corners>(INSET_CORNERS);
   const [isBusy, setBusy] = useState(false);
+  /** Le coin en train de bouger. */
+  const [moving, setMoving] = useState<number | null>(null);
   const area = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
 
@@ -63,6 +67,7 @@ export function Straighten({ photo, onDone, onCancel, onFail }: Props) {
     const by = ARROWS[event.key];
     if (!by) return;
     event.preventDefault();
+    setMoving(index);
     const far = event.shiftKey ? 5 : 1;
     setCorners((now) => {
       const { x, y } = now[index] as Point;
@@ -80,6 +85,7 @@ export function Straighten({ photo, onDone, onCancel, onFail }: Props) {
     }
   };
   const canApply = isUsable(corners);
+  const held = moving === null ? undefined : corners[moving];
 
   return (
     <section aria-label={texts.title} className={styles.panel}>
@@ -98,14 +104,37 @@ export function Straighten({ photo, onDone, onCancel, onFail }: Props) {
             aria-label={texts.corners[index]}
             className={styles.handle}
             key={index}
+            // Toucher un coin ôte le focus d'un autre : seul le coin quitté rend la loupe.
+            onBlur={() => setMoving((now) => (now === index ? null : now))}
             onKeyDown={nudge(index)}
-            onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+            onPointerCancel={() => setMoving(null)}
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              setMoving(index);
+            }}
             onPointerMove={drag(index)}
+            onPointerUp={() => setMoving(null)}
             ref={index === 0 ? first : undefined}
             style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
             type="button"
           />
         ))}
+        {held && url && area.current && (
+          <span
+            aria-hidden="true"
+            className={styles.loupe}
+            data-below={held.y < 0.3 || undefined}
+            style={{
+              left: `clamp(${LOUPE.size / 2}px, ${held.x * 100}%, calc(100% - ${LOUPE.size / 2}px))`,
+              top: `${held.y * 100}%`,
+              width: LOUPE.size,
+              height: LOUPE.size,
+              backgroundImage: `url("${url}")`,
+              backgroundSize: `${area.current.clientWidth * LOUPE.zoom}px ${area.current.clientHeight * LOUPE.zoom}px`,
+              backgroundPosition: `${LOUPE.size / 2 - held.x * area.current.clientWidth * LOUPE.zoom}px ${LOUPE.size / 2 - held.y * area.current.clientHeight * LOUPE.zoom}px`,
+            }}
+          />
+        )}
       </div>
       {!canApply && <p role="alert">{texts.crossed}</p>}
       <div className={styles.actions}>

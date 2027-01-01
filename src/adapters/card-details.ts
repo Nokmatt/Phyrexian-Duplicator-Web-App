@@ -71,8 +71,9 @@ const faceOf = (raw: Raw, index: number): Face => {
 /** Aventure, double carte, carte à retourner : une seule image porte les deux moitiés. */
 const secondPart = (raw: Raw) => (raw.image_uris ? raw.card_faces?.[1] : undefined);
 
-/** Scryfall laisse ses repères de mise en page dans le texte français des classes. */
-const withoutMarks = (text: string) => text.replace(/^\/\/\w+\/\/\n?/gm, "");
+/** Scryfall laisse parfois ses repères de mise en page, et `<i>` là où nous écrivons `*`. */
+const withoutMarks = (text: string) =>
+  text.replace(/^\/\/\w+\/\/\n?/gm, "").replace(/<\/?i>/gi, "*");
 const statsOf = ({ power, toughness, loyalty, defense }: Face) =>
   power && toughness ? `${power}/${toughness}` : (loyalty ?? defense ?? "");
 
@@ -101,7 +102,7 @@ function printedOf(face: Face, prints: Face[]) {
     name: french.find(isTranslated)?.printed_name ?? printed("printed_name") ?? face.name ?? "",
     typeText: printed("printed_type_line") ?? face.type_line ?? "",
     rules: withoutMarks(printed("printed_text") ?? face.oracle_text ?? ""),
-    flavor: (isFrench ? printed("flavor_text") : face.flavor_text) ?? "",
+    flavor: withoutMarks((isFrench ? printed("flavor_text") : face.flavor_text) ?? ""),
     isFrench,
   };
 }
