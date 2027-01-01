@@ -104,6 +104,7 @@ export function IncubatorPage() {
           scene[key] = (written[key] ?? "").slice(0, SCENE_LIMITS[key]);
         const group = cardGroup(card.typeLine);
         if (group === "lands") scene.color = "land";
+        scene.hasCrown = /\blegendary\b/i.test(card.typeLine ?? "");
         setEdited({
           key: `remake ${card.id} ${Date.now()}`,
           work: {

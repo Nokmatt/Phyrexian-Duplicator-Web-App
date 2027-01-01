@@ -11,6 +11,7 @@ import { HEX, LAYER_LIMITS, LAYER_SIZES, MAX_LAYERS } from "../domain/layers.ts"
 import type { ImageSize } from "../domain/resolution.ts";
 import {
   artResolution,
+  EMPTY_SCENE,
   MAX_ZOOM,
   SCENE_COLORS,
   SCENE_LIMITS,
@@ -61,7 +62,10 @@ const LayerSchema = v.variant("kind", [
 const SceneSchema = v.object({
   version: v.literal(1),
   layout: v.picklist(["framed", "fullArt"]),
-  color: v.picklist(["auto", ...SCENE_COLORS]),
+  color: v.picklist(["auto", "custom", ...SCENE_COLORS]),
+  /** Absents des premières cartes gardées. */
+  tint: v.optional(v.pipe(v.string(), v.regex(HEX)), EMPTY_SCENE.tint),
+  hasCrown: v.optional(v.boolean(), false),
   name: text(SCENE_LIMITS.name),
   cost: text(SCENE_LIMITS.cost),
   typeText: text(SCENE_LIMITS.typeText),

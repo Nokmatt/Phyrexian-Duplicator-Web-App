@@ -30,6 +30,7 @@ import {
   type Scene,
 } from "../domain/scene.ts";
 import { useTexts } from "../i18n/language.ts";
+import { ColorField } from "./ColorField.tsx";
 import { downloadFile } from "./download.ts";
 import styles from "./IncubatorPage.module.css";
 import type { SaveCard } from "./IncubatorPage.tsx";
@@ -37,6 +38,7 @@ import { ActionIcon } from "./icons.tsx";
 import { LayerPanel } from "./LayerPanel.tsx";
 import { Range } from "./Range.tsx";
 import { SaveBar } from "./SaveBar.tsx";
+import { Toggle } from "./Toggle.tsx";
 import { TypeSelect } from "./TypeSelect.tsx";
 
 /** L'aperçu se dessine à mi-taille : il reste fluide, et le rendu final repart de la scène. */
@@ -568,7 +570,7 @@ export function SceneForm({
         </fieldset>
         <fieldset className={styles.choices}>
           <legend>{t.color}</legend>
-          {(["auto", ...SCENE_COLORS] as const).map((each) => (
+          {(["auto", ...SCENE_COLORS, "custom"] as const).map((each) => (
             <label key={each}>
               <input
                 checked={scene.color === each}
@@ -583,6 +585,26 @@ export function SceneForm({
             </label>
           ))}
         </fieldset>
+        {scene.color === "custom" && (
+          <ColorField
+            color={scene.tint}
+            label={t.tint}
+            onChange={(tint) => set("tint", tint)}
+            onFinish={finish}
+          />
+        )}
+        <div className={styles.actions}>
+          <Toggle
+            checked={scene.hasCrown}
+            icon="crown"
+            onChange={(hasCrown) => {
+              set("hasCrown", hasCrown);
+              finish();
+            }}
+          >
+            {t.crown}
+          </Toggle>
+        </div>
         {range(t.veil, scene.veil, [0, 100, 1], (veil) => set("veil", veil), `${scene.veil} %`)}
         {area("rules", 4)}
         <p className={styles.hint} id="rules-hint">

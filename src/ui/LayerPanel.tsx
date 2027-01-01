@@ -1,22 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { newCreationId } from "../adapters/creations.ts";
 import { readLayerImage } from "../adapters/layer-image.ts";
 import {
   changeLayer,
   copyLayer,
-  hexToRgb,
   imageLayer,
   LAYER_LIMITS,
   LAYER_SIZES,
   type Layer,
   MAX_LAYERS,
   raiseLayer,
-  readHex,
   resetLayer,
-  rgbToHex,
   textLayer,
 } from "../domain/layers.ts";
 import { useTexts } from "../i18n/language.ts";
+import { ColorField } from "./ColorField.tsx";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
 import { Range } from "./Range.tsx";
@@ -239,6 +237,7 @@ function LayerFields({
           </label>
           <ColorField
             color={layer.color}
+            label={t.fields.color}
             disabled={layer.isLocked}
             onChange={(color) => onChange({ color }, "color")}
             onFinish={onFinish}
@@ -266,75 +265,6 @@ function LayerFields({
       </div>
       {range("angle", [-180, 180, 1], `${layer.angle}°`)}
       {children}
-    </div>
-  );
-}
-
-const CHANNELS = ["red", "green", "blue"] as const;
-
-/** La même couleur en palette, en HEX et en RVB. Une saisie en cours ne change rien tant qu'elle est incomplète. */
-function ColorField({
-  color,
-  disabled,
-  onChange,
-  onFinish,
-}: {
-  color: string;
-  disabled: boolean;
-  onChange: (color: string) => void;
-  onFinish: () => void;
-}) {
-  const t = useTexts().incubator.layers;
-  const [hex, setHex] = useState(color);
-  useEffect(() => setHex(color), [color]);
-  const rgb = hexToRgb(color);
-  return (
-    <div className={styles.color}>
-      <label>
-        <span>{t.fields.color}</span>
-        <input
-          disabled={disabled}
-          onBlur={onFinish}
-          onChange={(event) => onChange(event.target.value)}
-          type="color"
-          value={color}
-        />
-      </label>
-      <label>
-        <span>HEX</span>
-        <input
-          autoComplete="off"
-          disabled={disabled}
-          maxLength={7}
-          onBlur={() => {
-            setHex(color);
-            onFinish();
-          }}
-          onChange={(event) => {
-            setHex(event.target.value);
-            const read = event.target.value.length >= 6 ? readHex(event.target.value) : null;
-            if (read) onChange(read);
-          }}
-          spellCheck={false}
-          value={hex}
-        />
-      </label>
-      {CHANNELS.map((channel, index) => (
-        <label key={channel}>
-          <span title={t.channels[channel]}>{t.channels[channel].charAt(0)}</span>
-          <input
-            aria-label={t.channels[channel]}
-            disabled={disabled}
-            inputMode="numeric"
-            onBlur={onFinish}
-            onChange={(event) => {
-              const value = Math.min(255, Number(event.target.value.replace(/\D/g, "")));
-              onChange(rgbToHex(rgb.with(index, value)));
-            }}
-            value={rgb[index]}
-          />
-        </label>
-      ))}
     </div>
   );
 }

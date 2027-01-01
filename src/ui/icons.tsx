@@ -148,6 +148,7 @@ const ACTIONS = {
   hidden: "M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 9.5a2.5 2.5 0 1 0 .01 0zM4.5 4l15 16",
   lock: "M6 10.5h12v9H6zM8.5 10.5v-3a3.5 3.5 0 0 1 7 0v3M12 14v2.5",
   unlock: "M6 10.5h12v9H6zM8.5 10.5v-3a3.5 3.5 0 0 1 6.8-1.2M12 14v2.5",
+  crown: "M4 18.5h16M4.5 15.5 3.5 7l5 4L12 5l3.5 6 5-4-1 8.5z",
   up: "M12 19V5m-5.5 5.5L12 5l5.5 5.5",
   down: "M12 5v14m-5.5-5.5L12 19l5.5-5.5",
   /** Une feuille et une flèche vers le bas : un fichier moins lourd. */

@@ -369,9 +369,20 @@ export type Texts = {
       layouts: { framed: string; fullArt: string };
       color: string;
       colors: Record<
-        "auto" | "white" | "blue" | "black" | "red" | "green" | "gold" | "artifact" | "land",
+        | "auto"
+        | "white"
+        | "blue"
+        | "black"
+        | "red"
+        | "green"
+        | "gold"
+        | "artifact"
+        | "land"
+        | "custom",
         string
       >;
+      tint: string;
+      crown: string;
       veil: string;
       /** Écrits sur la carte. */
       credit: string;
@@ -953,7 +964,10 @@ export const fr = {
         gold: "Multicolore",
         artifact: "Incolore",
         land: "Terrain",
+        custom: "Ma couleur",
       },
+      tint: "Couleur du cadre",
+      crown: "Couronne de légende",
       veil: "Opacité des fonds de texte",
       credit: "Illustration :",
       notice: "Carte personnelle, non officielle",

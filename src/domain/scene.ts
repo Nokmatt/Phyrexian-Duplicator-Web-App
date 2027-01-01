@@ -6,7 +6,11 @@ export type Scene = {
   version: 1;
   layout: "framed" | "fullArt";
   /** « auto » suit le coût de mana. */
-  color: "auto" | SceneColor;
+  color: "auto" | "custom" | SceneColor;
+  /** La couleur choisie par la personne, pour « custom ». */
+  tint: string;
+  /** Une couronne au-dessus du nom. */
+  hasCrown: boolean;
   name: string;
   cost: string;
   typeText: string;
@@ -38,6 +42,8 @@ export const EMPTY_SCENE: Scene = {
   version: 1,
   layout: "framed",
   color: "auto",
+  tint: "#7a5ac8",
+  hasCrown: false,
   name: "",
   cost: "",
   typeText: "",
@@ -101,7 +107,7 @@ export function readCost(raw: string): string | null {
 export const hasLoyalty = ({ stats }: Pick<Scene, "stats">) => !stats.includes("/");
 
 /** Une seule couleur dans le coût donne son cadre, plusieurs le doré, aucune l'artefact. */
-export function sceneColor({ color, cost }: Pick<Scene, "color" | "cost">): SceneColor {
+export function sceneColor({ color, cost }: Pick<Scene, "color" | "cost">): SceneColor | "custom" {
   if (color !== "auto") return color;
   return frameColor((readCost(cost) ?? "").match(/[WUBRG]/g) ?? []);
 }

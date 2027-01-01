@@ -6,7 +6,7 @@ import {
   readCardText,
   type TextLine,
 } from "../domain/card-text.ts";
-import { hexToRgb, type Layer } from "../domain/layers.ts";
+import { hexToRgb, type Layer, rgbToHex } from "../domain/layers.ts";
 import { parseManaCost } from "../domain/mana.ts";
 import {
   artBox,
@@ -110,6 +110,12 @@ const PALETTES: Record<SceneColor, Palette> = {
   artifact: { light: "#b3bdc4", dark: "#566169", paper: "#edf0f1" },
   land: { light: "#b0987b", dark: "#574432", paper: "#f0e9df" },
 };
+/** Les trois tons d'un cadre, tirés d'une seule couleur : éclaircie, foncée, puis presque blanche. */
+function paletteOf(tint: string): Palette {
+  const mix = (towards: number, part: number) =>
+    rgbToHex(hexToRgb(tint).map((value) => Math.round(value + (towards - value) * part)));
+  return { light: mix(255, 0.3), dark: mix(0, 0.5), paper: mix(255, 0.86) };
+}
 const INK = "#19151c";
 const linear = (value: number) => ((value / 255 + 0.055) / 1.055) ** 2.4;
 const luminance = (red: number, green: number, blue: number) =>
@@ -140,7 +146,8 @@ export function paintScene(
     scene[key] = printedText(typed[key]);
   ctx.setTransform(canvas.width / SCENE_SIZE.width, 0, 0, canvas.height / SCENE_SIZE.height, 0, 0);
   ctx.imageSmoothingQuality = "high";
-  const palette = PALETTES[sceneColor(scene)];
+  const color = sceneColor(scene);
+  const palette = color === "custom" ? paletteOf(scene.tint) : PALETTES[color];
   const isFull = scene.layout === "fullArt";
   const ink = isFull ? "#ffffff" : INK;
 
@@ -296,6 +303,43 @@ export function paintScene(
   ctx.beginPath();
   ctx.roundRect(window.x, window.y, window.width, window.height, isFull ? 36 : 6);
   ctx.stroke();
+
+  if (scene.hasCrown) {
+    // Notre couronne : cinq pointes, la plus haute au centre, et deux ailes qui tiennent le nom.
+    const { x, y, width, height } = name;
+    const top = y - 14;
+    const right = x + width;
+    const middle = x + width / 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 26, y + height + 34);
+    ctx.lineTo(x - 26, top);
+    ctx.lineTo(x + 40, top - 34);
+    ctx.lineTo(x + 130, top);
+    ctx.lineTo(middle - 190, top);
+    ctx.lineTo(middle - 110, top - 30);
+    ctx.lineTo(middle - 60, top - 4);
+    ctx.lineTo(middle, top - 56);
+    ctx.lineTo(middle + 60, top - 4);
+    ctx.lineTo(middle + 110, top - 30);
+    ctx.lineTo(middle + 190, top);
+    ctx.lineTo(right - 130, top);
+    ctx.lineTo(right - 40, top - 34);
+    ctx.lineTo(right + 26, top);
+    ctx.lineTo(right + 26, y + height + 34);
+    ctx.lineTo(right - 30, y + height + 12);
+    ctx.lineTo(x + 30, y + height + 12);
+    ctx.closePath();
+    const metal = ctx.createLinearGradient(x, top - 56, x, y + height + 34);
+    metal.addColorStop(0, "#ffffff");
+    metal.addColorStop(0.35, palette.light);
+    metal.addColorStop(1, palette.dark);
+    ctx.fillStyle = metal;
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+  }
 
   // En-tête : le coût à droite, le nom dans la place qui reste.
   panel(name, 30, palette.paper);

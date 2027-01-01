@@ -114,3 +114,24 @@ for (const width of [320, 1280])
     expect(overflow).toBeLessThanOrEqual(0);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
+
+test("61 E3 : le cadre prend la couleur choisie, et la couronne se pose au-dessus du nom", async ({
+  page,
+}) => {
+  await start(page);
+  const before = await pixel(page, 750, 60);
+  await page.getByText("Couronne de légende").click();
+  await expect.poll(() => pixel(page, 750, 60)).not.toBe(before);
+  await page.getByText("Ma couleur").click();
+  await field(page, "HEX").fill("#00c800");
+  await expect
+    .poll(async () => {
+      const [red = 0, green = 0, blue = 0] = (await pixel(page, 75, 1000)).split(",").map(Number);
+      return green > red * 1.5 && green > blue * 1.5;
+    })
+    .toBe(true);
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(field(page, "HEX")).toHaveValue("#00c800");
+  await expect(page.getByRole("checkbox", { name: "Couronne de légende" })).toBeChecked();
+});
