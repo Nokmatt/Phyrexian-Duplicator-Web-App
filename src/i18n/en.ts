@@ -139,6 +139,8 @@ export const en: Texts = {
       tokens: "Tokens",
     },
     visuals: (count: number) => `${count} visuals`,
+    madeBy: ([first = "", ...others]: string[]) =>
+      `Made by ${first}${others.length > 1 ? ` and ${others.length} others` : others.length === 1 ? ` and ${others[0]}` : ""}`,
     blurry: {
       mark: "Blurry",
       hint: "Blurry image: click the card to choose another visual.",

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { findDeckTokens } from "../src/adapters/deck-tokens.ts";
 import type { Card } from "../src/domain/card.ts";
-import { appendTokens, missingTokens } from "../src/domain/deck-tokens.ts";
+import { appendTokens, missingTokens, withMakers } from "../src/domain/deck-tokens.ts";
 import { parseDecklist } from "../src/domain/decklist.ts";
 
 const card = (name: string, oracleId?: string): Card => ({
@@ -33,7 +33,13 @@ const part = (id: string, component: string, name: string, type_line: string) =>
   name,
   type_line,
 });
-const TREASURE = { name: "Treasure", set: "tcmm", number: "48", oracleId: "o-treasure" };
+const TREASURE = {
+  name: "Treasure",
+  set: "tcmm",
+  number: "48",
+  oracleId: "o-treasure",
+  makers: ["Smothering Tithe", "Palace Jailer"],
+};
 
 describe("jetons du deck", () => {
   it("E2+E3 : jetons, emblèmes et cartes d'aide, une fois chacun, jamais une carte du jeu", async () => {
@@ -104,6 +110,7 @@ describe("jetons du deck", () => {
       wait: async () => {},
     });
     expect(tokens.map(({ name }) => name)).toEqual(["Morph", "Manifest", "The Monarch"]);
+    expect(tokens.at(-1)?.makers).toEqual(["Queen"]);
     // Le monarque n'était pas lié : il est demandé par son nom.
     const [, asked] = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
     expect(asked.identifiers.at(-1)).toEqual({ name: "The Monarch" });
@@ -118,7 +125,13 @@ describe("jetons du deck", () => {
   });
 
   it("E3 : les jetons s'écrivent dans leur section, et se relisent", () => {
-    const soldier = { name: "Soldier", set: "tfrc", number: "3", oracleId: "o-soldier" };
+    const soldier = {
+      name: "Soldier",
+      set: "tfrc",
+      number: "3",
+      oracleId: "o-soldier",
+      makers: [],
+    };
     const text = appendTokens("1 Smothering Tithe\n\nSideboard\n1 Opt\n", [TREASURE, soldier]);
     expect(text).toBe(
       "1 Smothering Tithe\n\nSideboard\n1 Opt\n\nTokens\n1 Treasure (TCMM) 48\n1 Soldier (TFRC) 3",
@@ -130,6 +143,17 @@ describe("jetons du deck", () => {
       "sideboard Opt",
       "tokens Treasure",
       "tokens Soldier",
+    ]);
+  });
+
+  it("85 : chaque jeton retient ses cartes, une carte du même nom ne retient rien", () => {
+    const [line] = parseDecklist("Tokens\n2 Treasure").entries;
+    if (!line) throw new Error("ligne absente");
+    const held = { line, card: card("Treasure", "o-treasure") };
+    const main = { line: { ...line, section: "main" as const }, card: card("Treasure") };
+    expect(withMakers([held, main], [TREASURE])).toEqual([
+      { ...held, makers: TREASURE.makers },
+      main,
     ]);
   });
 

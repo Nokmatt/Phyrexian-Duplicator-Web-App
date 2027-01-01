@@ -129,6 +129,7 @@ export type Texts = {
     >;
     printAlso: (section: string) => string;
     visuals: (count: number) => string;
+    madeBy: (names: string[]) => string;
     blurry: {
       mark: string;
       hint: string;
@@ -531,6 +532,8 @@ export const fr = {
       tokens: "Jetons",
     },
     visuals: (count: number) => `${count} visuels`,
+    madeBy: ([first = "", ...others]: string[]) =>
+      `Créé par ${first}${others.length > 1 ? ` et ${others.length} autres` : others.length === 1 ? ` et ${others[0]}` : ""}`,
     blurry: {
       mark: "Flou",
       hint: "Image floue : clique sur la carte pour choisir un autre visuel.",

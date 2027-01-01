@@ -43,6 +43,8 @@ export type SavedEntry = CopyChoices & {
   line: DeckLine;
   fallback: boolean;
   lastNonZero?: number;
+  /** Pour un jeton : les cartes qui le créent, connues après « Ajouter les jetons ». */
+  makers?: string[];
 };
 
 export type ProjectSnapshot = {

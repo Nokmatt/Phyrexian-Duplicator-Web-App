@@ -49,6 +49,9 @@ const Rules = v.object({
   card_faces: v.optional(v.array(v.object({ oracle_text: v.optional(v.string(), "") })), []),
 });
 
+const Named = v.object({ name: v.string() });
+const Identified = v.object({ id: v.string() });
+
 const linkedNames = (raw: unknown) => {
   const parsed = v.safeParse(Parts, raw);
   return parsed.success ? parsed.output.all_parts.map(({ name }) => name) : [];
@@ -89,21 +92,26 @@ export async function findDeckTokens(
     ]),
   );
   const sources = await read([...wanted.values()], 0, 0.7);
-  const ids = new Set(
-    sources.flatMap((raw) => {
-      const parsed = v.safeParse(Parts, raw);
-      if (!parsed.success) return [];
-      const { all_parts, name } = parsed.output;
-      return all_parts.filter((part) => isCandidate(part, name)).map(({ id }) => id);
-    }),
-  );
+  /** Pour chaque tirage ou nom de jeton demandé, les cartes qui le créent. */
+  const makers = new Map<string, Set<string>>();
+  const note = (token: string, maker: string) =>
+    makers.set(token, (makers.get(token) ?? new Set()).add(maker));
+  for (const raw of sources) {
+    const parsed = v.safeParse(Parts, raw);
+    if (!parsed.success) continue;
+    const { all_parts, name } = parsed.output;
+    for (const part of all_parts) if (isCandidate(part, name)) note(part.id, name);
+  }
+  const ids = [...makers.keys()];
   const linked = new Set(sources.flatMap(linkedNames));
   const forgotten = HELPERS.filter(
     ([rule, name]) => !linked.has(name) && sources.some((raw) => rule.test(rulesText(raw))),
   );
+  for (const [rule, name] of HELPERS)
+    for (const raw of sources) if (rule.test(rulesText(raw))) note(name, v.parse(Named, raw).name);
   const tokens = new Map<string, DeckToken>();
   for (const raw of await read(
-    [...[...ids].map((id) => ({ id })), ...forgotten.map(([, name]) => ({ name }))],
+    [...ids.map((id) => ({ id })), ...forgotten.map(([, name]) => ({ name }))],
     0.7,
     1,
   )) {
@@ -112,7 +120,9 @@ export async function findDeckTokens(
     const { name, set, number } = found.card;
     const oracleId = found.oracleId ?? found.card.id;
     // Un même jeton a souvent plusieurs tirages : le premier trouvé suffit.
-    if (!tokens.has(oracleId)) tokens.set(oracleId, { name, set, number, oracleId });
+    const token = tokens.get(oracleId) ?? { name, set, number, oracleId, makers: [] };
+    const more = [...(makers.get(v.parse(Identified, raw).id) ?? []), ...(makers.get(name) ?? [])];
+    tokens.set(oracleId, { ...token, makers: [...new Set([...token.makers, ...more])] });
   }
   return [...tokens.values()];
 }

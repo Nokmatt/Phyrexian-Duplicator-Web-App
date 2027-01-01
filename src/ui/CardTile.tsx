@@ -22,6 +22,8 @@ type Props = {
   isBlurry: boolean;
   /** Seule face à imprimer. */
   onlyFace: OnlyFace | undefined;
+  /** Pour un jeton : les cartes du deck qui le créent. */
+  makers: string[];
   onZoom: () => void;
   onRemove: () => void;
 };
@@ -33,6 +35,7 @@ export function CardTile({
   visuals,
   isBlurry,
   onlyFace,
+  makers,
   onZoom,
   onRemove,
 }: Props) {
@@ -130,6 +133,11 @@ export function CardTile({
             </p>
             <ImageQuality faces={printed.map(({ face }) => face)} />
           </>
+        )}
+        {makers.length > 0 && (
+          <p className={styles.makers} title={makers.join(", ")}>
+            {texts.madeBy(makers)}
+          </p>
         )}
         <div className={styles.counter}>
           <button

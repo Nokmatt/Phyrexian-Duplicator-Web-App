@@ -402,6 +402,7 @@ function Results() {
   const [filters, setFilters] = useState(NO_FILTERS);
   const [activeTypes, setActiveTypes] = useState<ReadonlySet<CardGroup>>(new Set());
   const found = entries.filter(({ card }) => card !== null);
+  const names = new Set(found.map(({ card }) => card?.name));
   const ready = found.filter(({ line }) => line.quantity > 0);
   // Seul ce qui s'imprime compte : une réserve non imprimée ne demande rien.
   const blurry = ready.filter((entry) => isPrinted(entry, printChoices) && blurryCopies(entry) > 0);
@@ -586,6 +587,7 @@ function Results() {
                         isBlurry={blurryCopies(entry) > 0}
                         key={line.line}
                         line={line.line}
+                        makers={(entry.makers ?? []).filter((name) => names.has(name))}
                         onlyFace={entry.onlyFace}
                         onZoom={() => zoom(line.line, card)}
                         onRemove={() => setConfirming({ line: line.line, name: card.name })}

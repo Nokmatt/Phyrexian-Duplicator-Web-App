@@ -18,7 +18,7 @@ import {
 } from "../domain/creation.ts";
 import { type DeckLink, parseDeckLink } from "../domain/deck-link.ts";
 import { planDeckSet, restoreVisuals, type SavedVisuals, saveVisuals } from "../domain/deck-set.ts";
-import { appendTokens, missingTokens } from "../domain/deck-tokens.ts";
+import { appendTokens, missingTokens, withMakers } from "../domain/deck-tokens.ts";
 import { type DeckLine, type DeckProblem, parseDecklist } from "../domain/decklist.ts";
 import type { OnlyFace } from "../domain/faces.ts";
 import {
@@ -45,6 +45,7 @@ export type DeckEntry = CopyChoices & {
   fallback: boolean;
   /** Dernière quantité non nulle, pour réintégrer une carte à 0. */
   lastNonZero?: number;
+  makers?: string[];
 };
 export type DeckStatus = "idle" | "loading" | "ready" | "error";
 export type SaveState = "saved" | "unsaved" | "blocked" | "unavailable";
@@ -255,11 +256,12 @@ export function snapshotFromState(
     text: state.text,
     status: state.status === "ready" ? ("ready" as const) : ("idle" as const),
     entries: state.entries.map(
-      ({ line, card, fallback, lastNonZero, alternates, copyChoices, onlyFace }) => ({
+      ({ line, card, fallback, lastNonZero, makers, alternates, copyChoices, onlyFace }) => ({
         line,
         card,
         fallback,
         ...(lastNonZero !== undefined ? { lastNonZero } : {}),
+        ...(makers ? { makers } : {}),
         ...(alternates ? { alternates } : {}),
         ...(copyChoices ? { copyChoices } : {}),
         ...(onlyFace !== undefined ? { onlyFace } : {}),
@@ -534,9 +536,13 @@ export const useDeckStore = create<DeckState>((set) => ({
         for (const token of missing) unchosenTokens.add(editionKey(token));
         const list = appendTokens(text, missing);
         set({ text: list });
-        void prepare(list);
-      }
-      set({ tokenSearch: { added: missing.length } });
+        const prepared = prepare(list);
+        set({ tokenSearch: { added: missing.length } });
+        await prepared;
+      } else set({ tokenSearch: { added: 0 } });
+      if (useDeckStore.getState().status !== "ready") return;
+      set((state) => ({ entries: withMakers(state.entries, tokens) }));
+      scheduleSave();
     } catch {
       if (!signal.aborted) set({ tokenSearch: "failed" });
     }

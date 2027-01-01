@@ -104,6 +104,8 @@ test("Jetons E1 à E6 : ajoutés une fois, en français si possible, le reste ne
   await prepare(page, "2 Smothering Tithe\n1 Palace Jailer\n3 Opt");
   await add(page).click();
   await expect(page.getByText("2 jetons ajoutés à la liste.")).toBeVisible();
+  await expect(tile(page, "Treasure")).toContainText("Créé par Smothering Tithe");
+  await expect(tile(page, "Opt")).not.toContainText("Créé par");
   await expect(page.getByLabel("Liste de cartes")).toHaveValue(
     "2 Smothering Tithe\n1 Palace Jailer\n3 Opt\n\nTokens\n1 Treasure (TCMM) 48\n1 The Monarch (TMSC) 16",
   );
@@ -139,4 +141,19 @@ test("Jetons E7 : une panne se dit, et la liste ne change pas", async ({ page })
   state.isDown = false;
   await add(page).click();
   await expect(page.getByText("1 jeton ajouté à la liste.")).toBeVisible();
+});
+
+test("85 : les cartes qui créent un jeton restent écrites après un rechargement", async ({
+  page,
+}) => {
+  await prepare(page, "2 Smothering Tithe\n1 Palace Jailer");
+  await add(page).click();
+  await expect(tile(page, "The Monarch")).toContainText("Créé par Palace Jailer");
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await page.reload();
+  await expect(tile(page, "The Monarch")).toContainText("Créé par Palace Jailer");
+  // Une carte retirée du deck ne crée plus rien.
+  await page.getByRole("button", { name: "Supprimer Palace Jailer" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Supprimer" }).click();
+  await expect(tile(page, "The Monarch")).not.toContainText("Créé par");
 });

@@ -99,6 +99,7 @@ const SavedEntrySchema = v.pipe(
     card: v.nullable(CardSchema),
     fallback: v.boolean(),
     onlyFace: v.optional(v.picklist([0, 1])),
+    makers: v.optional(v.pipe(v.array(v.string()), v.maxLength(MAX_IMPORT_LINES))),
     lastNonZero: v.optional(
       v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_QUANTITY)),
     ),
@@ -170,6 +171,7 @@ type RawEntry = {
   alternates?: Card[] | undefined;
   copyChoices?: number[] | undefined;
   onlyFace?: OnlyFace | undefined;
+  makers?: string[] | undefined;
 };
 type RawSnapshot = {
   version: 1;
@@ -197,6 +199,7 @@ function cleanEntries(entries: RawEntry[]): StoredDeckSnapshot["entries"] {
     ...(entry.alternates ? { alternates: entry.alternates } : {}),
     ...(entry.copyChoices ? { copyChoices: entry.copyChoices } : {}),
     ...(entry.onlyFace !== undefined ? { onlyFace: entry.onlyFace } : {}),
+    ...(entry.makers ? { makers: entry.makers } : {}),
   }));
 }
 
