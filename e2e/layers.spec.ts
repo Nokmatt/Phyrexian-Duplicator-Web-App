@@ -343,7 +343,7 @@ test("90 E2 : chaque élément change de couleur, se masque, se retire et revien
   await expect(row(page, "Fond du texte")).toHaveAttribute("aria-pressed", "true");
 
   // La pastille vient avec une rare, et se pose aussi sur une commune.
-  const middle = () => pixel(page, 700, 1900);
+  const middle = () => pixel(page, 715, 1940);
   const plain = await middle();
   await button(page, "Remettre : Pastille brillante").click();
   await expect.poll(middle).not.toBe(plain);
