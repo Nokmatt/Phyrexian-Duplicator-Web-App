@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { CARD_IMAGE_ORIGIN, type Card } from "../domain/card.ts";
 import { isCreation } from "../domain/creation.ts";
 import { faceOrigin } from "../domain/faces.ts";
+import { printedFrenchTypeLine } from "../domain/french.ts";
 import {
   ERAS,
   type Era,
@@ -157,7 +158,7 @@ function printedOf(face: Face, prints: Face[]) {
   return {
     // Scryfall écrit parfois le nom anglais sur un tirage français : un autre tirage a le vrai.
     name: french.find(isTranslated)?.printed_name ?? printed("printed_name") ?? face.name ?? "",
-    typeText: printed("printed_type_line") ?? face.type_line ?? "",
+    typeText: printedFrenchTypeLine(printed("printed_type_line") ?? "") || face.type_line || "",
     rules: withoutMarks(printed("printed_text") ?? face.oracle_text ?? ""),
     // Un tirage sans texte d'ambiance n'en emprunte pas à un autre.
     flavor: withoutMarks(
