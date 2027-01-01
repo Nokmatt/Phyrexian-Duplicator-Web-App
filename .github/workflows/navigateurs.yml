@@ -1,5 +1,5 @@
 # Les mêmes essais dans le moteur de Safari et dans Firefox. À la demande : changer la date suffit.
-# Dernière demande : 1er janvier 2027, 22 h 15.
+# Dernière demande : 1er janvier 2027, 22 h 50.
 name: Navigateurs
 on:
   push:
