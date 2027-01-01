@@ -1,12 +1,13 @@
 import { create } from "zustand";
 import { createPdf, PdfError } from "../adapters/pdf-client.ts";
+import { projectStore } from "../adapters/project-store.ts";
 import { type CardFace, HELPER_MISSING } from "../domain/card.ts";
 import { printRuns } from "../domain/copies.ts";
 import { printedFaces } from "../domain/faces.ts";
 import { isPrintGroup, type PrintChoices, pdfFileName } from "../domain/project.ts";
 import { MASSICOT, planPages, printProblems } from "../domain/sheet.ts";
 import { useBackStore } from "./back-store.ts";
-import { type DeckEntry, isListChanged, useDeckStore } from "./deck-store.ts";
+import { type DeckEntry, isListChanged, snapshotFromState, useDeckStore } from "./deck-store.ts";
 import { usePrintStore } from "./print-store.ts";
 
 /** Délai laissé au navigateur pour lire le fichier avant de libérer sa mémoire. */
@@ -116,11 +117,14 @@ export const usePdfStore = create<PdfState>()((set, get) => {
         signal,
         settings.light,
       );
+      const deck = useDeckStore.getState();
+      const savedName = await projectStore.savedName(snapshotFromState(deck));
+      const fileName = pdfFileName(deck.text, savedName);
       if (signal.aborted) return;
       const url = URL.createObjectURL(pdf);
       // Un navigateur réglé pour ne pas afficher les PDF les téléchargerait une seconde fois.
       const tab = !navigator.pdfViewerEnabled ? "none" : openInTab(url) ? "opened" : "blocked";
-      download(url, pdfFileName(useDeckStore.getState().text));
+      download(url, fileName);
       set({ job: { state: "done", url, tab } });
     } catch (error) {
       if (signal.reason === RESTARTED) return;

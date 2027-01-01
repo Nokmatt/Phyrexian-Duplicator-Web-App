@@ -529,14 +529,17 @@ export function createProjectStore(options: { open?: OpenDatabase } = {}) {
     }
   }
 
-  /** Ce contenu est-il déjà gardé, à l'identique, sous un nom ? */
-  async function isInLibrary(snapshot: StoredDeckSnapshot): Promise<boolean> {
+  /** Le nom sous lequel ce contenu est déjà gardé, à l'identique. */
+  async function savedName(snapshot: StoredDeckSnapshot): Promise<string | null> {
     try {
-      return (await readLibrary()).decks.some((deck) => isSameDeck(deck.snapshot, snapshot));
+      const { decks } = await readLibrary();
+      return decks.find((deck) => isSameDeck(deck.snapshot, snapshot))?.name ?? null;
     } catch {
-      return false;
+      return null;
     }
   }
+
+  const isInLibrary = async (snapshot: StoredDeckSnapshot) => (await savedName(snapshot)) !== null;
 
   async function getDeck(
     id: string,
@@ -661,6 +664,7 @@ export function createProjectStore(options: { open?: OpenDatabase } = {}) {
     save,
     listDecks,
     isInLibrary,
+    savedName,
     getDeck,
     saveNamed,
     renameDeck,

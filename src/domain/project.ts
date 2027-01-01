@@ -229,9 +229,9 @@ export function suggestedDeckNameFromText(text: string): string {
   return suggestedDeckName(entries.map((entry) => ({ line: entry })));
 }
 
-/** Nom du fichier PDF : le commandant s'il y en a un. Windows refuse certains caractères. */
-export function pdfFileName(text: string): string {
-  const name = suggestedDeckNameFromText(text)
+/** Nom du fichier PDF : celui du deck dans Vault, sinon le commandant. Windows refuse certains caractères. */
+export function pdfFileName(text: string, savedName: string | null = null): string {
+  const name = (savedName ?? suggestedDeckNameFromText(text))
     .replace(/[\\/:*?"<>|]+/g, " ")
     .replace(/\s+/g, " ")
     .replace(/^[. ]+|[. ]+$/g, "");

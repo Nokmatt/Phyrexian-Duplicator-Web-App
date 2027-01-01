@@ -64,6 +64,20 @@ function recordDownloads(page: Page) {
   return downloads;
 }
 
+test("84 E1 : le PDF porte le nom du deck gardé dans Vault", async ({ page }) => {
+  await mockScryfall(page);
+  await prepare(page, "1 Sol Ring");
+  await page.getByRole("link", { name: "Vault" }).click();
+  await page.getByRole("button", { name: "Enregistrer le deck" }).click();
+  await page.getByLabel("Nom du deck").fill("Artefacts : essai 2");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Artefacts : essai 2" })).toBeVisible();
+  await page.getByRole("link", { name: "Duplicator", exact: true }).click();
+  const waiting = page.waitForEvent("download");
+  await create(page).click();
+  expect((await waiting).suggestedFilename()).toBe("Artefacts essai 2.pdf");
+});
+
 test("plan 1, parcours complet : 10 Sol Ring donnent un PDF de 2 pages", async ({ page }) => {
   const network = await mockScryfall(page);
   await prepare(page, "10 Sol Ring");
