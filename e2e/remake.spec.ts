@@ -75,7 +75,7 @@ const SETS = [
   set("isd", "Innistrad", "2011-09-30"),
 ];
 
-async function mock(page: Page, { french = true } = {}) {
+async function mock(page: Page, { french = true, look = {} } = {}) {
   // Sans traducteur, le texte anglais reste. Aucun essai ne sort sur un vrai site.
   await page.route("https://api.mymemory.translated.net/**", (route) =>
     route.fulfill({ status: 503, json: {} }),
@@ -101,7 +101,7 @@ async function mock(page: Page, { french = true } = {}) {
         return list([ENGLISH, { ...OTHER, id: "sol-art", artist: "Une autre main" }]);
       if (!/lang(:|%3A)en/.test(query))
         return list(french && query.includes("sol") ? [FRENCH] : []);
-      return list([ENGLISH, OTHER]);
+      return list([{ ...ENGLISH, ...look }, OTHER]);
     }
     const { identifiers } = request.postDataJSON() as { identifiers: Record<string, string>[] };
     return list(
@@ -114,7 +114,7 @@ async function mock(page: Page, { french = true } = {}) {
               ? DOUBLE
               : id === OTHER.id
                 ? OTHER
-                : ENGLISH,
+                : { ...ENGLISH, ...look },
       ),
     );
   });
@@ -441,4 +441,33 @@ test("95 E1+E2 : le symbole d'extension suit la carte d'origine, et se change", 
   await expect.poll(drawn).not.toBe(anvil);
   await page.getByRole("button", { name: "Annuler" }).click();
   await expect.poll(drawn).toBe(anvil);
+});
+
+test("96 E1+E3+E4 : une carte sans bord reprend l'illustration entière, et garde sa couronne", async ({
+  page,
+}) => {
+  const look = {
+    frame: "2015",
+    border_color: "borderless",
+    frame_effects: ["legendary", "inverted"],
+    type_line: "Legendary Artifact",
+  };
+  await mock(page, { french: false, look });
+  await page.goto("/incubator");
+  const whole = page.waitForRequest(/\/png\/sol-/);
+  await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
+  await page.getByRole("button", { name: "Reprendre" }).click();
+  await whole;
+  const edge = page.getByRole("checkbox", { name: "Sans bord" });
+  await expect(edge).toBeChecked();
+  const canvas = page.getByRole("img", { name: /^Aperçu/ });
+  const drawn = () => canvas.evaluate((each) => (each as HTMLCanvasElement).toDataURL());
+  const crown = page.getByRole("checkbox", { name: "Couronne de légende" });
+  await expect(crown).toBeChecked();
+  const first = await drawn();
+  await crown.click();
+  await expect.poll(drawn).not.toBe(first);
+  const plain = await drawn();
+  await edge.click();
+  await expect.poll(drawn).not.toBe(plain);
 });

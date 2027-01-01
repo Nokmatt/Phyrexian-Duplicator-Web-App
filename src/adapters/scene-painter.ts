@@ -621,7 +621,7 @@ export function paintScene(
       window.y + inset,
       window.width - 2 * inset,
       window.height - 2 * inset,
-      isFull ? 24 : 0,
+      isFull ? (scene.isBorderless ? [0, 0, 120, 120] : 24) : 0,
     );
     ctx.clip();
     const place = [window.x, window.y, window.width, window.height] as const;

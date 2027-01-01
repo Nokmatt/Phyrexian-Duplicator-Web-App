@@ -428,9 +428,12 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     above.restore();
     inner(above, shape, { x: 1, y: 3, blur: 2, color: "rgb(255 255 255 / 50%)" });
     inner(above, shape, { x: 0, y: -4, blur: 8, color: "rgb(0 0 0 / 22%)" });
-    above.globalCompositeOperation = "destination-out";
-    above.fill(rectangle(art, 1));
-    above.globalCompositeOperation = "source-over";
+    // Sur une grande illustration, la couronne passe devant ; ailleurs, elle s'arrête au bord.
+    if (!isFull) {
+      above.globalCompositeOperation = "destination-out";
+      above.fill(rectangle(art, 1));
+      above.globalCompositeOperation = "source-over";
+    }
   }
 
   // La matière ne fait que teinter le papier, sauf si la personne baisse le voile.
@@ -440,7 +443,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     if (!isFull) lay(above, path);
     above.save();
     above.globalAlpha = veil;
-    above.fillStyle = isFull ? mixed(main.low, "#0c090c", 0.72) : fill;
+    above.fillStyle = isFull ? mixed(main.low, "#0e0d11", 0.8) : fill;
     above.fill(path);
     above.restore();
     if (isFull) return;
@@ -539,7 +542,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
       width: stats.width - 34,
       height: stats.height - 34,
     });
-    above.fillStyle = isFull ? mixed(main.low, "#0c090c", 0.72) : main.bar;
+    above.fillStyle = isFull ? mixed(main.low, "#0e0d11", 0.8) : main.bar;
     above.fill(well);
     inner(above, well, { x: 6, y: 9, blur: 8, color: "rgb(20 16 14 / 72%)" });
     if (!isFull) inner(above, well, { x: -3, y: -5, blur: 4, color: "rgb(255 255 255 / 90%)" });

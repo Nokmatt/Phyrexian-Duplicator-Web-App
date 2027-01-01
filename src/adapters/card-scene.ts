@@ -57,6 +57,7 @@ async function readSide(
     if (look.isWhite) scene.parts = { border: { color: WHITE_BORDER } };
     if (!hasMark(look.set)) scene.parts = { ...scene.parts, symbol: { isRemoved: true } };
     if (look.isFull) scene.layout = "fullArt";
+    scene.isBorderless = look.isBorderless;
   }
   return {
     side: { scene, art: details?.art ?? null },

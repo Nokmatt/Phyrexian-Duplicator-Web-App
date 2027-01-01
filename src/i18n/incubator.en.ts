@@ -192,6 +192,7 @@ export const incubatorEn: IncubatorTexts = {
     split: "Two colors",
     secondTint: "Right color",
     crown: "Legendary crown",
+    borderless: "Borderless",
     rarity: "Rarity",
     rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", mythic: "Mythic" },
     veil: "Opacity of text backgrounds",

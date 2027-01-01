@@ -704,6 +704,20 @@ export function SceneForm({
             </label>
           ))}
         </fieldset>
+        {scene.layout === "fullArt" && (
+          <div className={styles.actions}>
+            <Toggle
+              checked={scene.isBorderless}
+              icon="fullArt"
+              onChange={(isBorderless) => {
+                set("isBorderless", isBorderless);
+                finish();
+              }}
+            >
+              {t.borderless}
+            </Toggle>
+          </div>
+        )}
         <fieldset className={styles.choices} data-part="border frame line nameBar typeBar">
           <legend>{t.color}</legend>
           {(["auto", ...SCENE_COLORS, "custom"] as const).map((each) => (

@@ -34,6 +34,8 @@ export type Scene = {
   secondTint: string | null;
   /** Une couronne au-dessus du nom. */
   hasCrown: boolean;
+  /** Une grande illustration qui va jusqu'aux bords de la carte. */
+  isBorderless: boolean;
   rarity: Rarity;
   name: string;
   cost: string;
@@ -77,6 +79,7 @@ export const EMPTY_SCENE: Scene = {
   tint: "#7a5ac8",
   secondTint: null,
   hasCrown: false,
+  isBorderless: false,
   rarity: "common",
   name: "",
   cost: "",
@@ -119,6 +122,7 @@ export const withStyle = (
     tint,
     secondTint,
     hasCrown,
+    isBorderless,
     hasStamp,
     veil,
     layers,
@@ -137,6 +141,7 @@ export const withStyle = (
     tint,
     secondTint,
     hasCrown,
+    isBorderless,
     hasStamp,
     veil,
     parts,
@@ -184,9 +189,12 @@ const MIDDLE_BOXES: Boxes = {
 };
 /** Une grande illustration garde les repères récents, et descend jusqu'aux mentions. */
 const FULL: Box = { ...SCENE_BOXES.frame, height: 1883 };
+/** Sans bord : d'un côté à l'autre de la carte, jusqu'aux mentions. */
+export const BORDERLESS: Box = { x: 0, y: 0, width: 1500, height: 1938 };
 /** La hauteur que l'illustration cède au texte, ou qu'elle lui prend. */
 const GIVEN = { longText: 400, shortText: -323 } as const;
-type Placed = Pick<Scene, "layout"> & Partial<Pick<Scene, "era" | "stats" | "rules" | "flavor">>;
+type Placed = Pick<Scene, "layout"> &
+  Partial<Pick<Scene, "era" | "stats" | "rules" | "flavor" | "isBorderless">>;
 export const hasText = ({ rules = "", flavor = "" }: Partial<Pick<Scene, "rules" | "flavor">>) =>
   rules.trim() !== "" || flavor.trim() !== "";
 /** Un planeswalker : ses coûts pendent à gauche du texte, et sa loyauté a son propre écusson. */
@@ -203,8 +211,8 @@ export function sceneBoxes(scene: Placed): Boxes {
   };
 }
 function placedBoxes(scene: Placed): Boxes {
-  const { layout, stats, era = "2015" } = scene;
-  if (layout === "fullArt") return { ...SCENE_BOXES, art: FULL };
+  const { layout, stats, era = "2015", isBorderless } = scene;
+  if (layout === "fullArt") return { ...SCENE_BOXES, art: isBorderless ? BORDERLESS : FULL };
   const base = era === "2015" ? SCENE_BOXES : isOldEra(era) ? OLD_BOXES : MIDDLE_BOXES;
   const { art, type, text } = base;
   if (layout === "framed") return base;

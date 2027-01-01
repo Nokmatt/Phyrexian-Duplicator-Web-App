@@ -5,6 +5,7 @@ import { faceOrigin } from "../domain/faces.ts";
 import { ERAS, type Era, frameColor, RARITIES, type Rarity, type Scene } from "../domain/scene.ts";
 import { imageSource } from "../domain/source.ts";
 import { createClient, type LookupOptions } from "./scryfall.ts";
+import { wholeArt } from "./whole-art.ts";
 
 const API = "https://api.scryfall.com/cards";
 
@@ -25,7 +26,10 @@ const Face = v.object({
   artist: Text,
   colors: v.optional(v.nullable(v.array(v.string()))),
   image_uris: v.optional(
-    v.object({ art_crop: v.pipe(v.string(), v.startsWith(CARD_IMAGE_ORIGIN)) }),
+    v.object({
+      art_crop: v.pipe(v.string(), v.startsWith(CARD_IMAGE_ORIGIN)),
+      png: v.optional(v.pipe(v.string(), v.startsWith(CARD_IMAGE_ORIGIN))),
+    }),
   ),
 });
 type Face = v.InferOutput<typeof Face>;
@@ -74,6 +78,7 @@ export type CardDetails = {
     set: string | null;
     isWhite: boolean;
     isFull: boolean;
+    isBorderless: boolean;
     hasStamp: boolean;
   } | null;
   isLegendary: boolean;
@@ -219,6 +224,12 @@ export async function readCardDetails(
       prints.flatMap((raw) => secondPart(raw) ?? []),
     );
   const cost = face.mana_cost ?? "";
+  const effects = shown.frame_effects ?? [];
+  // Le dessin courant des cartes sans bord. Les présentations à part placent leurs textes ailleurs.
+  const isBorderless =
+    shown.border_color === "borderless" &&
+    effects.includes("inverted") &&
+    !effects.includes("showcase");
   const details: CardDetails = {
     name: main.name || name,
     cost,
@@ -240,7 +251,7 @@ export async function readCardDetails(
     flavor: main.flavor,
     stats: statsOf(face),
     artist: face.artist ?? "",
-    art: withoutArt ? null : await readArt(await sharpArt(), options),
+    art: withoutArt ? null : ((await wideArt()) ?? (await readArt(await sharpArt(), options))),
     color: cost || !face.colors ? "auto" : frameColor(face.colors),
     rarity: shown.rarity,
     look: shown.frame
@@ -248,6 +259,7 @@ export async function readCardDetails(
           era: shown.frame,
           set: shown.set ?? null,
           isWhite: shown.border_color === "white",
+          isBorderless,
           isFull: shown.border_color === "borderless" || shown.full_art === true,
           hasStamp: Boolean(shown.security_stamp),
         }
@@ -280,6 +292,12 @@ export async function readCardDetails(
   const { source: _, ...texts } = proposed;
   return { ...details, ...texts, isProposed: true };
 
+  /** L'illustration entière, sur l'image de la carte elle-même. */
+  async function wideArt() {
+    if (!isBorderless) return null;
+    const whole = await readArt(face.image_uris?.png, options);
+    return whole && wholeArt(whole).catch(() => null);
+  }
   /** Un scan provisoire est petit et parfois mal découpé : le même numéro en anglais le remplace. */
   async function sharpArt() {
     const own = face.image_uris?.art_crop;
