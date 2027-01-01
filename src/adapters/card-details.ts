@@ -63,6 +63,9 @@ const faceOf = (raw: v.InferOutput<typeof Raw>, index: number): Face => {
     : raw;
 };
 
+const isTranslated = ({ name, printed_name }: Face) =>
+  Boolean(printed_name) && printed_name !== name;
+
 async function readArt(
   url: string | undefined,
   { fetch: send = fetch, signal }: LookupOptions,
@@ -101,7 +104,7 @@ export async function readCardDetails(
   const face = faceOf(shown, index);
   const own = shown.lang === "fr" ? [face] : [];
   // Certains tirages français n'ont pas tout : un autre tirage de la même carte complète.
-  const isWhole = face.printed_name && face.printed_type_line && face.printed_text;
+  const isWhole = isTranslated(face) && face.printed_type_line && face.printed_text;
   let french = own;
   if (!(own.length > 0 && isWhole) && card.oracleId) {
     const query = new URLSearchParams({
@@ -115,11 +118,13 @@ export async function readCardDetails(
   }
   const printed = (key: "printed_name" | "printed_type_line" | "printed_text" | "flavor_text") =>
     french.find((each) => each[key])?.[key];
+  // Scryfall écrit parfois le nom anglais sur un tirage français : un autre tirage a le vrai.
+  const frenchName = french.find(isTranslated)?.printed_name ?? printed("printed_name");
   const isFrench = Boolean(printed("printed_name") || printed("printed_text"));
   const cost = face.mana_cost ?? "";
   const { power, toughness, loyalty, defense } = face;
   return {
-    name: printed("printed_name") ?? face.name ?? name,
+    name: frenchName ?? face.name ?? name,
     cost,
     typeText: printed("printed_type_line") ?? face.type_line ?? "",
     rules: printed("printed_text") ?? face.oracle_text ?? "",

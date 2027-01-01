@@ -64,7 +64,10 @@ export async function buildPdf({ pages, loadImage, onProgress }: PdfInput): Prom
   for (let index = 0; index < READ_AHEAD; index += 1) start(index);
   for (const [index, url] of urls.entries()) {
     try {
-      images.set(url, await embed(pdf, (await ahead.shift()) ?? new Uint8Array()));
+      const image = await embed(pdf, (await ahead.shift()) ?? new Uint8Array());
+      // Compressée tout de suite : en attendant la fin, chaque image garderait ses pixels bruts en mémoire.
+      await image.embed();
+      images.set(url, image);
     } catch (error) {
       throw new ImageError(url, error);
     }

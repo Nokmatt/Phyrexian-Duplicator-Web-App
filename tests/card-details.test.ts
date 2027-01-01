@@ -117,3 +117,12 @@ test("56 : ce qui manque à un tirage français vient d'un autre, et la couleur 
   expect(alone).toMatchObject({ name: "Anneau solaire", typeText: "Artifact" });
   expect((await readCardDetails(card, 0, site().options))?.color).toBe("auto");
 });
+
+test("56 : un nom resté anglais sur un tirage français se prend sur un autre tirage", async () => {
+  const shown = [{ ...FRENCH, printed_name: "Sol Ring" }];
+  const french = [...shown, FRENCH];
+  expect((await readCardDetails(card, 0, site({ shown, french }).options))?.name).toBe(
+    "Anneau solaire",
+  );
+  expect((await readCardDetails(card, 0, site({ shown }).options))?.name).toBe("Sol Ring");
+});
