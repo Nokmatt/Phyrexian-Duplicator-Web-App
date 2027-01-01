@@ -1,0 +1,31 @@
+# Les mêmes essais dans le moteur de Safari et dans Firefox. À la demande : changer la date suffit.
+# Dernière demande : 1er janvier 2027, 19 h 20.
+name: Navigateurs
+on:
+  push:
+    branches: [fork1]
+    paths: [.github/workflows/navigateurs.yml]
+permissions:
+  contents: read
+jobs:
+  essais:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        navigateur: [webkit, firefox]
+    env:
+      NAVIGATEUR: ${{ matrix.navigateur }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps ${{ matrix.navigateur }}
+      - run: pnpm build
+      # Un échec se lit ici et ne bloque pas la mise en ligne de l'aide.
+      - run: pnpm exec playwright test --trace off --reporter=line,github
+        continue-on-error: true
