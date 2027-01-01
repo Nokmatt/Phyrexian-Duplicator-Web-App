@@ -122,6 +122,10 @@ export const en: Texts = {
       limitText: "text over 1,000,000 characters",
       limitLine: "line over 500 characters",
     },
+    misread: {
+      link: "paste the deck link alone, with no other line",
+      several: "write only one card per line",
+    },
     quantityLabel: (name: string) => `Quantity for ${name}`,
     decrease: (name: string) => `Decrease the quantity for ${name}`,
     increase: (name: string) => `Increase the quantity for ${name}`,

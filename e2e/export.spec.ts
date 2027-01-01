@@ -10,7 +10,7 @@ async function mockScryfall(page: Page, { imageStatus = 200, imageDelay = 0 } = 
     if (route.request().url().includes("/search")) return route.fulfill({ status: 404, json: {} });
     const { identifiers } = route.request().postDataJSON() as { identifiers: { name: string }[] };
     const data = identifiers
-      .filter(({ name }) => name !== "Carte Absente")
+      .filter(({ name }) => !/Absente|Opt 2|https/.test(name ?? ""))
       .map(({ name }) => ({
         id: name,
         name,
@@ -502,8 +502,10 @@ test("cartes absentes annoncées, sans défaut d'accessibilité ni débordement 
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await mockScryfall(page);
-  await prepare(page, "1 Sol Ring\n2 Carte Absente");
-  await expect(page.getByText("2 cartes introuvables ne seront pas dans le PDF.")).toBeVisible();
+  await prepare(page, "1 Sol Ring\n2 Carte Absente\n1 Opt 2 Island\nhttps://archidekt.com/decks/1");
+  await expect(page.getByText("4 cartes introuvables ne seront pas dans le PDF.")).toBeVisible();
+  await expect(page.getByText("Opt 2 Island (écris une seule carte par ligne)")).toBeVisible();
+  await expect(page.getByText(/decks\/1 \(colle le lien du deck seul/)).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseDecklist } from "../src/domain/decklist.ts";
+import { misreadLine, parseDecklist } from "../src/domain/decklist.ts";
 
 describe("parseDecklist", () => {
   it("normal: 5 entries with various quantity forms and section change", () => {
@@ -361,4 +361,15 @@ describe("parseDecklist", () => {
     expect(entries[0]?.set).toBe(set);
     expect(entries[0]?.number).toBe(number);
   });
+});
+
+describe("87 : une ligne mal écrite s'explique", () => {
+  it.each([
+    ["https://archidekt.com/decks/1", "link"],
+    ["Sol Ring 1 Opt", "several"],
+    ["Opt, 2 Island", "several"],
+    ["Sol Ring ; 1x Opt", "several"],
+    ["Carte Absente", null],
+    ["Carte 3", null],
+  ])("%s", (name, reason) => expect(misreadLine(name)).toBe(reason));
 });

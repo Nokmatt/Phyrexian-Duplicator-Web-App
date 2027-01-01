@@ -115,6 +115,7 @@ export type Texts = {
     problemsTitle: string;
     line: (line: number, text: string) => string;
     reasons: { quantity: string; name: string; limitText: string; limitLine: string };
+    misread: { link: string; several: string };
     quantityLabel: (name: string) => string;
     decrease: (name: string) => string;
     increase: (name: string) => string;
@@ -516,6 +517,10 @@ export const fr = {
       name: "nom absent",
       limitText: "texte de plus de 1 000 000 caractères",
       limitLine: "ligne de plus de 500 caractères",
+    },
+    misread: {
+      link: "colle le lien du deck seul, sans autre ligne",
+      several: "écris une seule carte par ligne",
     },
     quantityLabel: (name: string) => `Quantité de ${name}`,
     decrease: (name: string) => `Diminuer la quantité de ${name}`,

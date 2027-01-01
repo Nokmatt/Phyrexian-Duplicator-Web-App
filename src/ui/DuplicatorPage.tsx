@@ -13,7 +13,7 @@ import { type CardGroup, cardGroup } from "../domain/card-type.ts";
 import { cardOfCopy, printRuns } from "../domain/copies.ts";
 import { csvToDeckList, readDeckFile } from "../domain/deck-file.ts";
 import { parseDeckLink } from "../domain/deck-link.ts";
-import type { DeckProblem } from "../domain/decklist.ts";
+import { type DeckProblem, misreadLine } from "../domain/decklist.ts";
 import { hasBlurryFace } from "../domain/faces.ts";
 import { NO_FILTERS } from "../domain/printing.ts";
 import { isPrintGroup } from "../domain/project.ts";
@@ -643,7 +643,14 @@ function Problems({ missing, problems }: { missing: DeckEntry[]; problems: DeckP
     <>
       <ProblemList
         title={texts.missingTitle}
-        items={missing.map(({ line }) => ({ line: line.line, text: line.name }))}
+        items={missing.map(({ line }) => {
+          const reason = misreadLine(line.name);
+          return {
+            line: line.line,
+            text: line.name,
+            hint: reason ? texts.misread[reason] : undefined,
+          };
+        })}
         onCreate={create}
       />
       <ProblemList
@@ -663,7 +670,7 @@ function ProblemList({
   onCreate,
 }: {
   title: string;
-  items: { line: number; text: string }[];
+  items: { line: number; text: string; hint?: string | undefined }[];
   /** Propose de créer soi-même ce qui n'existe nulle part. */
   onCreate?: (line: number, text: string) => void;
 }) {
@@ -673,10 +680,10 @@ function ProblemList({
     <div className={styles.problems}>
       <h2>{title}</h2>
       <ul>
-        {items.map(({ line, text }) => (
+        {items.map(({ line, text, hint }) => (
           <li key={line}>
-            {texts.line(line, text)}
-            {onCreate && (
+            {texts.line(line, hint ? `${text} (${hint})` : text)}
+            {onCreate && !hint && (
               <button
                 aria-label={texts.createMissingNamed(text)}
                 onClick={() => onCreate(line, text)}

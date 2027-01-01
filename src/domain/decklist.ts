@@ -56,6 +56,12 @@ function matchSection(line: string): DeckSection | undefined {
   return sectionKeywords[(match[1] as string).toLowerCase()];
 }
 
+/** Pourquoi ce « nom » est introuvable : un lien, ou plusieurs cartes sur la même ligne. */
+export function misreadLine(name: string): "link" | "several" | null {
+  if (/https?:\/\//i.test(name)) return "link";
+  return /\p{L}\S*\s+(?:[,;+]\s*)?\d{1,3}x?\s+\p{L}/u.test(name) ? "several" : null;
+}
+
 type Suffix = { name: string; set?: string; number?: string };
 
 /** Retire, de la fin du nom, les marques et l'édition, dans l'ordre inverse de leur écriture. */
