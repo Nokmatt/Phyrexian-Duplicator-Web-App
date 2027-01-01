@@ -183,9 +183,19 @@ test("plan 5, volume : attente visible en moins de 200 ms, images différées", 
   expect(delay).toBeLessThan(200);
 
   await expect(status(page)).toHaveText("100 cartes prêtes");
-  await page.waitForLoadState("networkidle");
+  // Les recherches continuent en fond : seul le compte des images doit se poser.
+  let asked = 0;
+  await expect
+    .poll(
+      () => {
+        const last = asked;
+        asked = network.imageRequests;
+        return asked > 0 && asked === last;
+      },
+      { intervals: [500] },
+    )
+    .toBe(true);
   console.log(`Images demandées sans défiler : ${network.imageRequests} sur 100`);
-  expect(network.imageRequests).toBeGreaterThan(0);
   expect(network.imageRequests).toBeLessThan(100);
 });
 

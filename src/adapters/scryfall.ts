@@ -416,8 +416,9 @@ export function createClient(options: LookupOptions) {
         if (isOver) return;
         clearInterval(watch);
         // L'heure gardée en mémoire tient la pause de cet onglet si le stockage refuse.
-        // Une pause entière, comme dans la file locale : Scryfall souffle aussi après sa réponse.
-        if (Math.max(gate.nextAt, storedAt()) > Date.now()) await waitAbortable(PAUSE_MS);
+        // Scryfall souffle aussi après sa réponse. Le tour précédent a déjà gardé le verrou un instant.
+        const left = Math.max(gate.nextAt, storedAt()) - Date.now();
+        if (left > 0) await waitAbortable(Math.max(PAUSE_MS - SETTLE_MS, Math.min(left, PAUSE_MS)));
         gate.nextAt = Date.now() + PAUSE_MS;
         try {
           storage?.setItem(STORAGE_KEY, String(gate.nextAt));

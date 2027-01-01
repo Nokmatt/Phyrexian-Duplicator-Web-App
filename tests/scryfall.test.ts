@@ -1124,8 +1124,8 @@ describe("Ticket 53 : file globale multi-onglets", () => {
       "https://api.scryfall.com/cards/named?exact=Island",
     );
     expect(refused.fetch).toHaveBeenCalledTimes(2);
-    // Sans stockage utilisable, l'onglet tient encore sa propre pause.
-    expect(refused.waits()).toEqual([550]);
+    // Sans stockage utilisable, l'onglet tient encore sa propre pause : 100 ms de verrou, puis 450.
+    expect(refused.waits()).toEqual([450]);
     const local = fakeScryfall(list(rawCard("Sol Ring")), list(rawCard("Island")));
     await createClient({ fetch: local.fetch, wait: local.wait })(
       "https://api.scryfall.com/cards/named?exact=Sol%20Ring",

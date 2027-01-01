@@ -520,7 +520,7 @@ test("cartes absentes annoncées, sans défaut d'accessibilité ni débordement 
 const showsPdf = () =>
   Object.defineProperty(Navigator.prototype, "pdfViewerEnabled", { get: () => true });
 
-test("le PDF fini s'ouvre aussi dans un nouvel onglet", async ({ page }) => {
+test("le PDF fini s'ouvre aussi dans un nouvel onglet", async ({ page, browserName }) => {
   await page.addInitScript(showsPdf);
   await mockScryfall(page);
   await prepare(page, "1 Sol Ring");
@@ -530,7 +530,9 @@ test("le PDF fini s'ouvre aussi dans un nouvel onglet", async ({ page }) => {
     download.suggestedFilename().startsWith("phyrexian-foundry"),
   );
   await create(page).click();
-  expect((await tab).isClosed()).toBe(false);
+  // Le Firefox des essais ferme lui-même l'onglet du fichier qu'il télécharge.
+  const opened = await tab;
+  if (browserName !== "firefox") expect(opened.isClosed()).toBe(false);
   expect((await file).suggestedFilename()).toBe("phyrexian-foundry.pdf");
   await expect(page.getByText(READY, { exact: true })).toBeVisible();
   const again = page.waitForEvent("popup");

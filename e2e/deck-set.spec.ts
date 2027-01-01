@@ -187,6 +187,8 @@ test("un deck rechargé lit ses éditions à l'ouverture de la fenêtre, et tien
 }) => {
   await mock(page);
   await prepare(page, "1 Alpha\n1 Beta");
+  // Le visuel français arrive après : recharger avant lui le perdrait.
+  await expect.poll(() => visuals(page)).toEqual(BEFORE.slice(0, 2));
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
   await page.setViewportSize({ width: 320, height: 700 });
   await page.reload();

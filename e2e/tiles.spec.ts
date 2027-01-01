@@ -175,14 +175,22 @@ test("chaque vignette donne son édition, sans décaler la rangée", async ({ pa
           Math.round(input.getBoundingClientRect().top),
         ),
       );
-    const before = await tops();
+    // Safari place les vignettes peu à peu : on part d'une rangée posée.
+    let before = await tops();
+    await expect
+      .poll(async () => {
+        const last = before;
+        before = await tops();
+        return before.join() === last.join();
+      })
+      .toBe(true);
     const quantity = page.locator("input#quantity-1");
     await quantity.fill("501");
     await quantity.press("Enter");
     await expect(page.getByRole("alert")).toBeVisible();
     await expect(page.getByText("CMM 396 · FR")).toHaveCount(0);
     await expect(page.getByText("M11 42 · EN")).toHaveCount(1);
-    await expect(await tops()).toEqual(before);
+    await expect.poll(tops).toEqual(before);
   }
 });
 
@@ -320,8 +328,11 @@ for (const theme of ["dark", "light"] as const)
       );
       expect(tops[0]).toBe(tops[1]);
       const mark = page.getByTitle(/^Image floue/);
-      await mark.scrollIntoViewIfNeeded();
-      await expect(mark).toBeInViewport({ ratio: 1 });
+      // Dans Safari, la page bouge encore sous le défilement tant que les vignettes se placent.
+      await expect(async () => {
+        await mark.scrollIntoViewIfNeeded();
+        await expect(mark).toBeInViewport({ ratio: 1, timeout: 500 });
+      }).toPass({ timeout: 5000 });
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
