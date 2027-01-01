@@ -122,6 +122,8 @@ export type LibrarySummary = {
   faces: number;
   /** Aperçus de trois cartes au plus, commandant d'abord. */
   covers: string[];
+  /** Les couleurs des coûts du deck, écrites comme un coût : « {W}{U} ». */
+  colors: string;
 };
 
 const MAX_COVERS = 3;
@@ -143,7 +145,7 @@ export function summarizeDeck({
   printChoices,
 }: Pick<StoredDeckSnapshot, "text" | "entries" | "printChoices">): Pick<
   LibrarySummary,
-  "cards" | "faces" | "covers"
+  "cards" | "faces" | "covers" | "colors"
 > {
   // Des cartes absentes, ou préparées pour une autre liste : on compte les lignes écrites.
   const all = matchesList(text, entries)
@@ -156,6 +158,11 @@ export function summarizeDeck({
   const sum = (count: (entry: (typeof all)[number]) => number) =>
     printed.reduce((total, entry) => total + entry.line.quantity * count(entry), 0);
   const facesOf = ({ card, onlyFace }: CopyChoices) => (card ? printedFaces(card, onlyFace) : []);
+  const costs = printed
+    .flatMap(({ card }) => card?.faces ?? [])
+    .flatMap(({ parts }) => parts ?? [])
+    .map(({ manaCost }) => manaCost ?? "")
+    .join("");
   const isCommander = ({ line }: (typeof all)[number]) => line.section === "commander";
   return {
     cards: sum(() => 1),
@@ -163,6 +170,10 @@ export function summarizeDeck({
     covers: [...printed.filter(isCommander), ...printed.filter((entry) => !isCommander(entry))]
       .flatMap((entry) => facesOf(entry)[0]?.face.previewUrl ?? [])
       .slice(0, MAX_COVERS),
+    colors: [..."WUBRG"]
+      .filter((color) => costs.includes(color))
+      .map((color) => `{${color}}`)
+      .join(""),
   };
 }
 

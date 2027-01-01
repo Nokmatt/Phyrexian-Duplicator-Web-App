@@ -327,12 +327,26 @@ describe("bibliothèque : contenu gardé et fichiers reçus", () => {
       cards: 3,
       faces: 3,
       covers: [url("D"), url("A")],
+      colors: "",
     });
+    const costs: Record<string, string> = { A: "{2}{U/R}", C: "{G}", D: "{W}{U}" };
+    const colored = entries.map((entry) => ({
+      ...entry,
+      card: {
+        ...entry.card,
+        faces: entry.card.faces.map((face) => ({
+          ...face,
+          parts: [{ name: entry.line.name, manaCost: costs[entry.line.name] }],
+        })),
+      },
+    }));
+    // Dans l'ordre d'une carte ; la réserve, qui ne s'imprime pas ici, ne compte pas.
+    expect(summarizeDeck({ text, entries: colored }).colors).toBe("{W}{U}{R}");
     const printChoices = { sideboard: true, maybeboard: false, tokens: false };
     expect(summarizeDeck({ text, entries, printChoices }).cards).toBe(6);
     // Liste changée sans être préparée : ni l'ancien compte, ni les anciennes images.
     const changed = { text: "4 Sol Ring\n1 Island", entries };
-    expect(summarizeDeck(changed)).toEqual({ cards: 5, faces: 5, covers: [] });
+    expect(summarizeDeck(changed)).toEqual({ cards: 5, faces: 5, covers: [], colors: "" });
   });
 
   it("un champ inconnu d'un fichier n'est jamais enregistré", async () => {

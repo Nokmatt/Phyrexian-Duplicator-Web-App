@@ -56,6 +56,7 @@ function vault(decks: [name: string, text: string][] = [], cards: string[] = [],
           cards: 0,
           faces: 0,
           covers: [],
+          colors: "",
         })),
       }),
       getDeck: async (id) => {

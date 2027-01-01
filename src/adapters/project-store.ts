@@ -493,6 +493,7 @@ export function createProjectStore(options: { open?: OpenDatabase } = {}) {
           cards: 0,
           faces: 0,
           covers: [],
+          colors: "",
         });
       }
     }

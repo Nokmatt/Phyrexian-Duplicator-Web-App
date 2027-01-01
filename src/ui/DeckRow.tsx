@@ -5,6 +5,7 @@ import type { LibrarySummary } from "../domain/project.ts";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
 import { ActionIcon, MoreIcon } from "./icons.tsx";
 import styles from "./LibraryPage.module.css";
+import { ManaCost } from "./ManaCost.tsx";
 
 export type DeckAction = "rename" | "duplicate" | "export" | "delete";
 type Props = {
@@ -35,6 +36,7 @@ export function DeckRow({ deck, onOpen, onAction, children }: Props) {
       <h3>{name}</h3>
       <p className={styles.count}>
         {deck.corrupt ? texts.corruptSaved : texts.count(deck.cards, deck.faces)}
+        <ManaCost cost={deck.colors} />
       </p>
       {!deck.corrupt && (
         <>
