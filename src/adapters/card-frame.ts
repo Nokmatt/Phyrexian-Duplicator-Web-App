@@ -564,7 +564,7 @@ function stamp(
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   ctx.fillStyle = WELL;
   ctx.fill(oval(box));
-  const shape = oval(box, 9);
+  const shape = oval(box, 7);
   ctx.save();
   ctx.clip(shape);
   ctx.fillStyle = color ?? "#c9ced6";

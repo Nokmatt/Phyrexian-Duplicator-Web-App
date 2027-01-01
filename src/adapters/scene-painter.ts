@@ -51,7 +51,7 @@ const FACES = [
 /** Les titres d'une carte sont un peu plus étroits que la police. */
 const NARROW = 0.93;
 /** Du bord du fond de texte à la première lettre. */
-const MARGIN = 30;
+const MARGIN = 20;
 async function loadFace(family: string, file: string, style: string) {
   const face = new FontFace(family, `url("${sitePath(file)}")`, { style });
   document.fonts.add(await face.load());
@@ -727,7 +727,7 @@ export function paintScene(
     }
     const width = text.width - 2 * MARGIN;
     const isCut = (scene.stats !== "" && stats.y < text.y + text.height) || isShown("stamp");
-    const room = text.height - (isCut ? 116 : 76);
+    const room = text.height - (isCut ? 84 : 56);
     const gap = rules.length > 0 && flavor.length > 0 ? 46 : 0;
     const fitted = fitText(
       (size) => {
@@ -749,7 +749,7 @@ export function paintScene(
     // Avant 1997, un texte court se centrait.
     const isCentered =
       !isFull && partEra(scene, "text") === "1993" && top.lines.length + bottom.lines.length < 6;
-    const start = text.y + 38 + Math.max(0, (room - fitted.height) / 2);
+    const start = text.y + 27 + Math.max(0, (room - fitted.height) / 2);
     lines(top.lines, text.x + MARGIN, start, size, isCentered ? width : 0);
     // Un trait gravé, qui se perd aux deux bouts : il date des cartes récentes.
     if (gap && (isFull || partEra(scene, "text") === "2015")) {

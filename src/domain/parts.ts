@@ -198,4 +198,4 @@ export const isBackground = (id: string): boolean =>
 export const isPart = isPartId;
 export const WHOLE: Box = { x: 0, y: 0, ...SCENE_SIZE };
 /** L'ovale de la pastille, à cheval sur le bas du texte. */
-export const STAMP_BOX: Box = { x: 657, y: 1872, width: 186, height: 112 };
+export const STAMP_BOX: Box = { x: 679, y: 1899, width: 142, height: 82 };

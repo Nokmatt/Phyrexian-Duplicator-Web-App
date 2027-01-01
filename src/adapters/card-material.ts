@@ -41,7 +41,7 @@ export const MATERIALS: Record<SceneColor, Material> = {
     base: "#3087c2",
     high: "#a6d5ef",
     bar: "#bcd4e6",
-    paper: "#d9e6f2",
+    paper: "#d5e3f3",
     grain: "water",
   },
   black: {
@@ -61,7 +61,7 @@ export const MATERIALS: Record<SceneColor, Material> = {
     base: "#c9452d",
     high: "#f4b4a0",
     bar: "#f3cab7",
-    paper: "#f7e4dd",
+    paper: "#faebe6",
     grain: "ember",
   },
   green: {
@@ -71,7 +71,7 @@ export const MATERIALS: Record<SceneColor, Material> = {
     base: "#43906a",
     high: "#cfe6cf",
     bar: "#d0e4dc",
-    paper: "#e4f0ea",
+    paper: "#eaf4f0",
     grain: "leaf",
   },
   gold: {
