@@ -18,8 +18,13 @@ async function refuseNetwork(page: Page) {
 const choose = (page: Page, name: string) =>
   page.locator(`input[type=file][aria-label="Choisir une image : ${name}"]`);
 
-async function fill(page: Page, name: string) {
+async function openImageForm(page: Page) {
   await page.goto("/incubator");
+  await page.getByText("Partir d'une image").click();
+}
+
+async function fill(page: Page, name: string) {
+  await openImageForm(page);
   await choose(page, "Image de la carte").setInputFiles(IMAGE);
   await page.getByLabel("Nom", { exact: true }).fill(name);
 }
@@ -54,7 +59,7 @@ test("54 E1+E2 : une carte à soi entre dans le deck, survit au rechargement et 
 
 test("54 E3 : deux faces, et une phrase claire quand il manque quelque chose", async ({ page }) => {
   await refuseNetwork(page);
-  await page.goto("/incubator");
+  await openImageForm(page);
   const add = page.getByRole("button", { name: "Ajouter au deck", exact: true });
   await add.click();
   await expect(page.getByRole("alert")).toHaveText("Donne un nom à la carte.");
@@ -159,4 +164,160 @@ for (const width of [320, 1280])
     expect(overflow).toBeLessThanOrEqual(0);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.screenshot({ path: `test-results/incubator-${width}.png`, fullPage: true });
+  });
+
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+/** La couleur d'un point de la carte, en unités de la scène. */
+const pixel = (page: Page, x: number, y: number) =>
+  page
+    .getByRole("img", { name: /^Aperçu/ })
+    .evaluate(
+      (canvas, at) =>
+        [
+          ...((canvas as HTMLCanvasElement)
+            .getContext("2d")
+            ?.getImageData(at[0] / 2, at[1] / 2, 1, 1).data ?? []),
+        ].slice(0, 3),
+      [x, y] as const,
+    );
+
+async function draw(page: Page) {
+  await page.goto("/incubator");
+  await field(page, "Nom").fill("Chirurgienne gobeline");
+  await field(page, "Coût de mana").fill("2rr");
+  await field(page, "Ligne de type").fill("Créature légendaire : gobelin et clerc");
+  await field(page, "Texte de règles").fill(
+    "Célérité (Cette créature peut attaquer dès qu'elle arrive.)\n{2}{R}, {T} : la chirurgienne inflige 2 blessures à n'importe quelle cible. Œuvre à contrecœur.",
+  );
+  await field(page, "Texte d'ambiance").fill("« Ça piquera un peu. »");
+  await field(page, "Force et endurance").fill("3/2");
+  await field(page, "Artiste").fill("Essai");
+}
+
+test("55 E1+E2 : la carte dessinée suit les réglages, puis entre dans le deck en 1500 × 2100", async ({
+  page,
+}) => {
+  await refuseNetwork(page);
+  await draw(page);
+  // Le cadre est rouge, comme le coût.
+  await expect
+    .poll(async () => {
+      const [red = 0, green = 0, blue = 0] = await pixel(page, 75, 400);
+      return red > green * 1.8 && red > blue * 1.8;
+    })
+    .toBe(true);
+  await page.getByText("Bleu", { exact: true }).click();
+  await expect
+    .poll(async () => {
+      const [red = 0, , blue = 0] = await pixel(page, 75, 400);
+      return blue > red * 1.5;
+    })
+    .toBe(true);
+  await expect(page.getByRole("list", { name: "À vérifier" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Ajouter au deck", exact: true }).click();
+  await page.getByRole("link", { name: "Voir le deck" }).click();
+  await expect(page.getByRole("img", { name: "Chirurgienne gobeline" })).toBeVisible();
+  await expect(page.getByText("1500 × 2100 px").first()).toBeVisible();
+});
+
+test("55 E3 : annuler, rétablir, et retrouver son brouillon après un rechargement", async ({
+  page,
+}) => {
+  await refuseNetwork(page);
+  await draw(page);
+  await field(page, "Opacité des fonds de texte").fill("40");
+  await page.getByText("Grande illustration").click();
+  const full = page.getByRole("radio", { name: "Grande illustration" });
+  const veil = field(page, "Opacité des fonds de texte");
+  await page.keyboard.press("Control+z");
+  await expect(full).not.toBeChecked();
+  await page.keyboard.press("Control+z");
+  await expect(veil).toHaveValue("85");
+  await page.keyboard.press("Control+y");
+  await expect(veil).toHaveValue("40");
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect(field(page, "Artiste")).toHaveValue("");
+  await page.getByRole("button", { name: "Rétablir" }).click();
+  await expect(field(page, "Artiste")).toHaveValue("Essai");
+
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(field(page, "Nom")).toHaveValue("Chirurgienne gobeline");
+  await expect(field(page, "Artiste")).toHaveValue("Essai");
+  await page.getByRole("button", { name: "Vider" }).click();
+  await expect(field(page, "Nom")).toHaveValue("");
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect(field(page, "Nom")).toHaveValue("Chirurgienne gobeline");
+});
+
+test("55 E4 : l'illustration se déplace à la souris, et sa vraie netteté est annoncée", async ({
+  page,
+}) => {
+  await refuseNetwork(page);
+  await page.goto("/incubator");
+  await page.locator("input[type=file]").setInputFiles(IMAGE);
+  await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
+  await expect(page.getByRole("list", { name: "À vérifier" })).toContainText("floue");
+  await field(page, "Zoom").fill("2");
+  const canvas = page.getByRole("img", { name: /^Aperçu/ });
+  const before = await pixel(page, 750, 600);
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("Pas d'aperçu");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 3 + 40, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => pixel(page, 750, 600)).not.toEqual(before);
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect.poll(() => pixel(page, 750, 600)).toEqual(before);
+});
+
+test("55 E5 : ce qui ne tient pas est signalé, jamais coupé en silence", async ({ page }) => {
+  await refuseNetwork(page);
+  await page.goto("/incubator");
+  const list = page.getByRole("list", { name: "À vérifier" });
+  await field(page, "Coût de mana").fill("2é");
+  await expect(list).toContainText("Ce coût de mana ne se lit pas");
+  await field(page, "Coût de mana").fill("2");
+  await expect(list).toHaveCount(0);
+  await field(page, "Texte de règles").fill("{ABC} ".repeat(3) + "mot ".repeat(350));
+  await expect(list).toContainText("Sans dessin, écrit tel quel : {ABC}.");
+  await expect(list).toContainText("ne tient pas dans son cadre");
+});
+
+test("55 E6 : une carte gardée se reprend, et l'ancienne version reste", async ({ page }) => {
+  await refuseNetwork(page);
+  await draw(page);
+  await page.locator("input[type=file]").setInputFiles(IMAGE);
+  await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
+  await page.getByRole("button", { name: "Garder sans l'ajouter" }).click();
+  await expect(page.getByText("Chirurgienne gobeline est dans tes cartes.")).toBeVisible();
+  await expect(field(page, "Nom")).toHaveValue("");
+  await page.getByRole("button", { name: "Modifier Chirurgienne gobeline" }).click();
+  await expect(field(page, "Coût de mana")).toHaveValue("2rr");
+  await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
+  await field(page, "Nom").fill("Chirurgienne, version 2");
+  await page.getByRole("button", { name: "Garder sans l'ajouter" }).click();
+  await expect(page.getByRole("heading", { name: "Chirurgienne, version 2" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Chirurgienne gobeline" })).toBeVisible();
+});
+
+for (const width of [320, 1280])
+  test(`55 E7 : l'éditeur sans débordement ni défaut d'accessibilité à ${width} px`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: 800 });
+    await refuseNetwork(page);
+    await draw(page);
+    await page.locator("input[type=file]").setInputFiles(IMAGE);
+    await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.screenshot({ path: `test-results/editor-${width}.png`, fullPage: true });
   });

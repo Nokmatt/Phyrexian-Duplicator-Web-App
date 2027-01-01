@@ -1,78 +1,60 @@
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useState } from "react";
-import { toCardImage } from "../adapters/card-back.ts";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { readArt } from "../adapters/creations.ts";
 import { useCreationsStore, useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { cardGroup } from "../domain/card-type.ts";
 import {
-  CREATION_TYPES,
   type Creation,
   type CreationType,
   creationUrl,
   isWritableName,
-  MAX_CREATION_NAME,
 } from "../domain/creation.ts";
 import { parseQuantity } from "../domain/quantity.ts";
+import type { Scene } from "../domain/scene.ts";
 import { useTexts } from "../i18n/language.ts";
-import { type FaceImage, FaceSlot } from "./FaceSlot.tsx";
+import { ImageForm } from "./ImageForm.tsx";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
-import { PageTitle } from "./PageTitle.tsx";
 import { RemoveCard } from "./RemoveCard.tsx";
+import { SceneForm } from "./SceneForm.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
-import { Toggle } from "./Toggle.tsx";
 
+type Reason = "name" | "nameFormat" | "image" | "quantity" | "storage" | "file";
 type Message =
-  | { kind: "error"; reason: "name" | "nameFormat" | "image" | "quantity" | "storage" | "file" }
+  | { kind: "error"; reason: Reason }
   | { kind: "added"; name: string; quantity: number }
   | { kind: "kept"; name: string }
   | null;
 
-/** Le même emplacement reçoit une image choisie, déposée ou remplacée. */
-function useFace() {
-  const [image, setImage] = useState<FaceImage | null>(null);
-  const url = image?.url;
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url);
-    },
-    [url],
-  );
-  const choose = async (file: Blob) => {
-    const blob = await toCardImage(file);
-    setImage({ blob, url: URL.createObjectURL(blob) });
-  };
-  return { image, choose, clear: () => setImage(null) };
-}
+/** Range une carte, et l'ajoute au deck si une quantité est donnée. Faux : il reste à corriger. */
+export type SaveCard = (card: {
+  name: string;
+  typeLine: string;
+  quantity: string | null;
+  /** Absent : il manque une image. */
+  render: (() => Promise<{ images: Blob[]; scene?: Scene; art?: Blob }>) | null;
+}) => Promise<boolean>;
 
 export function IncubatorPage() {
-  const all = useTexts();
-  const texts = all.incubator;
+  const texts = useTexts().incubator;
   const { creations, unavailable, load, add, remove } = useCreationsStore();
   const { loadProject, addCreation } = useDeckStore();
   const shownUrl = useShownUrl();
-  const [name, setName] = useState("");
-  const [type, setType] = useState<CreationType>("creatures");
-  const [quantity, setQuantity] = useState("1");
-  const [isDouble, setDouble] = useState(false);
+  const [mode, setMode] = useState<"draw" | "image">("draw");
   const [message, setMessage] = useState<Message>(null);
   const [removing, setRemoving] = useState<Creation | null>(null);
   const [isBusy, setBusy] = useState(false);
-  const front = useFace();
-  const back = useFace();
+  /** Une création reprise remplace l'éditeur ouvert. */
+  const [edited, setEdited] = useState<{
+    key: string;
+    work: ComponentProps<typeof SceneForm>["initial"];
+  }>({ key: "draft", work: null });
+  const top = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void load();
   }, [load]);
-
-  const choose = (face: typeof front) => async (file: Blob) => {
-    try {
-      await face.choose(file);
-      setMessage(null);
-    } catch {
-      setMessage({ kind: "error", reason: "file" });
-    }
-  };
 
   const putInDeck = async (creation: Creation, count: number) => {
     // Après un rechargement, le deck en cours est encore dans le stockage.
@@ -82,117 +64,100 @@ export function IncubatorPage() {
     setMessage({ kind: "added", name: creation.name, quantity: count });
   };
 
-  const save = async (addToDeck: boolean) => {
-    const written = name.trim().replace(/\s+/g, " ");
-    const count = parseQuantity(quantity);
-    const images = [front.image, ...(isDouble ? [back.image] : [])].flatMap((face) =>
-      face ? [face.blob] : [],
-    );
-    const fail = (reason: Extract<Message, { kind: "error" }>["reason"]) =>
+  const save: SaveCard = async ({ name, typeLine, quantity, render }) => {
+    if (isBusy) return false;
+    const fail = (reason: Reason) => {
       setMessage({ kind: "error", reason });
+      return false;
+    };
+    const written = name.trim().replace(/\s+/g, " ");
+    const count = quantity === null ? null : parseQuantity(quantity);
     if (!written) return fail("name");
     if (!isWritableName(written)) return fail("nameFormat");
-    if (images.length < (isDouble ? 2 : 1)) return fail("image");
-    if (addToDeck && !count) return fail("quantity");
+    if (!render) return fail("image");
+    if (quantity !== null && !count) return fail("quantity");
     setBusy(true);
     try {
-      const creation = await add({ name: written, typeLine: CREATION_TYPES[type] }, images);
-      if (addToDeck && count) await putInDeck(creation, count);
+      const { images, scene, art } = await render();
+      const creation = await add(
+        { name: written, typeLine, ...(scene ? { scene } : {}) },
+        images,
+        art,
+      );
+      if (count) await putInDeck(creation, count);
       else setMessage({ kind: "kept", name: creation.name });
-      setName("");
-      setQuantity("1");
-      setDouble(false);
-      front.clear();
-      back.clear();
+      return true;
     } catch {
-      fail("storage");
+      return fail("storage");
     } finally {
       setBusy(false);
     }
   };
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!isBusy) void save(true);
+  const edit = async ({ id, scene, typeLine }: Creation) => {
+    if (!scene) return;
+    const art = await readArt(id).catch(() => null);
+    setMode("draw");
+    setMessage(null);
+    setEdited({
+      key: `${id} ${Date.now()}`,
+      work: { scene, type: cardGroup(typeLine) as CreationType, art },
+    });
+    top.current?.scrollIntoView();
   };
+
+  const onFileError = (failed: boolean) =>
+    setMessage(failed ? { kind: "error", reason: "file" } : null);
+  const outcome = (
+    <>
+      {message?.kind === "error" && (
+        <p className={styles.error} role="alert">
+          {texts.errors[message.reason]}
+        </p>
+      )}
+      <p className={styles.message} role="status">
+        {message?.kind === "added" && (
+          <>
+            {texts.added(message.quantity, message.name)} <Link to="/">{texts.seeDeck}</Link>
+          </>
+        )}
+        {message?.kind === "kept" && texts.kept(message.name)}
+      </p>
+    </>
+  );
+  const form = { isBusy, onSave: save, onFileError };
 
   return (
     <>
-      <PageTitle
-        slogan={all.layout.slogans.incubator}
-        title={all.layout.incubator}
-        tool="incubator"
-      />
-      <SectionHeading title={texts.newCard} />
-      <form className={styles.form} noValidate onSubmit={submit}>
-        <div className={styles.faces}>
-          <FaceSlot
-            image={front.image}
-            label={isDouble ? texts.front : texts.image}
-            onChoose={choose(front)}
-          />
-          {isDouble && <FaceSlot image={back.image} label={texts.back} onChoose={choose(back)} />}
-        </div>
-        <div className={styles.fields}>
-          <label>
-            <span>{texts.name}</span>
+      <div ref={top}>
+        <SectionHeading title={texts.newCard} />
+      </div>
+      <fieldset className={styles.choices}>
+        <legend className={styles.srOnly}>{texts.newCard}</legend>
+        {(["draw", "image"] as const).map((each) => (
+          <label key={each}>
             <input
-              autoComplete="off"
-              maxLength={MAX_CREATION_NAME}
-              onChange={(event) => setName(event.target.value)}
-              value={name}
+              checked={mode === each}
+              name="mode"
+              onChange={() => {
+                setMode(each);
+                setMessage(null);
+                setEdited({ key: "draft", work: null });
+              }}
+              type="radio"
             />
+            <ActionIcon action={each === "draw" ? "rename" : "fullArt"} />
+            {texts.modes[each]}
           </label>
-          <label>
-            <span>{texts.type}</span>
-            <select onChange={(event) => setType(event.target.value as CreationType)} value={type}>
-              {(Object.keys(CREATION_TYPES) as CreationType[]).map((each) => (
-                <option key={each} value={each}>
-                  {texts.types[each]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>{texts.quantity}</span>
-            <input
-              className={styles.quantity}
-              inputMode="numeric"
-              onChange={(event) => setQuantity(event.target.value)}
-              value={quantity}
-            />
-          </label>
-          <div>
-            <Toggle checked={isDouble} icon="duplex" onChange={setDouble}>
-              {texts.double}
-            </Toggle>
-          </div>
-          <p className={styles.hint}>{texts.hint}</p>
-          <div className={styles.actions}>
-            <button data-variant="primary" disabled={isBusy} type="submit">
-              <ActionIcon action="prepare" />
-              {texts.addToDeck}
-            </button>
-            <button disabled={isBusy} onClick={() => void save(false)} type="button">
-              <ActionIcon action="save" />
-              {texts.keep}
-            </button>
-          </div>
-          {message?.kind === "error" && (
-            <p className={styles.error} role="alert">
-              {texts.errors[message.reason]}
-            </p>
-          )}
-          <p className={styles.message} role="status">
-            {message?.kind === "added" && (
-              <>
-                {texts.added(message.quantity, message.name)} <Link to="/">{texts.seeDeck}</Link>
-              </>
-            )}
-            {message?.kind === "kept" && texts.kept(message.name)}
-          </p>
-        </div>
-      </form>
+        ))}
+      </fieldset>
+      {mode === "draw" ? (
+        <SceneForm {...form} initial={edited.work} key={edited.key}>
+          {outcome}
+        </SceneForm>
+      ) : (
+        <ImageForm {...form}>{outcome}</ImageForm>
+      )}
 
       <SectionHeading title={texts.mine}>
         {creations && creations.length > 0 && (
@@ -223,6 +188,16 @@ export function IncubatorPage() {
                   <ActionIcon action="prepare" />
                   {texts.add}
                 </button>
+                {creation.scene && (
+                  <button
+                    aria-label={texts.edit(creation.name)}
+                    onClick={() => void edit(creation)}
+                    title={texts.edit(creation.name)}
+                    type="button"
+                  >
+                    <ActionIcon action="rename" />
+                  </button>
+                )}
                 <button
                   aria-haspopup="dialog"
                   aria-label={texts.remove(creation.name)}

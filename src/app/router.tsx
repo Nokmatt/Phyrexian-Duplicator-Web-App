@@ -62,11 +62,17 @@ const duplicatorRoute = createRoute({
 const incubatorRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/incubator",
-  component: () => (
-    <Suspense>
-      <IncubatorPage />
-    </Suspense>
-  ),
+  component: () => {
+    const texts = useTexts().layout;
+    return (
+      <>
+        <PageTitle tool="incubator" slogan={texts.slogans.incubator} title={texts.incubator} />
+        <Suspense>
+          <IncubatorPage />
+        </Suspense>
+      </>
+    );
+  },
 });
 
 const augurRoute = createRoute({

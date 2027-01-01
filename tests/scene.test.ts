@@ -1,0 +1,99 @@
+import { expect, test } from "vitest";
+import { fitText, layoutText, type Measure, readCardText } from "../src/domain/card-text.ts";
+import { change, MAX_HISTORY, redo, settle, startHistory, undo } from "../src/domain/history.ts";
+import {
+  artBox,
+  artCrop,
+  artResolution,
+  EMPTY_SCENE,
+  moveArt,
+  readCost,
+  sceneColor,
+} from "../src/domain/scene.ts";
+
+const plain = (text: string) =>
+  readCardText(text).map((words) => words.map((word) => word.map((piece) => piece.text).join("")));
+/** Chaque lettre prend la moitié du corps, un symbole sa largeur entière. */
+const measure: Measure = ({ text, symbol }, size) => (symbol ? size : (text.length * size) / 2);
+
+test("55 : le coût s'écrit avec ou sans accolades", () => {
+  expect(readCost("2rr")).toBe("{2}{R}{R}");
+  expect(readCost(" {2}{r} {R}")).toBe("{2}{R}{R}");
+  expect(readCost("10 w/u g/p")).toBe("{10}{W/U}{G/P}");
+  expect(readCost("")).toBe("");
+  for (const wrong of ["2é", "{2", "QQ", "{99}"]) expect(readCost(wrong)).toBeNull();
+});
+
+test("55 : la couleur du cadre suit le coût, sauf si la personne en choisit une", () => {
+  expect(sceneColor({ color: "auto", cost: "2RR" })).toBe("red");
+  expect(sceneColor({ color: "auto", cost: "W/U" })).toBe("gold");
+  expect(sceneColor({ color: "auto", cost: "3" })).toBe("artifact");
+  expect(sceneColor({ color: "land", cost: "2RR" })).toBe("land");
+});
+
+test("55 : l'illustration remplit toujours sa fenêtre, et se déplace sans la quitter", () => {
+  const box = artBox(EMPTY_SCENE);
+  for (const image of [
+    { width: 3000, height: 400 },
+    { width: 400, height: 3000 },
+  ])
+    for (const art of [EMPTY_SCENE.art, { zoom: 3, x: 1, y: -1 }]) {
+      const crop = artCrop(image, box, art);
+      expect(crop.width / crop.height).toBeCloseTo(box.width / box.height);
+      expect(crop.x).toBeGreaterThanOrEqual(0);
+      expect(crop.y).toBeGreaterThanOrEqual(0);
+      expect(crop.x + crop.width).toBeLessThanOrEqual(image.width + 1e-6);
+      expect(crop.y + crop.height).toBeLessThanOrEqual(image.height + 1e-6);
+    }
+  const image = { width: 3000, height: 918 };
+  const moved = moveArt(image, EMPTY_SCENE, 100, 50);
+  // 100 unités vers la droite montrent 100 unités de plus à gauche, et rien ne bouge en hauteur.
+  expect(artCrop(image, box, EMPTY_SCENE.art).x - artCrop(image, box, moved).x).toBeCloseTo(100);
+  expect(moved.y).toBe(0);
+  expect(moveArt(image, EMPTY_SCENE, 1e6, 0).x).toBe(-1);
+});
+
+test("55 : la netteté annoncée est celle de l'illustration, pas du dessin", () => {
+  expect(artResolution({ width: 1260, height: 918 }, EMPTY_SCENE).width).toBe(1500);
+  expect(artResolution({ width: 630, height: 459 }, EMPTY_SCENE).width).toBe(750);
+  const zoomed = { ...EMPTY_SCENE, art: { zoom: 2, x: 0, y: 0 } };
+  expect(artResolution({ width: 1260, height: 918 }, zoomed).width).toBe(750);
+});
+
+test("55 : le texte garde ses paragraphes, ses symboles et ses italiques", () => {
+  expect(plain("Vol, célérité\n\n{2}{R}, {T} : inflige 2 blessures.")).toEqual([
+    ["Vol,", "célérité"],
+    ["{2}{R},", "{T}", ":", "inflige", "2", "blessures."],
+  ]);
+  const [words = []] = readCardText("Vol (Elle vole.) *Note* fin {");
+  expect(words.map((word) => word[0]?.italic)).toEqual([false, true, true, true, false, false]);
+  expect(readCardText("Un *mot*", true)[0]?.map((word) => word[0]?.italic)).toEqual([true, false]);
+});
+
+test("55 : un texte long rétrécit, puis se signale au lieu d'être coupé", () => {
+  const sizes = { max: 70, min: 46, step: 2 };
+  const fit = (text: string) =>
+    fitText((size) => layoutText(readCardText(text), size, 1180, measure), 560, sizes);
+  expect(fit("Vol")).toMatchObject({ size: 70, fits: true });
+  const long = fit("mot ".repeat(110));
+  expect(long.fits).toBe(true);
+  expect(long.size).toBeLessThan(70);
+  expect(long.lines.every(({ width }) => width <= 1180)).toBe(true);
+  const endless = fit("mot ".repeat(600));
+  expect(endless).toMatchObject({ size: 46, fits: false });
+  expect(endless.lines.flatMap(({ pieces }) => pieces)).toHaveLength(600);
+  expect(fit("m".repeat(100)).fits).toBe(false);
+});
+
+test("55 : un geste compte pour une action, vingt s'annulent, un changement oublie la suite", () => {
+  let history = startHistory(0);
+  for (const value of [1, 2, 3]) history = change(history, value, "zoom");
+  history = change(settle(history), 4, "zoom");
+  expect(undo(history).present).toBe(3);
+  expect(undo(undo(history)).present).toBe(0);
+  expect(undo(undo(undo(history))).present).toBe(0);
+  expect(redo(undo(history)).present).toBe(4);
+  expect(change(undo(history), 9, "nom").future).toEqual([]);
+  for (let value = 0; value < 50; value += 1) history = change(settle(history), value, "zoom");
+  expect(history.past).toHaveLength(MAX_HISTORY);
+});

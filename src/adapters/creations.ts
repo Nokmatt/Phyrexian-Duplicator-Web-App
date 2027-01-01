@@ -8,51 +8,89 @@ import {
   isWritableName,
   MAX_CREATION_NAME,
 } from "../domain/creation.ts";
+import { MAX_ZOOM, SCENE_COLORS, SCENE_LIMITS } from "../domain/scene.ts";
 
 /** À part des decks : effacer l'un ne touche pas l'autre. */
 const DB_NAME = "phyrexian-foundry-creations";
 const STORE = "creations";
+/** La carte en cours dans l'éditeur. */
+const DRAFTS = "drafts";
+const DRAFT = "current";
 /** Une image de 600 DPI pèse 1 à 6 Mo. */
 const MAX_IMAGE_CHARS = 30_000_000;
+
+const text = (limit: number) => v.pipe(v.string(), v.maxLength(limit));
+const between = (min: number, max: number) => v.pipe(v.number(), v.minValue(min), v.maxValue(max));
+const SceneSchema = v.object({
+  version: v.literal(1),
+  layout: v.picklist(["framed", "fullArt"]),
+  color: v.picklist(["auto", ...SCENE_COLORS]),
+  name: text(SCENE_LIMITS.name),
+  cost: text(SCENE_LIMITS.cost),
+  typeText: text(SCENE_LIMITS.typeText),
+  rules: text(SCENE_LIMITS.rules),
+  flavor: text(SCENE_LIMITS.flavor),
+  stats: text(SCENE_LIMITS.stats),
+  artist: text(SCENE_LIMITS.artist),
+  veil: between(0, 100),
+  art: v.object({ zoom: between(1, MAX_ZOOM), x: between(-1, 1), y: between(-1, 1) }),
+});
 
 const Info = {
   id: v.pipe(v.string(), v.regex(CREATION_ID)),
   name: v.pipe(v.string(), v.maxLength(MAX_CREATION_NAME), v.check(isWritableName)),
   typeLine: v.pipe(v.string(), v.maxLength(200)),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
+  scene: v.optional(SceneSchema),
 };
 const Stored = v.object({
   ...Info,
   images: v.pipe(v.array(v.instance(Blob)), v.minLength(1), v.maxLength(2)),
+  /** L'illustration choisie, avant tout recadrage. */
+  art: v.optional(v.instance(Blob)),
 });
 type Stored = v.InferOutput<typeof Stored>;
+const DataUrl = v.pipe(
+  v.string(),
+  v.maxLength(MAX_IMAGE_CHARS),
+  v.regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/),
+);
 const Shared = v.object({
   ...Info,
-  images: v.pipe(
-    v.array(
-      v.pipe(
-        v.string(),
-        v.maxLength(MAX_IMAGE_CHARS),
-        v.regex(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/),
-      ),
-    ),
-    v.minLength(1),
-    v.maxLength(2),
-  ),
+  images: v.pipe(v.array(DataUrl), v.minLength(1), v.maxLength(2)),
+  art: v.optional(DataUrl),
 });
+const Draft = v.object({
+  scene: SceneSchema,
+  type: text(30),
+  art: v.optional(v.instance(Blob)),
+});
+export type Draft = v.InferOutput<typeof Draft>;
 
 const open = () =>
-  openDB(DB_NAME, 1, { upgrade: (db) => void db.createObjectStore(STORE, { keyPath: "id" }) });
+  openDB(DB_NAME, 1, {
+    upgrade: (db) => {
+      db.createObjectStore(STORE, { keyPath: "id" });
+      db.createObjectStore(DRAFTS);
+    },
+  });
 
 /** Adresses des images déjà lues, pour l'écran et pour le PDF. */
 const urls = new Map<string, string>();
 
-function keep({ id, name, typeLine, createdAt, images }: Stored): Creation {
+function keep({ id, name, typeLine, createdAt, images, scene }: Stored): Creation {
   for (const [face, image] of images.entries()) {
     const key = creationUrl(id, face);
     if (!urls.has(key)) urls.set(key, URL.createObjectURL(image));
   }
-  return { id, name, typeLine, createdAt, faces: images.length === 2 ? 2 : 1 };
+  return {
+    id,
+    name,
+    typeLine,
+    createdAt,
+    faces: images.length === 2 ? 2 : 1,
+    ...(scene ? { scene } : {}),
+  };
 }
 
 let reading: Promise<Creation[]> | null = null;
@@ -91,10 +129,42 @@ async function write(stored: Stored): Promise<Creation> {
 }
 
 export const saveCreation = (
-  creation: Pick<Creation, "name" | "typeLine">,
+  creation: Pick<Creation, "name" | "typeLine" | "scene">,
   images: Blob[],
+  art?: Blob,
 ): Promise<Creation> =>
-  write({ ...creation, id: newCreationId(), createdAt: new Date().toISOString(), images });
+  write({
+    ...creation,
+    id: newCreationId(),
+    createdAt: new Date().toISOString(),
+    images,
+    ...(art ? { art } : {}),
+  });
+
+async function readOne(store: string, key: string): Promise<unknown> {
+  const db = await open();
+  const stored: unknown = await db.get(store, key);
+  db.close();
+  return stored;
+}
+
+/** L'illustration d'une création, pour la reprendre dans l'éditeur. */
+export async function readArt(id: string): Promise<Blob | null> {
+  const parsed = v.safeParse(Stored, await readOne(STORE, id));
+  return (parsed.success && parsed.output.art) || null;
+}
+
+export async function readDraft(): Promise<Draft | null> {
+  const parsed = v.safeParse(Draft, await readOne(DRAFTS, DRAFT));
+  return parsed.success ? parsed.output : null;
+}
+
+/** `null` : la carte est finie, ou abandonnée. */
+export async function writeDraft(draft: Draft | null): Promise<void> {
+  const db = await open();
+  await (draft ? db.put(DRAFTS, draft, DRAFT) : db.delete(DRAFTS, DRAFT));
+  db.close();
+}
 
 export async function deleteCreation(id: string): Promise<void> {
   const db = await open();
@@ -129,6 +199,12 @@ const toDataUrl = (image: Blob) =>
     reader.readAsDataURL(image);
   });
 
+function fromDataUrl(url: string): Blob {
+  const [head = "", body = ""] = url.split(";base64,");
+  const bytes = Uint8Array.from(atob(body), (char) => char.charCodeAt(0));
+  return new Blob([bytes], { type: head.slice("data:".length) });
+}
+
 /** Dans un fichier de deck, chaque création occupe une ligne après celle du deck. */
 const LINE_START = '\n{"creation":';
 
@@ -142,7 +218,12 @@ export async function withCreations(deckFile: string): Promise<string> {
     const parsed = v.safeParse(Stored, await db.get(STORE, id as string));
     if (!parsed.success) continue;
     const images = await Promise.all(parsed.output.images.map(toDataUrl));
-    lines.push(JSON.stringify({ creation: { ...parsed.output, images } }));
+    const { art } = parsed.output;
+    lines.push(
+      JSON.stringify({
+        creation: { ...parsed.output, images, art: art && (await toDataUrl(art)) },
+      }),
+    );
   }
   db.close();
   return [deckFile, ...lines].join("\n");
@@ -168,13 +249,11 @@ export async function importCreations(lines: string[]): Promise<void> {
     const parsed = v.safeParse(Shared, raw);
     // Déjà là : un fichier venu d'ailleurs ne remplace jamais une création de la personne.
     if (!parsed.success || known.has(parsed.output.id)) continue;
-    const images = await Promise.all(
-      parsed.output.images.map(async (each) => {
-        const [head = "", body = ""] = each.split(";base64,");
-        const bytes = Uint8Array.from(atob(body), (char) => char.charCodeAt(0));
-        return new Blob([bytes], { type: head.slice("data:".length) });
-      }),
-    );
-    await write({ ...parsed.output, images });
+    const { art, ...rest } = parsed.output;
+    await write({
+      ...rest,
+      images: rest.images.map(fromDataUrl),
+      ...(art ? { art: fromDataUrl(art) } : {}),
+    });
   }
 }

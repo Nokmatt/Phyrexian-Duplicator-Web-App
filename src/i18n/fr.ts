@@ -308,6 +308,40 @@ export type Texts = {
   };
   incubator: {
     newCard: string;
+    modes: { draw: string; image: string };
+    edit: (name: string) => string;
+    editor: {
+      preview: (name: string) => string;
+      undo: string;
+      redo: string;
+      empty: string;
+      fields: Record<"cost" | "typeText" | "rules" | "flavor" | "stats" | "artist", string>;
+      rulesHint: string;
+      chooseArt: string;
+      changeArt: string;
+      artDpi: (dpi: number) => string;
+      zoom: string;
+      position: { x: string; y: string };
+      layout: string;
+      layouts: { framed: string; fullArt: string };
+      color: string;
+      colors: Record<
+        "auto" | "white" | "blue" | "black" | "red" | "green" | "gold" | "artifact" | "land",
+        string
+      >;
+      veil: string;
+      /** Écrits sur la carte. */
+      credit: string;
+      notice: string;
+      warnings: {
+        title: string;
+        cost: string;
+        symbols: (codes: string) => string;
+        tooLong: Record<"name" | "type" | "text" | "stats", string>;
+        blurry: (dpi: number) => string;
+        font: string;
+      };
+    };
     image: string;
     front: string;
     back: string;
@@ -775,7 +809,60 @@ export const fr = {
     emptyHint: "Prépare une liste dans Duplicator, puis enregistre-la ici.",
   },
   incubator: {
-    newCard: "Ajouter une carte à toi",
+    newCard: "Créer une carte à toi",
+    modes: { draw: "Dessiner la carte", image: "Partir d'une image" },
+    edit: (name: string) => `Modifier ${name}`,
+    editor: {
+      preview: (name: string) => (name ? `Aperçu de ${name}` : "Aperçu de la carte"),
+      undo: "Annuler",
+      redo: "Rétablir",
+      empty: "Vider",
+      fields: {
+        cost: "Coût de mana",
+        typeText: "Ligne de type",
+        rules: "Texte de règles",
+        flavor: "Texte d'ambiance",
+        stats: "Force et endurance",
+        artist: "Artiste",
+      },
+      rulesHint: "Symboles entre accolades : {T}, {2}, {R}. Italique entre deux étoiles : *mot*.",
+      chooseArt: "Choisir l'illustration",
+      changeArt: "Changer l'illustration",
+      artDpi: (dpi: number) => `Illustration à ${dpi} DPI`,
+      zoom: "Zoom",
+      position: { x: "Gauche ou droite", y: "Haut ou bas" },
+      layout: "Présentation",
+      layouts: { framed: "Avec cadre", fullArt: "Grande illustration" },
+      color: "Couleur",
+      colors: {
+        auto: "Selon le coût",
+        white: "Blanc",
+        blue: "Bleu",
+        black: "Noir",
+        red: "Rouge",
+        green: "Vert",
+        gold: "Multicolore",
+        artifact: "Incolore",
+        land: "Terrain",
+      },
+      veil: "Opacité des fonds de texte",
+      credit: "Illustration :",
+      notice: "Carte personnelle, non officielle",
+      warnings: {
+        title: "À vérifier",
+        cost: "Ce coût de mana ne se lit pas. Exemple : 2RR ou {2}{R}{R}.",
+        symbols: (codes: string) => `Sans dessin, écrit tel quel : ${codes}.`,
+        tooLong: {
+          name: "Le nom est trop long pour sa ligne.",
+          type: "La ligne de type est trop longue.",
+          text: "Le texte ne tient pas dans son cadre, même au plus petit corps lisible.",
+          stats: "La force et l'endurance sont trop longues.",
+        },
+        blurry: (dpi: number) =>
+          `Illustration à ${dpi} DPI : elle sera floue à l'impression. Réduis le zoom ou prends une image plus grande.`,
+        font: "La police ou un symbole n'a pas pu se charger. Vérifie ta connexion, puis recharge la page.",
+      },
+    },
     image: "Image de la carte",
     front: "Recto",
     back: "Verso",

@@ -1,5 +1,6 @@
 import type { Card } from "./card.ts";
 import { MAX_DECKLIST_LINE_CHARS, parseDecklist } from "./decklist.ts";
+import type { Scene } from "./scene.ts";
 
 /** Une carte faite par la personne, avec ses propres images. Elle n'existe sur aucun site. */
 export type Creation = {
@@ -10,6 +11,8 @@ export type Creation = {
   createdAt: string;
   /** Une ou deux faces. */
   faces: 1 | 2;
+  /** Le dessin d'une carte faite dans l'éditeur, pour la reprendre. */
+  scene?: Scene | undefined;
 };
 
 /** Écrit dans la liste à la place d'une extension : « 1 Ma carte (PERSO) 3f9a… ». */

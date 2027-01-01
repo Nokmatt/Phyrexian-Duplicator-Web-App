@@ -9,7 +9,7 @@ type CreationsState = {
   /** Le navigateur refuse de garder des images. */
   unavailable: boolean;
   load: () => Promise<void>;
-  add: (creation: Pick<Creation, "name" | "typeLine">, images: Blob[]) => Promise<Creation>;
+  add: (...creation: Parameters<typeof saveCreation>) => Promise<Creation>;
   remove: (id: string) => Promise<void>;
 };
 
@@ -23,8 +23,8 @@ export const useCreationsStore = create<CreationsState>()((set, get) => ({
       set({ creations: [], unavailable: true });
     }
   },
-  add: async (creation, images) => {
-    const saved = await saveCreation(creation, images);
+  add: async (...creation) => {
+    const saved = await saveCreation(...creation);
     set({ creations: [saved, ...(get().creations ?? [])] });
     return saved;
   },

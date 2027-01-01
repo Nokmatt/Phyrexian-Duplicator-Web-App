@@ -1,0 +1,153 @@
+import { parseManaCost } from "./mana.ts";
+
+/** Une carte dessinée par la personne, décrite sans aucun pixel : l'écran et le PDF la dessinent pareil. */
+export type Scene = {
+  version: 1;
+  layout: "framed" | "fullArt";
+  /** « auto » suit le coût de mana. */
+  color: "auto" | SceneColor;
+  name: string;
+  cost: string;
+  typeText: string;
+  rules: string;
+  flavor: string;
+  stats: string;
+  artist: string;
+  /** Opacité des fonds de texte, de 0 à 100. */
+  veil: number;
+  /** Agrandissement de l'illustration, puis sa position : 0 au centre, −1 et 1 aux bords. */
+  art: { zoom: number; x: number; y: number };
+};
+
+export const SCENE_COLORS = [
+  "white",
+  "blue",
+  "black",
+  "red",
+  "green",
+  "gold",
+  "artifact",
+  "land",
+] as const;
+export type SceneColor = (typeof SCENE_COLORS)[number];
+
+export const EMPTY_SCENE: Scene = {
+  version: 1,
+  layout: "framed",
+  color: "auto",
+  name: "",
+  cost: "",
+  typeText: "",
+  rules: "",
+  flavor: "",
+  stats: "",
+  artist: "",
+  veil: 85,
+  art: { zoom: 1, x: 0, y: 0 },
+};
+export const MAX_ZOOM = 4;
+/** Longueurs admises, pour l'écran comme pour un fichier importé. */
+export const SCENE_LIMITS = {
+  name: 100,
+  cost: 60,
+  typeText: 100,
+  rules: 1500,
+  flavor: 600,
+  stats: 12,
+  artist: 80,
+} as const;
+
+/** La carte entière, en pixels à 600 DPI. Tous les repères ci-dessous sont dans cette unité. */
+export const SCENE_SIZE = { width: 1500, height: 2100 } as const;
+export type Box = { x: number; y: number; width: number; height: number };
+const FRAME: Box = { x: 60, y: 60, width: 1380, height: 1930 };
+export const SCENE_BOXES = {
+  frame: FRAME,
+  name: { x: 96, y: 96, width: 1308, height: 120 },
+  art: { x: 120, y: 228, width: 1260, height: 918 },
+  type: { x: 96, y: 1158, width: 1308, height: 108 },
+  text: { x: 120, y: 1278, width: 1260, height: 660 },
+  stats: { x: 1120, y: 1858, width: 284, height: 116 },
+  credits: { x: 96, y: 2008, width: 1308, height: 50 },
+} as const;
+export const artBox = ({ layout }: Pick<Scene, "layout">): Box =>
+  layout === "fullArt" ? FRAME : SCENE_BOXES.art;
+
+const COLOR_OF: Record<string, SceneColor> = {
+  W: "white",
+  U: "blue",
+  B: "black",
+  R: "red",
+  G: "green",
+};
+
+/** « 2rr », « 2 R R » ou « {2}{R}{R} » donnent la même chose. Une saisie impossible rend `null`. */
+export function readCost(raw: string): string | null {
+  const text = raw.toUpperCase().replace(/\s+/g, "");
+  const cost = text.includes("{")
+    ? text
+    : (text.match(/[0-9WUBRGCSP]\/[WUBRGCP](?:\/P)?|\d+|[A-Z]|./g) ?? [])
+        .map((each) => `{${each}}`)
+        .join("");
+  const symbols = parseManaCost(cost);
+  return symbols?.every(({ file }) => file) ? cost : null;
+}
+
+/** Une seule couleur dans le coût donne son cadre, plusieurs le doré, aucune l'artefact. */
+export function sceneColor({ color, cost }: Pick<Scene, "color" | "cost">): SceneColor {
+  if (color !== "auto") return color;
+  const colors = [...new Set((readCost(cost) ?? "").match(/[WUBRG]/g) ?? [])];
+  if (colors.length > 1) return "gold";
+  return COLOR_OF[colors[0] ?? ""] ?? "artifact";
+}
+
+/** La partie de l'illustration qui remplit sa fenêtre, sans jamais laisser de vide. */
+export function artCrop(
+  image: { width: number; height: number },
+  box: Pick<Box, "width" | "height">,
+  { zoom, x, y }: Scene["art"],
+): Box {
+  const scale = Math.max(box.width / image.width, box.height / image.height) * zoom;
+  const width = box.width / scale;
+  const height = box.height / scale;
+  return {
+    x: ((image.width - width) * (1 + x)) / 2,
+    y: ((image.height - height) * (1 + y)) / 2,
+    width,
+    height,
+  };
+}
+
+/** La taille qu'aurait la carte entière si tout avait la finesse de l'illustration : elle donne ses DPI. */
+export function artResolution(
+  image: { width: number; height: number },
+  scene: Pick<Scene, "layout" | "art">,
+): { width: number; height: number } {
+  const box = artBox(scene);
+  const ratio = artCrop(image, box, scene.art).width / box.width;
+  return {
+    width: Math.round(SCENE_SIZE.width * ratio),
+    height: Math.round(SCENE_SIZE.height * ratio),
+  };
+}
+
+/** Déplace l'illustration avec le doigt ou la souris. `dx` et `dy` sont en unités de la scène. */
+export function moveArt(
+  image: { width: number; height: number },
+  scene: Pick<Scene, "layout" | "art">,
+  dx: number,
+  dy: number,
+): Scene["art"] {
+  const box = artBox(scene);
+  const crop = artCrop(image, box, scene.art);
+  const step = (delta: number, whole: number, part: number, size: number) => {
+    const room = whole - part;
+    return room < 1 ? 0 : (-2 * delta * (part / size)) / room;
+  };
+  const clamp = (value: number) => Math.min(1, Math.max(-1, value));
+  return {
+    zoom: scene.art.zoom,
+    x: clamp(scene.art.x + step(dx, image.width, crop.width, box.width)),
+    y: clamp(scene.art.y + step(dy, image.height, crop.height, box.height)),
+  };
+}

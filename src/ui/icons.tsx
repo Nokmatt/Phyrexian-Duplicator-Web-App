@@ -129,6 +129,9 @@ const ACTIONS = {
   duplicate: "M8.5 8.5h11v11h-11zM15.5 5.5v-1h-11v11h1",
   /** Une flèche qui revient au départ. */
   reset: "M4.5 4.5v5h5M5 9.5a7.75 7.75 0 1 1-.6 5",
+  /** Une flèche courbe vers l'arrière, puis vers l'avant. */
+  undo: "M8 5 4 9l4 4M4.5 9H14a5.25 5.25 0 0 1 0 10.5H9",
+  redo: "m16 5 4 4-4 4M19.5 9H10a5.25 5.25 0 0 0 0 10.5h5",
   delete: "M4.5 7h15M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10.5 10.5v5.5m3-5.5v5.5",
   /** Une imprimante, puis la même barrée. */
   print: "M7.5 9V4h9v5M7.5 16h-3V9h15v7h-3M7.5 13.5h9V20h-9z",

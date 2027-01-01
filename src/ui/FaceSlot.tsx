@@ -20,7 +20,7 @@ export function FaceSlot({ label, image, onChoose }: Props) {
   return (
     <div className={styles.face}>
       <button
-        aria-label={image ? texts.change(label) : texts.choose(label)}
+        aria-label={image ? texts.change(label) : undefined}
         className={styles.slot}
         data-dragging={isDragging || undefined}
         onClick={() => file.current?.click()}
