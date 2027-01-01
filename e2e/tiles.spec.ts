@@ -66,21 +66,23 @@ test("images et compteurs restent alignés dans chaque rangée, même avec un no
   await prepare(page, ["Sol Ring", LONG, "Island", "Delver of Secrets", "Fire // Ice", "Opt"]);
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 2400 });
-    const gap = await page.evaluate(() => {
-      const rows = new Map<number, { images: number[]; inputs: number[] }>();
-      for (const tile of document.querySelectorAll("li:has(input)")) {
-        const top = Math.round(tile.getBoundingClientRect().top);
-        const row = rows.get(top) ?? { images: [], inputs: [] };
-        rows.set(top, row);
-        for (const img of tile.querySelectorAll('img:not([src^="/mana/"])'))
-          row.images.push(img.getBoundingClientRect().top);
-        for (const input of tile.querySelectorAll("input"))
-          row.inputs.push(input.getBoundingClientRect().top);
-      }
-      const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
-      return Math.max(...[...rows.values()].flatMap((r) => [spread(r.images), spread(r.inputs)]));
-    });
-    expect(gap, `${width} px`).toBeLessThanOrEqual(1);
+    const gap = () =>
+      page.evaluate(() => {
+        const rows = new Map<number, { images: number[]; inputs: number[] }>();
+        for (const tile of document.querySelectorAll("li:has(input)")) {
+          const top = Math.round(tile.getBoundingClientRect().top);
+          const row = rows.get(top) ?? { images: [], inputs: [] };
+          rows.set(top, row);
+          for (const img of tile.querySelectorAll('img:not([src^="/mana/"])'))
+            row.images.push(img.getBoundingClientRect().top);
+          for (const input of tile.querySelectorAll("input"))
+            row.inputs.push(input.getBoundingClientRect().top);
+        }
+        const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+        return Math.max(...[...rows.values()].flatMap((r) => [spread(r.images), spread(r.inputs)]));
+      });
+    // Safari replace les vignettes un peu après le changement de taille.
+    await expect.poll(gap, `${width} px`).toBeLessThanOrEqual(1);
   }
 });
 
