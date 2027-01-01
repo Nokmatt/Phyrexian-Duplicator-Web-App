@@ -22,6 +22,7 @@ import {
   WHOLE,
 } from "../domain/parts.ts";
 import {
+  adventureOf,
   artCrop,
   type Box,
   basicSymbol,
@@ -39,9 +40,17 @@ import {
 } from "../domain/scene.ts";
 import { markOf, markRarity } from "../domain/set-mark.ts";
 import { costShield, type FramePart, frameMaterial, framePart, metal, WELL } from "./card-frame.ts";
+import { mixed } from "./card-material.ts";
 import { readSetSymbol } from "./set-symbol.ts";
 import { sitePath } from "./site-path.ts";
-import { bareSymbol, chapterHeight, chapterMark, groove, ribbon } from "./special-text.ts";
+import {
+  bareSymbol,
+  chapterHeight,
+  chapterMark,
+  groove,
+  openBook,
+  ribbon,
+} from "./special-text.ts";
 
 /** Newsreader pour les règles, Philosopher pour les titres : libres (OFL), chargées avec l'éditeur. */
 const FONT = "Foundry Card";
@@ -166,6 +175,8 @@ const BASIC_INKS: Record<string, string> = {
 const linear = (value: number) => ((value / 255 + 0.055) / 1.055) ** 2.4;
 const luminance = (red: number, green: number, blue: number) =>
   0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
+
+type Adventure = NonNullable<ReturnType<typeof adventureOf>>;
 
 export type PaintReport = {
   /** Faux : ce texte ne tient pas, même au plus petit corps lisible. */
@@ -787,7 +798,66 @@ export function paintScene(
     }
     return fitted.fits;
   }
+  /** Une aventure : son sort sur la page de gauche, la créature sur celle de droite. */
+  function book({ name, cost, type: kind, text: words, main }: Adventure): boolean {
+    const fold = text.x + 630;
+    const { line: edge, low } = material;
+    const ink = luminance(...hexToRgb(edge)) < 0.25 ? edge : mixed(low, "#000000", 0.3);
+    openBook(ctx, text, fold, {
+      name: mixed(ink, "#ffffff", 0.14),
+      type: mixed(ink, "#000000", 0.04),
+    });
+    const title = { ...penOf("type"), face: TITLE, isOld: false, narrow: NARROW };
+    const codes = cost.match(/\{[^{}]+\}/g) ?? [];
+    const costs = fold - 24 - codes.length * 62;
+    for (const [index, code] of codes.entries()) symbol(code, costs + index * 62, text.y + 17, 58);
+    const left = text.x + MARGIN;
+    const names = { x: left, y: text.y + 2, width: costs - left - 16, height: 90 };
+    const kinds = { x: left, y: text.y + 94, width: fold - left - 30, height: 92 };
+    const sizes = { max: 62, min: 36 };
+    const bars = [
+      line(name, names, sizes, "#ffffff", title),
+      line(kind, kinds, sizes, "#ffffff", title),
+    ];
+    /** Un texte au milieu de sa page. Renvoie s'il tient. */
+    const page = (rules: string, flavor: string, box: Box) => {
+      const [above, below] = [readCardText(rules), readCardText(flavor, { italic: true })];
+      const gap = above.length > 0 && below.length > 0 ? 40 : 0;
+      const fitted = fitText(
+        (size) => {
+          const one = layoutText(above, size, box.width, measure);
+          const two = layoutText(below, size, box.width, measure, 0);
+          return {
+            one,
+            two,
+            height: one.height + gap + two.height,
+            overflows: one.overflows || two.overflows,
+          };
+        },
+        box.height,
+        { max: 62, min: 38, step: 2 },
+      );
+      const { size, one, two } = fitted;
+      const start = box.y + Math.max(0, (box.height - fitted.height) / 2);
+      lines(one.lines, box.x, start, size);
+      if (gap) groove(ctx, box.x, box.x + box.width, start + one.height + gap / 2);
+      lines(two.lines, box.x, start + one.height + gap, size);
+      return fitted.fits;
+    };
+    const end = text.y + text.height - 40;
+    const top = text.y + 212;
+    const isIn = page(words, "", { x: left, y: top, width: fold - left - 30, height: end - top });
+    const right = { x: fold + 44, width: text.x + text.width - fold - 64 };
+    const height = end - text.y - 30 - (scene.stats ? 50 : 0);
+    const isBeside = page(main, scene.flavor, { ...right, y: text.y + 30, height });
+    return isIn && isBeside && bars.every(({ fits }) => fits);
+  }
   const paintText = () => {
+    const adventure = adventureOf(scene);
+    if (adventure) {
+      fits.text = book(adventure);
+      return undefined;
+    }
     const saga = sagaChapters(scene);
     if (saga) {
       fits.text = chapters(saga);

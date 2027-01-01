@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { basicSymbol, isDarkPart, sagaChapters, sceneBoxes } from "../src/domain/scene.ts";
+import {
+  adventureOf,
+  basicSymbol,
+  isDarkPart,
+  sagaChapters,
+  sceneBoxes,
+} from "../src/domain/scene.ts";
 
 describe("97 E1 : les chapitres d'une saga", () => {
   it("sépare le rappel, les chapitres seuls et ceux qui partagent un texte", () => {
@@ -45,5 +51,22 @@ describe("97 E3 : un jeton", () => {
     expect(isDarkPart({ layout: "token", color: "green", cost: "" }, "name")).toBe(true);
     expect(isDarkPart({ layout: "token", color: "white", cost: "" }, "name")).toBe(false);
     expect(isDarkPart({ layout: "token", color: "green", cost: "" }, "type")).toBe(false);
+  });
+});
+
+describe("99 : une aventure", () => {
+  const rules = "Vol\nChapardage {1}{U} — Éphémère : aventure\nRenvoyez une cible.";
+  it("sépare la créature de son sort", () => {
+    expect(adventureOf({ layout: "framed", rules })).toEqual({
+      name: "Chapardage",
+      cost: "{1}{U}",
+      type: "Éphémère : aventure",
+      text: "Renvoyez une cible.",
+      main: "Vol",
+    });
+  });
+  it("laisse les autres textes et les autres présentations comme ils sont", () => {
+    expect(adventureOf({ layout: "framed", rules: "Kick {1}{U} — Instant" })).toBeNull();
+    expect(adventureOf({ layout: "column", rules })).toBeNull();
   });
 });

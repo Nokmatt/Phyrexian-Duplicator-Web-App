@@ -458,7 +458,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   const veil = isDark ? scene.veil / 100 : 1 - (1 - scene.veil / 100) ** 1.35;
   /** Un fond de texte : la matière du cadre, voilée de clair ; sur une grande illustration, de sombre. */
   const shade = mixed(main.low, "#0e0d11", 0.8);
-  const surface = (path: Path2D, fill: string | CanvasGradient, grain = 0.42) => {
+  const surface = (path: Path2D, fill: string | CanvasGradient, grain = 0.3) => {
     if (!isFull) lay(above, path);
     above.save();
     above.globalAlpha = veil;

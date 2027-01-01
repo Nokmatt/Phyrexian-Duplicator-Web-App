@@ -141,3 +141,52 @@ export function bareSymbol(
   ctx.drawImage(sheet, ...place);
   ctx.restore();
 }
+
+/** Les deux pages d'une aventure : la pliure, puis les deux bandeaux du sort sur celle de gauche. */
+export function openBook(
+  ctx: CanvasRenderingContext2D,
+  text: Box,
+  fold: number,
+  bars: { name: string; type: string },
+) {
+  const { x, y, height } = text;
+  const end = y + height;
+  const shade = (from: number, to: number, strength: number) => {
+    const fill = ctx.createLinearGradient(from, 0, to, 0);
+    fill.addColorStop(0, `rgb(40 26 20 / ${strength}%)`);
+    fill.addColorStop(1, "rgb(40 26 20 / 0%)");
+    ctx.fillStyle = fill;
+    ctx.fillRect(Math.min(from, to), y, Math.abs(to - from), height);
+  };
+  shade(fold, fold - 120, 30);
+  shade(fold, fold + 90, 42);
+  shade(x + text.width, x + text.width - 60, 22);
+  /** Un bandeau dont le bord du haut ondule, comme une page. */
+  const strip = (top: number, bottom: number, color: string) => {
+    const shape = new Path2D();
+    shape.moveTo(x, top);
+    shape.lineTo(fold - 110, top);
+    shape.quadraticCurveTo(fold - 20, top, fold, top + 24);
+    shape.lineTo(fold, bottom + 24);
+    shape.quadraticCurveTo(fold - 20, bottom, fold - 110, bottom);
+    shape.lineTo(x, bottom);
+    shape.closePath();
+    ctx.fillStyle = color;
+    ctx.fill(shape);
+    const light = ctx.createLinearGradient(0, top, 0, bottom);
+    light.addColorStop(0, "rgb(255 255 255 / 22%)");
+    light.addColorStop(0.2, "rgb(255 255 255 / 0%)");
+    light.addColorStop(1, "rgb(0 0 0 / 18%)");
+    ctx.fillStyle = light;
+    ctx.fill(shape);
+    const fade = ctx.createLinearGradient(fold - 110, 0, fold, 0);
+    fade.addColorStop(0, "rgb(0 0 0 / 0%)");
+    fade.addColorStop(1, "rgb(0 0 0 / 38%)");
+    ctx.fillStyle = fade;
+    ctx.fill(shape);
+  };
+  strip(y + 2, y + 92, bars.name);
+  strip(y + 92, y + 188, bars.type);
+  ctx.fillStyle = "rgb(30 20 16 / 70%)";
+  ctx.fillRect(fold - 2, y + 12, 4, end - y - 12);
+}

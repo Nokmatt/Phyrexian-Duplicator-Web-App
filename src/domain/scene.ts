@@ -231,6 +231,22 @@ export function sagaChapters({
     });
   return rows.some(({ numbers }) => numbers.length > 0) ? rows : null;
 }
+const SPELL = /^(.+?)\s+((?:\{[^{}\s]{1,8}\})+)\s+[—–-]\s+(.*\b(?:adventure|aventure)\b.*)$/i;
+/** L'aventure d'une carte : la ligne « Nom {1}{R} — Éphémère : aventure », puis le texte de ce sort. */
+export function adventureOf({ layout, rules = "" }: Placed) {
+  if (layout !== "framed" && layout !== "longText" && layout !== "fullArt") return null;
+  const rows = rules.split("\n");
+  const at = rows.findIndex((each) => SPELL.test(each.trim()));
+  const [, name, cost, type] = SPELL.exec(rows[at]?.trim() ?? "") ?? [];
+  if (!name || !cost || !type) return null;
+  return {
+    name,
+    cost,
+    type,
+    text: rows.slice(at + 1).join("\n"),
+    main: rows.slice(0, at).join("\n"),
+  };
+}
 export function sceneBoxes(scene: Placed): Boxes {
   const boxes = placedBoxes(scene);
   if (!isWalker(scene)) return boxes;
