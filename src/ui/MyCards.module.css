@@ -1,0 +1,16 @@
+/* « Ajouter » sur toute la largeur, les trois icônes dessous sur une seule ligne. */
+.buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.buttons button {
+  justify-content: center;
+  justify-self: stretch;
+  padding-inline: 0;
+}
+
+.buttons button:first-child {
+  grid-column: 1 / -1;
+}

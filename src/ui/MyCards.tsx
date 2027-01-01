@@ -9,6 +9,7 @@ import arrange from "./ArrangeBar.module.css";
 import { downloadBlob } from "./download.ts";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
+import own from "./MyCards.module.css";
 import { RemoveCard } from "./RemoveCard.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 
@@ -116,7 +117,7 @@ export function MyCards({ creations, unavailable, shownUrl, onAdd, onEdit, onRem
               <p className={styles.hint}>
                 {texts.types[cardGroup(creation.typeLine) as CreationType]}
               </p>
-              <div className={styles.actions}>
+              <div className={own.buttons}>
                 <button
                   aria-label={texts.addNamed(creation.name)}
                   onClick={() => onAdd(creation)}
