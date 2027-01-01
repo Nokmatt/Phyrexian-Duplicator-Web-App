@@ -55,7 +55,8 @@
 
 .marks span {
   position: absolute;
-  outline: 2px dashed #ffffff;
+  /* Le rouge vif du site, sur toute illustration : il ne suit pas le thème. */
+  outline: 2px dashed #ff4d52;
   box-shadow: 0 0 0 3px rgb(0 0 0 / 65%);
 }
 

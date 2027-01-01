@@ -245,10 +245,8 @@ export async function readCardDetails(
   const cost = face.mana_cost ?? "";
   // Scryfall décrit mieux le dessin du tirage anglais de même numéro.
   const { set, collector_number } = shown;
-  const isSpecial = shown.border_color === "borderless" || (shown.promo_types ?? []).length > 0;
-  const isOther = isSpecial && shown.lang !== "en";
   const englishPrint =
-    isOther && set && collector_number && !withoutArt
+    shown.lang !== "en" && set && collector_number && !withoutArt
       ? await collect({ set, collector_number }).catch(() => null)
       : null;
   const effects = (englishPrint ?? shown).frame_effects ?? [];
@@ -340,11 +338,10 @@ export async function readCardDetails(
   /** Un scan provisoire est petit et parfois mal découpé : le même numéro en anglais le remplace. */
   async function sharpArt() {
     const own = face.image_uris?.art_crop;
-    const { lang, set, collector_number, image_status } = shown as Raw;
-    if (lang === "en" || !set || !collector_number || !image_status) return own;
+    const { lang, image_status } = shown as Raw;
+    if (lang === "en" || !englishPrint || !image_status) return own;
     if (image_status === "highres_scan") return own;
-    const english = await collect({ set, collector_number }).catch(() => null);
-    const isSharper = english?.image_status === "highres_scan";
-    return (isSharper && faceOf(english, index).image_uris?.art_crop) || own;
+    const isSharper = englishPrint.image_status === "highres_scan";
+    return (isSharper && faceOf(englishPrint, index).image_uris?.art_crop) || own;
   }
 }
