@@ -1125,7 +1125,11 @@ describe("Ticket 53 : file globale multi-onglets", () => {
     );
     expect(refused.fetch).toHaveBeenCalledTimes(2);
     // Sans stockage utilisable, l'onglet tient encore sa propre pause : 100 ms de verrou, puis 450.
-    expect(refused.waits()).toEqual([450]);
+    // Une minuterie peut finir une milliseconde trop tôt : la pause le rattrape.
+    const [pause = 0, ...others] = refused.waits();
+    expect(others).toEqual([]);
+    expect(pause).toBeGreaterThanOrEqual(450);
+    expect(pause).toBeLessThanOrEqual(455);
     const local = fakeScryfall(list(rawCard("Sol Ring")), list(rawCard("Island")));
     await createClient({ fetch: local.fetch, wait: local.wait })(
       "https://api.scryfall.com/cards/named?exact=Sol%20Ring",
