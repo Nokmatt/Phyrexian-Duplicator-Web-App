@@ -39,3 +39,15 @@ export async function storeImages<T>(
     return store(await packAll(value));
   }
 }
+
+/**
+ * Une copie en mémoire. Dans Firefox, une image relue reste liée au stockage : la ranger ailleurs
+ * après que son enregistrement a été remplacé échoue parfois, et elle ne se lit plus.
+ */
+export async function detachImage(image: Blob): Promise<Blob> {
+  try {
+    return new Blob([await image.arrayBuffer()], { type: image.type });
+  } catch {
+    return image;
+  }
+}

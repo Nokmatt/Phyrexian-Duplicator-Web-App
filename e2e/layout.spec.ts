@@ -221,7 +221,8 @@ test("Finitions E5 : 32 à 36 px à la souris, 44 px au doigt", async ({ page, b
     locale: "fr-FR",
     viewport: { width: 390, height: 800 },
   });
+  // Firefox rend 43,99998 pour 44.
   for (const height of await heights(await phone.newPage()))
-    expect(height).toBeGreaterThanOrEqual(44);
+    expect(Math.round(height * 100) / 100).toBeGreaterThanOrEqual(44);
   await phone.close();
 });

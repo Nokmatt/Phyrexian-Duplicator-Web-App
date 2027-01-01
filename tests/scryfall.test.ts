@@ -1083,6 +1083,29 @@ describe("Ticket 53 : file globale multi-onglets", () => {
     expect(Number(storage.map.get(KEY))).toBeGreaterThan(Date.now());
   });
 
+  it("109 : l'heure gardée arrive en retard dans l'autre onglet, comme dans Firefox : il attend", async () => {
+    const locks = fakeLocks();
+    const [here, there] = [fakeStorage(), fakeStorage()];
+    const late = {
+      getItem: here.getItem,
+      setItem: (key: string, value: string) => {
+        here.setItem(key, value);
+        setTimeout(() => there.setItem(key, value), 20);
+      },
+    };
+    const first = fakeScryfall(list(rawCard("Sol Ring")));
+    const second = fakeScryfall(list(rawCard("Island")));
+    await Promise.all([
+      createClient({ ...first, locks, storage: late })(
+        "https://api.scryfall.com/cards/named?exact=Sol%20Ring",
+      ),
+      createClient({ ...second, locks, storage: there })(
+        "https://api.scryfall.com/cards/named?exact=Island",
+      ),
+    ]);
+    expect(second.waits()).toHaveLength(1);
+  });
+
   it("E2 : un stockage qui refuse ne bloque pas ; sans verrou ni stockage, la file locale reprend", async () => {
     const locks = fakeLocks();
     const storage = {

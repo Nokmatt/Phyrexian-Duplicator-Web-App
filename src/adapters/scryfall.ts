@@ -321,6 +321,8 @@ const STORAGE_KEY = "phyrexian-foundry:scryfall-next";
 const NETWORK_RETRY_MS = [1_000, 3_000];
 /** Un tour dure 550 ms au plus. Sans mouvement pendant ce temps, la page qui le tient est endormie. */
 const STUCK_MS = 3_000;
+/** Firefox montre aux autres onglets l'heure gardée avec un léger retard : le tour attend qu'elle arrive. */
+const SETTLE_MS = 100;
 
 /** `Retry-After` en secondes entières. Absent ou illisible, il vaut 30 s. */
 const retryAfterMs = (response: Response): number => {
@@ -422,6 +424,9 @@ export function createClient(options: LookupOptions) {
         } catch {
           // Stockage plein ou refusé : la demande part quand même.
         }
+        // La demande part tout de suite ; seul le tour suivant attend.
+        finish(resolve);
+        await pause(SETTLE_MS);
       };
       // Un verrou repris par une autre page rejette aussi : la demande part quand même.
       const pass = () => finish(resolve);

@@ -23,7 +23,7 @@ import {
 } from "../domain/scene.ts";
 import { forget, showAs, shownUrl } from "./creation-urls.ts";
 import { keepStorage } from "./keep-storage.ts";
-import { StoredImage, storeImages } from "./stored-images.ts";
+import { detachImage, StoredImage, storeImages } from "./stored-images.ts";
 
 /** À part des decks : effacer l'un ne touche pas l'autre. */
 const DB_NAME = "phyrexian-foundry-creations";
@@ -253,12 +253,17 @@ async function readOne(store: string, key: string): Promise<unknown> {
   return stored;
 }
 
+type ReadArts = { art?: Blob | undefined; backArt?: Blob | undefined };
+const detachArts = async ({ art, backArt }: ReadArts): Promise<Arts> => ({
+  ...(art && { art: await detachImage(art) }),
+  ...(backArt && { backArt: await detachImage(backArt) }),
+});
+
 /** Les illustrations d'une création, pour la reprendre dans l'éditeur. */
 export async function readArts(id: string): Promise<Arts> {
   const parsed = v.safeParse(Stored, await readOne(STORE, id));
   if (!parsed.success) return {};
-  const { art, backArt } = parsed.output;
-  return { ...(art ? { art } : {}), ...(backArt ? { backArt } : {}) };
+  return detachArts(parsed.output);
 }
 
 /** La vraie finesse d'une carte dessinée : celle de son illustration. `null` : l'image suffit à le dire. */
@@ -277,7 +282,7 @@ export async function drawnSize(url: string): Promise<ImageSize | null> {
 
 export async function readDraft(): Promise<Draft | null> {
   const parsed = v.safeParse(Draft, await readOne(DRAFTS, DRAFT));
-  return parsed.success ? parsed.output : null;
+  return parsed.success ? { ...parsed.output, ...(await detachArts(parsed.output)) } : null;
 }
 
 /**
