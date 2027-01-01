@@ -1,5 +1,6 @@
 import {
   type Box,
+  hasText,
   SCENE_SIZE,
   type Scene,
   sceneBoxes,
@@ -265,8 +266,7 @@ function draw(scene: Scene, width: number): Frame {
   strip(name);
   strip(type);
 
-  const hasText = scene.rules.trim() !== "" || scene.flavor.trim() !== "";
-  if (!isFull || hasText) {
+  if (text.height > 0 && (!isFull || hasText(scene))) {
     const shape = rectangle(text);
     if (isFull) {
       above.lineWidth = 2 * LINE;
@@ -312,7 +312,6 @@ function draw(scene: Scene, width: number): Frame {
 const kept = new Map<string, Frame>();
 /** Le cadre ne dépend d'aucun texte : il se redessine seulement quand la présentation change. */
 export function frameOf(scene: Scene, width: number): Frame {
-  const hasText = scene.rules.trim() !== "" || scene.flavor.trim() !== "";
   const key = JSON.stringify([
     width,
     scene.layout,
@@ -322,7 +321,7 @@ export function frameOf(scene: Scene, width: number): Frame {
     scene.hasCrown,
     scene.veil,
     scene.stats !== "",
-    hasText,
+    hasText(scene),
   ]);
   const known = kept.get(key);
   if (known) return known;

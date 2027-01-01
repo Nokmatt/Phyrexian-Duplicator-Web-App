@@ -1,0 +1,388 @@
+const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
+
+export type IncubatorTexts = {
+  newCard: string;
+  modes: { draw: string; image: string };
+  from: { label: string; placeholder: string; start: string };
+  straighten: Record<
+    "open" | "title" | "hint" | "photo" | "crossed" | "apply" | "cancel",
+    string
+  > & { corners: readonly string[] };
+  open: string;
+  layers: Record<
+    | "title"
+    | "addText"
+    | "addImage"
+    | "sample"
+    | "visible"
+    | "hidden"
+    | "locked"
+    | "unlocked"
+    | "lockedHint"
+    | "outline"
+    | "shape"
+    | "flip"
+    | "up"
+    | "down"
+    | "copy"
+    | "reset"
+    | "remove",
+    string
+  > & {
+    shapes: { whole: string; rounded: string; circle: string };
+    full: (count: number) => string;
+    kinds: { text: string; image: string };
+    hide: (name: string) => string;
+    lock: (name: string) => string;
+    fields: Record<"text" | "color" | "opacity" | "size" | "x" | "y" | "angle", string>;
+    channels: { red: string; green: string; blue: string };
+  };
+  edit: (name: string) => string;
+  remake: Record<"reading" | "english" | "failed" | "moved" | "apply" | "cancel", string> & {
+    target: (name: string) => string;
+    missing: (name: string) => string;
+  };
+  editor: {
+    preview: (name: string) => string;
+    undo: string;
+    redo: string;
+    empty: string;
+    fields: Record<"cost" | "typeText" | "rules" | "flavor" | "stats" | "artist", string>;
+    rulesHint: string;
+    loyalty: string;
+    defense: string;
+    loyaltyHint: string;
+    face: string;
+    addBack: string;
+    export: string;
+    exportHint: string;
+    conflict: { text: string; keep: string; take: string };
+    removeBack: string;
+    chooseArt: string;
+    changeArt: string;
+    pasteHint: string;
+    artDpi: (dpi: number) => string;
+    zoom: string;
+    position: { x: string; y: string };
+    style: string;
+    noStyle: string;
+    layout: string;
+    layouts: {
+      framed: string;
+      longText: string;
+      shortText: string;
+      column: string;
+      fullArt: string;
+    };
+    color: string;
+    colors: Record<
+      | "auto"
+      | "white"
+      | "blue"
+      | "black"
+      | "red"
+      | "green"
+      | "gold"
+      | "artifact"
+      | "land"
+      | "custom",
+      string
+    >;
+    tint: string;
+    split: string;
+    secondTint: string;
+    crown: string;
+    veil: string;
+    /** Écrits sur la carte. */
+    notice: string;
+    warnings: {
+      title: string;
+      cost: string;
+      symbols: (codes: string) => string;
+      tooLong: Record<"name" | "type" | "text" | "stats", string>;
+      blurry: (dpi: number) => string;
+      font: string;
+      contrast: string;
+      draft: string;
+    };
+  };
+  image: string;
+  front: string;
+  back: string;
+  choose: (face: string) => string;
+  change: (face: string) => string;
+  drop: string;
+  name: string;
+  type: string;
+  types: Record<
+    | "creatures"
+    | "planeswalkers"
+    | "battles"
+    | "instants"
+    | "sorceries"
+    | "artifacts"
+    | "enchantments"
+    | "lands"
+    | "tokens"
+    | "kindred"
+    | "planes"
+    | "phenomena"
+    | "schemes"
+    | "conspiracies"
+    | "dungeons"
+    | "vanguards",
+    string
+  >;
+  quantity: string;
+  double: string;
+  hint: string;
+  addToDeck: string;
+  keep: string;
+  added: (quantity: number, name: string) => string;
+  kept: (name: string) => string;
+  seeDeck: string;
+  mine: string;
+  count: (cards: number) => string;
+  empty: string;
+  add: string;
+  addNamed: (name: string) => string;
+  remove: (name: string) => string;
+  removeConfirm: (name: string) => string;
+  myCards: {
+    download: string;
+    downloadNamed: (name: string) => string;
+    downloadFailed: (name: string) => string;
+    backSuffix: string;
+    search: string;
+    searchPlaceholder: string;
+    order: string;
+    orders: { date: string; name: string };
+    noneFound: string;
+  };
+  errors: Record<
+    | "name"
+    | "nameFormat"
+    | "image"
+    | "quantity"
+    | "storage"
+    | "file"
+    | "card"
+    | "unknown"
+    | "network",
+    string
+  >;
+};
+
+export const incubatorFr: IncubatorTexts = {
+  newCard: "Créer une carte à toi",
+  layers: {
+    title: "Calques",
+    addText: "Ajouter un texte",
+    addImage: "Poser une image",
+    sample: "Ton texte",
+    full: (count: number) => `${count} calques au plus par face.`,
+    kinds: { text: "Texte vide", image: "Image" },
+    hide: (name: string) => `Masquer ${name}`,
+    lock: (name: string) => `Verrouiller ${name}`,
+    visible: "Visible",
+    hidden: "Masqué",
+    locked: "Verrouillé",
+    unlocked: "Modifiable",
+    lockedHint: "Ce calque est verrouillé. Ouvre le cadenas pour le modifier.",
+    outline: "Contour",
+    shape: "Découpe",
+    shapes: { whole: "Entière", rounded: "Coins ronds", circle: "En cercle" },
+    flip: "Retourner en miroir",
+    up: "Vers l'avant",
+    down: "Vers l'arrière",
+    copy: "Dupliquer",
+    reset: "Réglages de départ",
+    remove: "Retirer",
+    fields: {
+      text: "Texte du calque",
+      color: "Couleur du texte",
+      opacity: "Opacité",
+      size: "Taille",
+      x: "Position horizontale",
+      y: "Position verticale",
+      angle: "Angle",
+    },
+    channels: { red: "Rouge", green: "Vert", blue: "Bleu" },
+  },
+  straighten: {
+    open: "Redresser la photo",
+    title: "Redresser la photo",
+    hint: "Place les quatre poignées sur les coins de la carte, au doigt, à la souris ou avec les flèches.",
+    photo: "Photo de la carte",
+    crossed: "Ces quatre coins ne forment pas une carte. Remets-les dans l'ordre.",
+    apply: "Mettre à plat",
+    cancel: "Garder l'image comme avant",
+    corners: ["Coin haut gauche", "Coin haut droit", "Coin bas droit", "Coin bas gauche"],
+  },
+  from: {
+    label: "Partir d'une carte existante",
+    placeholder: "Nom français ou anglais",
+    start: "Reprendre",
+  },
+  modes: { draw: "Dessiner la carte", image: "Partir d'une image" },
+  open: "Ouvrir un fichier",
+  edit: (name: string) => `Modifier ${name}`,
+  remake: {
+    reading: "Lecture du texte de la carte…",
+    missing: (name: string) => `Ta carte prendra la place de ${name} dans le deck.`,
+    target: (name: string) => `Ce visuel remplacera celui de ${name} dans le deck.`,
+    english:
+      "Aucun texte français imprimé trouvé pour cette carte : le texte est en anglais. Tu peux le modifier.",
+    failed: "Le texte de la carte n'a pas pu être lu. Tu peux l'écrire toi-même.",
+    moved: "Cette carte n'est plus à sa place dans le deck : le visuel est gardé dans tes cartes.",
+    apply: "Mettre dans le deck",
+    cancel: "Créer une autre carte",
+  },
+  editor: {
+    preview: (name: string) => (name ? `Aperçu de ${name}` : "Aperçu de la carte"),
+    undo: "Annuler",
+    redo: "Rétablir",
+    empty: "Vider",
+    fields: {
+      cost: "Coût de mana",
+      typeText: "Ligne de type",
+      rules: "Texte de règles",
+      flavor: "Texte d'ambiance",
+      stats: "Force et endurance",
+      artist: "Artiste",
+    },
+    loyalty: "Loyauté",
+    defense: "Défense",
+    loyaltyHint: "Capacité de loyauté : commence la ligne par +1 :, 0 : ou -2 :.",
+    face: "Face",
+    addBack: "Ajouter un verso",
+    export: "Exporter",
+    exportHint: "Un fichier à rouvrir ici ou sur un autre appareil, avec tous les réglages",
+    conflict: {
+      text: "Un autre onglet a modifié cette carte aussi. Quelle version veux-tu garder ?",
+      keep: "Celle de cet onglet",
+      take: "Celle de l'autre onglet",
+    },
+    removeBack: "Retirer le verso",
+    rulesHint: "Symboles entre accolades : {T}, {2}, {R}. Italique entre deux étoiles : *mot*.",
+    chooseArt: "Choisir l'illustration",
+    changeArt: "Changer l'illustration",
+    pasteHint: "ou colle-la, ou dépose-la ici",
+    artDpi: (dpi: number) => `Illustration à ${dpi} DPI`,
+    zoom: "Zoom",
+    position: { x: "Gauche ou droite", y: "Haut ou bas" },
+    style: "Présentation d'une autre de tes cartes",
+    noStyle: "Choisir une carte",
+    layout: "Présentation",
+    layouts: {
+      framed: "Avec cadre",
+      longText: "Texte long",
+      shortText: "Peu de texte",
+      column: "En colonne",
+      fullArt: "Grande illustration",
+    },
+    color: "Couleur",
+    colors: {
+      auto: "Selon le coût",
+      white: "Blanc",
+      blue: "Bleu",
+      black: "Noir",
+      red: "Rouge",
+      green: "Vert",
+      gold: "Multicolore",
+      artifact: "Incolore",
+      land: "Terrain",
+      custom: "Ma couleur",
+    },
+    tint: "Couleur du cadre",
+    split: "Deux couleurs",
+    secondTint: "Couleur de droite",
+    crown: "Couronne de légende",
+    veil: "Opacité des fonds de texte",
+    notice: "Carte personnelle, non officielle",
+    warnings: {
+      title: "À vérifier",
+      cost: "Ce coût de mana ne se lit pas. Exemple : 2RR ou {2}{R}{R}.",
+      symbols: (codes: string) => `Sans dessin, écrit tel quel : ${codes}.`,
+      tooLong: {
+        name: "Le nom est trop long pour sa ligne.",
+        type: "La ligne de type est trop longue.",
+        text: "Le texte ne tient pas dans son cadre, même au plus petit corps lisible.",
+        stats: "La force et l'endurance sont trop longues.",
+      },
+      blurry: (dpi: number) =>
+        `Illustration à ${dpi} DPI : elle sera floue à l'impression. Réduis le zoom ou prends une image plus grande.`,
+      contrast: "Le texte se lit mal sur ce fond. Augmente l'opacité des fonds de texte.",
+      draft:
+        "Le navigateur n'a pas pu garder ton brouillon, faute de place peut-être. Exporte ta carte avant de fermer la page.",
+      font: "La police ou un symbole n'a pas pu se charger. Vérifie ta connexion, puis recharge la page.",
+    },
+  },
+  image: "Image de la carte",
+  front: "Recto",
+  back: "Verso",
+  choose: (face: string) => `Choisir une image : ${face}`,
+  change: (face: string) => `Changer l'image : ${face}`,
+  drop: "Clique, colle ou dépose un fichier PNG, JPEG ou WebP",
+  name: "Nom",
+  type: "Type",
+  types: {
+    creatures: "Créature",
+    planeswalkers: "Planeswalker",
+    battles: "Bataille",
+    instants: "Éphémère",
+    sorceries: "Rituel",
+    artifacts: "Artefact",
+    enchantments: "Enchantement",
+    lands: "Terrain",
+    tokens: "Token",
+    kindred: "Parenté",
+    planes: "Plan",
+    phenomena: "Phénomène",
+    schemes: "Machination",
+    conspiracies: "Conspiration",
+    dungeons: "Donjon",
+    vanguards: "Avant-garde",
+  },
+  quantity: "Quantité",
+  double: "Deux faces",
+  hint: "L'image est centrée et coupée au format d'une carte. Elle reste sur cet appareil.",
+  addToDeck: "Ajouter au deck",
+  keep: "Garder sans l'ajouter",
+  added: (quantity: number, name: string) => `${quantity} × ${name} dans le deck.`,
+  kept: (name: string) => `${name} est dans tes cartes.`,
+  seeDeck: "Voir le deck",
+  mine: "Tes cartes",
+  count: (cards: number) => plural(cards, "carte", "cartes"),
+  empty: "Aucune carte à toi pour l'instant.",
+  add: "Ajouter",
+  addNamed: (name: string) => `Ajouter ${name} au deck`,
+  remove: (name: string) => `Supprimer ${name} de tes cartes`,
+  removeConfirm: (name: string) =>
+    `Supprimer « ${name} » ? Les decks qui l'utilisent n'auront plus son image.`,
+  myCards: {
+    download: "Télécharger l'image",
+    downloadNamed: (name: string) => `Télécharger l'image de ${name}`,
+    downloadFailed: (name: string) =>
+      `L'image de ${name} ne se lit plus : rien n'a été enregistré. Réessaie plus tard.`,
+    backSuffix: "(verso)",
+    search: "Chercher une carte par son nom",
+    searchPlaceholder: "Chercher",
+    order: "Trier les cartes",
+    orders: { date: "Plus récentes", name: "Par nom" },
+    noneFound: "Aucune de tes cartes ne porte ce nom.",
+  },
+  errors: {
+    name: "Donne un nom à la carte.",
+    unknown: "Aucune carte ne porte ce nom. Vérifie l'orthographe.",
+    network: "Scryfall ne répond pas. Réessaie dans un instant.",
+    card: "Ce fichier ne contient pas de carte exportée depuis Incubator.",
+    nameFormat:
+      "Ce nom ne peut pas s'écrire dans une liste : retire les crochets ou parenthèses de la fin.",
+    image: "Choisis l'image de chaque face.",
+    quantity: "La quantité va de 1 à 500.",
+    storage:
+      "Le navigateur n'a pas pu garder cette carte. Vérifie la place disponible, ou quitte la navigation privée.",
+    file: "Cette image ne s'ouvre pas. Choisis un fichier PNG, JPEG ou WebP de 20 Mo au maximum.",
+  },
+};

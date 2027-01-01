@@ -14,6 +14,7 @@ import {
   artResolution,
   EMPTY_SCENE,
   isLongText,
+  isShortText,
   MIN_ZOOM,
   moveArt,
   readCost,
@@ -205,6 +206,19 @@ test("72 : en colonne, l'image et le texte se partagent la largeur, le type lais
   expect(type.y).toBeGreaterThan(text.y + text.height);
   const withStats = sceneBoxes({ layout: "column", stats: "3/3" });
   expect(withStats.type.x + withStats.type.width).toBeLessThan(withStats.stats.x);
+});
+
+test("73 : peu de texte laisse la place à l'image, et aucun texte la lui laisse toute", () => {
+  const none = sceneBoxes({ layout: "shortText", stats: "1/1" });
+  expect(none.text.height).toBe(0);
+  expect(none.art.y + none.art.height).toBeLessThan(none.type.y);
+  expect(none.type.x + none.type.width).toBeLessThan(none.stats.x);
+  const some = sceneBoxes({ layout: "shortText", rules: "Vol" });
+  expect(some.art.height).toBeGreaterThan(SCENE_BOXES.art.height);
+  expect(some.type.y + some.type.height).toBeLessThan(some.text.y);
+  expect(some.text.y + some.text.height).toBe(SCENE_BOXES.text.y + SCENE_BOXES.text.height);
+  expect(isShortText({ rules: "Vol", flavor: "" })).toBe(true);
+  expect(isShortText({ rules: "Vol\nCélérité\nInitiative", flavor: "" })).toBe(false);
 });
 
 test("69 : seul un texte long demande ce cadre", () => {

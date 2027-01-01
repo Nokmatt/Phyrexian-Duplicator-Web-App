@@ -1,8 +1,11 @@
 import type { Layer } from "./layers.ts";
 import { parseManaCost } from "./mana.ts";
 
-/** « longText » donne au texte la moitié de la carte, « column » le pose à côté d'une image haute. */
-export const SCENE_LAYOUTS = ["framed", "longText", "column", "fullArt"] as const;
+/**
+ * « longText » donne au texte la moitié de la carte, « shortText » la donne à l'image, « column » les
+ * pose côte à côte.
+ */
+export const SCENE_LAYOUTS = ["framed", "longText", "shortText", "column", "fullArt"] as const;
 
 /** Une carte dessinée par la personne, décrite sans aucun pixel : l'écran et le PDF la dessinent pareil. */
 export type Scene = {
@@ -105,13 +108,19 @@ export const SCENE_BOXES = {
   stats: { x: 1174, y: 1862, width: 245, height: 123 },
   credits: { x: 100, y: 1956, width: 1300, height: 76 },
 } as const;
+const NO_TEXT: Box = { x: 112, y: 1801, width: 1276, height: 0 };
 /** Une grande illustration descend jusqu'aux mentions. */
 const FULL: Box = { ...FRAME, height: 1883 };
-/** La hauteur que l'illustration cède au texte. */
-const GIVEN = 400;
-type Placed = Pick<Scene, "layout"> & Partial<Pick<Scene, "stats">>;
-export function sceneBoxes({ layout, stats }: Placed): Record<keyof typeof SCENE_BOXES, Box> {
+/** La hauteur que l'illustration cède au texte, ou qu'elle lui prend. */
+const GIVEN = { longText: 400, shortText: -323 } as const;
+type Placed = Pick<Scene, "layout"> & Partial<Pick<Scene, "stats" | "rules" | "flavor">>;
+export const hasText = ({ rules = "", flavor = "" }: Partial<Pick<Scene, "rules" | "flavor">>) =>
+  rules.trim() !== "" || flavor.trim() !== "";
+export function sceneBoxes(scene: Placed): Record<keyof typeof SCENE_BOXES, Box> {
+  const { layout, stats } = scene;
   const { art, type, text } = SCENE_BOXES;
+  // Un type posé tout en bas laisse sa place à la force et à l'endurance.
+  const low = { ...type, y: 1816, width: stats ? 1060 : type.width };
   if (layout === "fullArt") return { ...SCENE_BOXES, art: FULL };
   if (layout === "framed") return SCENE_BOXES;
   if (layout === "column")
@@ -119,17 +128,24 @@ export function sceneBoxes({ layout, stats }: Placed): Record<keyof typeof SCENE
       ...SCENE_BOXES,
       art: { ...art, width: 612, height: 1573 },
       text: { ...text, x: 736, y: art.y, width: 652, height: 1573 },
-      // Le type descend en bas, et laisse sa place à la force et à l'endurance.
-      type: { ...type, y: 1816, width: stats ? 1060 : type.width },
+      type: low,
     };
+  // Sans aucun texte, l'image descend jusqu'au type.
+  if (layout === "shortText" && !hasText(scene))
+    return { ...SCENE_BOXES, art: { ...art, height: 1573 }, type: low, text: NO_TEXT };
+  const given = GIVEN[layout];
   return {
     ...SCENE_BOXES,
-    art: { ...art, height: art.height - GIVEN },
-    type: { ...type, y: type.y - GIVEN },
-    text: { ...text, y: text.y - GIVEN, height: text.height + GIVEN },
+    art: { ...art, height: art.height - given },
+    type: { ...type, y: type.y - given },
+    text: { ...text, y: text.y - given, height: text.height + given },
   };
 }
 export const artBox = (scene: Placed): Box => sceneBoxes(scene).art;
+
+/** Deux ou trois lignes, comme sur la plupart des jetons. */
+export const isShortText = ({ rules, flavor }: Pick<Scene, "rules" | "flavor">): boolean =>
+  `${rules}\n${flavor}`.trim().split("\n").length < 3 && rules.length + flavor.length < 120;
 
 /** Une estimation, avant tout dessin : au-delà, le texte d'un cadre ordinaire serait minuscule. */
 export function isLongText({ rules, flavor }: Pick<Scene, "rules" | "flavor">): boolean {

@@ -14,7 +14,7 @@ import {
   resetLayer,
   textLayer,
 } from "../domain/layers.ts";
-import { useTexts } from "../i18n/language.ts";
+import { useIncubatorTexts } from "../i18n/incubator.ts";
 import { ColorField } from "./ColorField.tsx";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
@@ -33,7 +33,7 @@ type Props = {
 
 /** Textes et images posés par-dessus la carte, du dessus vers le fond. */
 export function LayerPanel({ layers, selected, onSelect, onChange, onFinish, onFileError }: Props) {
-  const t = useTexts().incubator.layers;
+  const t = useIncubatorTexts().layers;
   const file = useRef<HTMLInputElement>(null);
   const current = layers.find(({ id }) => id === selected);
   const isFull = layers.length >= MAX_LAYERS;
@@ -202,7 +202,7 @@ function LayerFields({
   onFinish: () => void;
   children: React.ReactNode;
 }) {
-  const t = useTexts().incubator.layers;
+  const t = useIncubatorTexts().layers;
   const percent = (value: number, whole: number) => Math.round((value / whole) * 100);
   const [min, max] = LAYER_SIZES[layer.kind];
   const range = (

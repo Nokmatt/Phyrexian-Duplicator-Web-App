@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useTexts } from "../i18n/language.ts";
+import { useIncubatorTexts } from "../i18n/incubator.ts";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
 
@@ -16,7 +16,7 @@ type Props = {
 
 /** La fin des deux formulaires : combien, et où va la carte. */
 export function SaveBar({ quantity, onQuantity, isBusy, onKeep, target, children }: Props) {
-  const texts = useTexts().incubator;
+  const texts = useIncubatorTexts();
   return (
     <>
       {target === undefined && (

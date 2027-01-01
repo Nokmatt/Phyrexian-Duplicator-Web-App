@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { toCardImage } from "../adapters/card-back.ts";
 import { CREATION_TYPES, type CreationType, MAX_CREATION_NAME } from "../domain/creation.ts";
-import { useTexts } from "../i18n/language.ts";
+import { useIncubatorTexts } from "../i18n/incubator.ts";
 import { type FaceImage, FaceSlot } from "./FaceSlot.tsx";
 import styles from "./IncubatorPage.module.css";
 import type { SaveCard } from "./IncubatorPage.tsx";
@@ -42,7 +42,7 @@ type Props = {
 
 /** Une carte déjà faite ailleurs : une image par face suffit. */
 export function ImageForm({ isBusy, target, onSave, onFileError, children }: Props) {
-  const texts = useTexts().incubator;
+  const texts = useIncubatorTexts();
   const [name, setName] = useState(target ?? "");
   const [type, setType] = useState<CreationType>("creatures");
   const [quantity, setQuantity] = useState("1");

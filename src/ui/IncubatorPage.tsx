@@ -16,7 +16,7 @@ import {
 } from "../domain/creation.ts";
 import { parseQuantity } from "../domain/quantity.ts";
 import { EMPTY_SCENE, SCENE_LIMITS, type Scene } from "../domain/scene.ts";
-import { useTexts } from "../i18n/language.ts";
+import { useIncubatorTexts } from "../i18n/incubator.ts";
 import { ImageForm } from "./ImageForm.tsx";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
@@ -51,7 +51,7 @@ export type SaveCard = (card: {
 }) => Promise<boolean>;
 
 export function IncubatorPage() {
-  const texts = useTexts().incubator;
+  const texts = useIncubatorTexts();
   const { creations, unavailable, load, add, remove } = useCreationsStore();
   const { loadProject, addCreation } = useDeckStore();
   const shownUrl = useShownUrl();

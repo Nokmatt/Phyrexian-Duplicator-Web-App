@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { hexToRgb, readHex, rgbToHex } from "../domain/layers.ts";
-import { useTexts } from "../i18n/language.ts";
+import { useIncubatorTexts } from "../i18n/incubator.ts";
 import styles from "./IncubatorPage.module.css";
 
 const CHANNELS = ["red", "green", "blue"] as const;
@@ -19,7 +19,7 @@ export function ColorField({
   onChange: (color: string) => void;
   onFinish: () => void;
 }) {
-  const t = useTexts().incubator.layers;
+  const t = useIncubatorTexts().layers;
   const [hex, setHex] = useState(color);
   useEffect(() => setHex(color), [color]);
   const rgb = hexToRgb(color);

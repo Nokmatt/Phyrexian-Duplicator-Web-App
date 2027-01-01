@@ -9,7 +9,6 @@ import { lazy, Suspense } from "react";
 import { useTexts } from "../i18n/language.ts";
 import type { LegalPageId } from "../i18n/legal.fr.ts";
 import { DuplicatorPage } from "../ui/DuplicatorPage.tsx";
-import { LibraryPage } from "../ui/LibraryPage.tsx";
 import { LoadingBar } from "../ui/LoadingBar.tsx";
 import { PageTitle } from "../ui/PageTitle.tsx";
 import { SaveStatus } from "../ui/SaveStatus.tsx";
@@ -17,6 +16,9 @@ import { Layout, PageError } from "./Layout.tsx";
 
 const IncubatorPage = lazy(async () => ({
   default: (await import("../ui/IncubatorPage.tsx")).IncubatorPage,
+}));
+const LibraryPage = lazy(async () => ({
+  default: (await import("../ui/LibraryPage.tsx")).LibraryPage,
 }));
 const LegalPageLazy = lazy(async () => {
   const module = await import("../ui/LegalPage.tsx");

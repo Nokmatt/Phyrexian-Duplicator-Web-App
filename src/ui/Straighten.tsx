@@ -7,7 +7,7 @@ import {
   moveCorner,
   type Point,
 } from "../domain/perspective.ts";
-import { useTexts } from "../i18n/language.ts";
+import { useIncubatorTexts } from "../i18n/incubator.ts";
 import { ActionIcon } from "./icons.tsx";
 import styles from "./Straighten.module.css";
 
@@ -30,7 +30,7 @@ type Props = {
 
 /** Quatre poignées sur les coins de la carte photographiée, puis la carte remise à plat. */
 export function Straighten({ photo, onDone, onCancel, onFail }: Props) {
-  const texts = useTexts().incubator.straighten;
+  const texts = useIncubatorTexts().straighten;
   const [url, setUrl] = useState<string>();
   const [corners, setCorners] = useState<Corners>(INSET_CORNERS);
   const [isBusy, setBusy] = useState(false);

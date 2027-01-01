@@ -40,7 +40,7 @@ import {
   type Scene,
   withStyle,
 } from "../domain/scene.ts";
-import { useTexts } from "../i18n/language.ts";
+import { useIncubatorTexts } from "../i18n/incubator.ts";
 import { ColorField } from "./ColorField.tsx";
 import { downloadFile } from "./download.ts";
 import styles from "./IncubatorPage.module.css";
@@ -102,8 +102,7 @@ export function SceneForm({
   onFileError,
   children,
 }: Props) {
-  const all = useTexts();
-  const texts = all.incubator;
+  const texts = useIncubatorTexts();
   const t = texts.editor;
   const [history, setHistory] = useState(() => startHistory<Work>(initial ?? EMPTY));
   const [isReading, setReading] = useState(true);

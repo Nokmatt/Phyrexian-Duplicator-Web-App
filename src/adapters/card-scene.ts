@@ -2,7 +2,7 @@ import type { Card } from "../domain/card.ts";
 import { cardGroup } from "../domain/card-type.ts";
 import { CREATION_TYPES, type CreationType } from "../domain/creation.ts";
 import { isDoubleFaced } from "../domain/faces.ts";
-import { EMPTY_SCENE, isLongText, SCENE_LIMITS, type Scene } from "../domain/scene.ts";
+import { EMPTY_SCENE, isLongText, isShortText, SCENE_LIMITS, type Scene } from "../domain/scene.ts";
 import { readCardDetails } from "./card-details.ts";
 import type { LookupOptions } from "./scryfall.ts";
 
@@ -27,6 +27,8 @@ async function readSide(
   }
   if (cardGroup(card.typeLine) === "lands") scene.color = "land";
   if (details?.isTall) scene.layout = "column";
+  else if (!scene.rules && !scene.flavor && details) scene.layout = "shortText";
+  else if (cardGroup(card.typeLine) === "tokens" && isShortText(scene)) scene.layout = "shortText";
   else if (isLongText(scene)) {
     scene.layout = "longText";
     // Une fenêtre basse couperait les têtes : on garde plutôt le haut de l'illustration.

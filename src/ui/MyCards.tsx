@@ -4,7 +4,7 @@ import { plain } from "../domain/arrange.ts";
 import { cardGroup } from "../domain/card-type.ts";
 import { type Creation, type CreationType, creationUrl } from "../domain/creation.ts";
 import { cardFileName } from "../domain/file-name.ts";
-import { useTexts } from "../i18n/language.ts";
+import { useIncubatorTexts } from "../i18n/incubator.ts";
 import arrange from "./ArrangeBar.module.css";
 import { downloadBlob } from "./download.ts";
 import styles from "./IncubatorPage.module.css";
@@ -36,7 +36,7 @@ async function readImage(url: string) {
 
 /** Les cartes faites par la personne : les ajouter au deck, les garder en fichier, les reprendre. */
 export function MyCards({ creations, unavailable, shownUrl, onAdd, onEdit, onRemove }: Props) {
-  const texts = useTexts().incubator;
+  const texts = useIncubatorTexts();
   const t = texts.myCards;
   const [removing, setRemoving] = useState<Creation | null>(null);
   const [query, setQuery] = useState("");

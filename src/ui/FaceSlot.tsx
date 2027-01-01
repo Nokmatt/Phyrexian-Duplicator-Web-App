@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useTexts } from "../i18n/language.ts";
+import { useIncubatorTexts } from "../i18n/incubator.ts";
 import { ImageQuality } from "./ImageQuality.tsx";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
@@ -15,7 +15,7 @@ type Props = {
 
 /** L'emplacement d'une face, au format d'une carte : un clic ou un dépôt y met une image. */
 export function FaceSlot({ label, image, onChoose, onStraighten }: Props) {
-  const texts = useTexts().incubator;
+  const texts = useIncubatorTexts();
   const file = useRef<HTMLInputElement>(null);
   const [isDragging, setDragging] = useState(false);
   return (
