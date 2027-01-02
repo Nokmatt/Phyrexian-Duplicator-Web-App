@@ -190,6 +190,8 @@ export type IncubatorTexts = {
     changeArt: string;
     pasteHint: string;
     artDpi: (dpi: number) => string;
+    artFile: (width: number, height: number) => string;
+    artPlaced: (width: number, height: number) => string;
     zoom: string;
     position: { x: string; y: string };
     style: string;
@@ -265,6 +267,28 @@ export type IncubatorTexts = {
   drop: string;
   name: string;
   type: string;
+  ruleForm: {
+    title: string;
+    forms: Record<"plain" | "walker" | "saga" | "class" | "levels" | "adventure" | "land", string>;
+    creatureSaga: string;
+    intro: Record<"saga" | "class" | "levels" | "adventure", string>;
+    rest: string;
+    head: Record<"walker" | "saga" | "class" | "levels" | "adventure", string>;
+    row: Record<"walker" | "saga" | "class" | "levels" | "adventure", (number: number) => string>;
+    add: Record<"walker" | "saga" | "class" | "levels", string>;
+    name: string;
+    kind: string;
+    stats: string;
+    text: string;
+    passive: string;
+    up: (row: string) => string;
+    down: (row: string) => string;
+    remove: (row: string) => string;
+    raw: string;
+    mana: string;
+    any: string;
+    manaNames: Record<"W" | "U" | "B" | "R" | "G" | "C", string>;
+  };
   types: Record<
     | "creatures"
     | "planeswalkers"
@@ -323,6 +347,7 @@ export type IncubatorTexts = {
     orders: { date: string; name: string };
     noneFound: string;
   };
+  addOfficial: { title: string; name: string; hint: string };
   addCard: { title: string; name: string; type: string; noType: string; unnamed: string };
   errors: Record<
     | "name"
@@ -552,6 +577,8 @@ export const incubatorFr: IncubatorTexts = {
     changeArt: "Changer l'illustration",
     pasteHint: "ou colle-la, ou dépose-la ici",
     artDpi: (dpi: number) => `Illustration à ${dpi} DPI`,
+    artFile: (width: number, height: number) => `Fichier : ${width} × ${height} px`,
+    artPlaced: (width: number, height: number) => `Sur la carte : ${width} × ${height} px`,
     zoom: "Zoom",
     position: { x: "Gauche ou droite", y: "Haut ou bas" },
     style: "Présentation d'une autre de tes cartes",
@@ -630,6 +657,58 @@ export const incubatorFr: IncubatorTexts = {
   drop: "Clique, colle ou dépose un fichier PNG, JPEG ou WebP",
   name: "Nom",
   type: "Type",
+  ruleForm: {
+    title: "Modèle",
+    forms: {
+      plain: "Ordinaire",
+      walker: "Planeswalker",
+      saga: "Saga",
+      class: "Classe",
+      levels: "Montée de niveau",
+      adventure: "Aventure",
+      land: "Terrain",
+    },
+    creatureSaga: "Créature-saga",
+    intro: {
+      saga: "Rappel, au-dessus des chapitres",
+      class: "Premier niveau",
+      levels: "Avant les niveaux",
+      adventure: "Texte de la créature",
+    },
+    rest: "Après les chapitres",
+    head: {
+      walker: "Coût de loyauté",
+      saga: "Chapitres",
+      class: "Coût du niveau",
+      levels: "Niveaux",
+      adventure: "Coût",
+    },
+    row: {
+      walker: (number: number) => `Capacité ${number}`,
+      saga: (number: number) => `Chapitre ${number}`,
+      class: (number: number) => `Niveau ${number + 1}`,
+      levels: (number: number) => `Palier ${number}`,
+      adventure: () => "Aventure",
+    },
+    add: {
+      walker: "Ajouter une capacité",
+      saga: "Ajouter un chapitre",
+      class: "Ajouter un niveau",
+      levels: "Ajouter un palier",
+    },
+    name: "Nom",
+    kind: "Type",
+    stats: "Force et endurance",
+    text: "Texte",
+    passive: "Sans coût : laisse vide",
+    up: (row: string) => `Monter : ${row}`,
+    down: (row: string) => `Descendre : ${row}`,
+    remove: (row: string) => `Supprimer : ${row}`,
+    raw: "Tout le texte, à la main",
+    mana: "Mana produit",
+    any: "Au choix",
+    manaNames: { W: "Blanc", U: "Bleu", B: "Noir", R: "Rouge", G: "Vert", C: "Incolore" },
+  },
   types: {
     creatures: "Créature",
     planeswalkers: "Planeswalker",
@@ -688,8 +767,13 @@ export const incubatorFr: IncubatorTexts = {
     orders: { date: "Plus récentes", name: "Par nom" },
     noneFound: "Aucune de tes cartes ne porte ce nom.",
   },
-  addCard: {
+  addOfficial: {
     title: "Ajouter une carte",
+    name: "Nom de la carte",
+    hint: "En français ou en anglais. Ses visuels viennent de Scryfall, de Gatherer et de Wizards.",
+  },
+  addCard: {
+    title: "Ajouter une carte personnalisée",
     name: "Nom (facultatif)",
     type: "Type (facultatif)",
     noType: "Non précisé",

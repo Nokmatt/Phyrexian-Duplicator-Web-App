@@ -66,6 +66,7 @@ export type Texts = {
     listHint: string;
     openFile: string;
     addCard: string;
+    addCustom: string;
     addCardHint: string;
     openFileHint: string;
     restorePrevious: string;
@@ -456,6 +457,7 @@ export const fr = {
     listHint: "Une carte par ligne, en français ou en anglais. Exemple : 4 Sol Ring",
     openFile: "Ouvrir un fichier",
     addCard: "Ajouter une carte",
+    addCustom: "Ajouter une carte personnalisée",
     addCardHint: "Une image de ton appareil devient une carte du deck",
     openFileHint: "Dépose un fichier .txt, .dec, .csv ou .mtga sur le champ, ou choisis-le.",
     restorePrevious: "Reprendre l'ancienne liste",

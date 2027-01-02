@@ -155,8 +155,10 @@ export function isWritableName(name: string): boolean {
 }
 
 /** Ajoute la création au deck principal, quelle que soit la dernière section de la liste. */
-export function appendCreation(text: string, creation: Creation, quantity: number): string {
-  const line = creationLine(creation, quantity);
+export const appendCreation = (text: string, creation: Creation, quantity: number): string =>
+  appendCard(text, creationLine(creation, quantity));
+/** Écrit cette ligne parmi les cartes du deck, même quand la liste finit par ses jetons. */
+export function appendCard(text: string, line: string): string {
   const list = text.trimEnd();
   if (list === "") return line;
   const isMain = parseDecklist(`${list}\n1 x`).entries.at(-1)?.section === "main";

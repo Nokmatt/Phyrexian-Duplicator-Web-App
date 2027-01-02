@@ -8,6 +8,7 @@ const TYPING_MS = 350;
 const MIN_LETTERS = 3;
 
 type Props = {
+  label?: string;
   value: string;
   onChange: (value: string) => void;
   onChoose: (card: NamedCard) => void;
@@ -16,7 +17,7 @@ type Props = {
 };
 
 /** Le nom d'une carte, et les cartes qui le portent, proposées à mesure qu'il s'écrit. */
-export function CardSearch({ value, onChange, onChoose, proposed }: Props) {
+export function CardSearch({ label, value, onChange, onChoose, proposed }: Props) {
   const t = useIncubatorTexts().from;
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -84,7 +85,7 @@ export function CardSearch({ value, onChange, onChoose, proposed }: Props) {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >
-      <label htmlFor={`${id}-field`}>{t.label}</label>
+      <label htmlFor={`${id}-field`}>{label ?? t.label}</label>
       <input
         aria-activedescendant={isShown && active >= 0 ? `${id}-${active}` : undefined}
         aria-autocomplete="list"

@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import type { FormEvent } from "react";
-import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { canReadMoxfield } from "../adapters/deck-links.ts";
 import { type DeckEntry, isListChanged, useDeckStore } from "../app/deck-store.ts";
 import { isPrinted, printedEntries } from "../app/pdf-store.ts";
@@ -43,6 +43,7 @@ const PrintingGallery = lazy(async () => ({ default: (await loadGallery()).Print
 /** Au-delà, la liste est à revoir, et chaque nom demanderait plusieurs lectures. */
 const MOST_NEAR = 10;
 const NearName = lazy(() => import("./NearName.tsx"));
+const AddOfficial = lazy(() => import("./AddOfficial.tsx"));
 const AddCard = lazy(async () => ({ default: (await import("./AddCard.tsx")).AddCard }));
 
 /** À part : la page s'ouvre sans attendre cette liste. */
@@ -112,7 +113,7 @@ function DeckForm({ isReading }: { isReading: boolean }) {
   const hasCards = useDeckStore(({ entries }) => entries.some(({ card }) => card));
   const isChanged = useDeckStore(isListChanged);
   const [isAsking, setAsking] = useState(false);
-  const [isAdding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<Adding | null>(null);
   const [previousText, setPreviousText] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [fileLoaded, setFileLoaded] = useState(false);
@@ -315,9 +316,8 @@ function DeckForm({ isReading }: { isReading: boolean }) {
           >
             {texts.openFile}
           </button>
-          <button onClick={() => setAdding(true)} title={texts.addCardHint} type="button">
-            {texts.addCard}
-          </button>
+          {/* Une fois le deck affiché, ce bouton est parmi les filtres. */}
+          {!hasCards && <AddButtons onOpen={setAdding} />}
           <input
             ref={fileInput}
             accept=".txt,.dec,.csv,.mtga"
@@ -380,11 +380,7 @@ function DeckForm({ isReading }: { isReading: boolean }) {
         )}
       </form>
       {/* Hors du formulaire : la fenêtre a le sien. */}
-      {isAdding && (
-        <Suspense fallback={null}>
-          <AddCard onClose={() => setAdding(false)} />
-        </Suspense>
-      )}
+      {adding && <AddDialog onClose={() => setAdding(null)} which={adding} />}
     </>
   );
 }
@@ -627,10 +623,9 @@ function Results() {
           onToggle={toggleType}
           visibleCount={visibleReady.reduce((sum, { line }) => sum + line.quantity, 0)}
         >
-          <div className={styles.tools}>
-            <DeckSet />
+          <DeckTools>
             <ArrangeBar onOrder={setOrder} onQuery={setQuery} order={order} query={query} />
-          </div>
+          </DeckTools>
         </TypeFilters>
       )}
       {status === "ready" && visibleReady.length === 0 && found.length > 0 && (
@@ -717,6 +712,47 @@ function Results() {
         </Suspense>
       )}
     </section>
+  );
+}
+
+const ADD_DIALOGS = { official: AddOfficial, custom: AddCard } as const;
+type Adding = keyof typeof ADD_DIALOGS;
+/** Une carte officielle, par son nom, ou une image de la personne. */
+function AddButtons({ onOpen }: { onOpen: (which: Adding) => void }) {
+  const texts = useTexts().duplicator;
+  return (
+    <>
+      <button onClick={() => onOpen("official")} type="button">
+        <ActionIcon action="add" />
+        {texts.addCard}
+      </button>
+      <button onClick={() => onOpen("custom")} title={texts.addCardHint} type="button">
+        <ActionIcon action="fullArt" />
+        {texts.addCustom}
+      </button>
+    </>
+  );
+}
+function AddDialog({ which, onClose }: { which: Adding; onClose: () => void }) {
+  const Dialog = ADD_DIALOGS[which];
+  return (
+    <Suspense>
+      <Dialog onClose={onClose} />
+    </Suspense>
+  );
+}
+/** Une nouvelle ligne, juste sous « Visuels de tout le deck ». */
+function DeckTools({ children }: { children: ReactNode }) {
+  const [adding, setAdding] = useState<Adding | null>(null);
+  return (
+    <div className={styles.tools}>
+      <DeckSet />
+      {children}
+      <div className={styles.add}>
+        <AddButtons onOpen={setAdding} />
+      </div>
+      {adding && <AddDialog onClose={() => setAdding(null)} which={adding} />}
+    </div>
   );
 }
 

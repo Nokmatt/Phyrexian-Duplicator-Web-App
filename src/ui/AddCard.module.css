@@ -42,3 +42,27 @@
   gap: var(--space-4);
   align-items: start;
 }
+
+/* La place des propositions et de la carte choisie : la fenêtre ne change pas de taille. */
+.official {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 13rem);
+  gap: var(--space-4);
+  align-items: start;
+  min-height: min(20rem, 60dvh);
+}
+
+.official [role="listbox"] {
+  max-height: 14rem;
+}
+
+.chosen {
+  width: 100%;
+  border-radius: 4.75% / 3.4%;
+}
+
+@media (max-width: 30rem) {
+  .official {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -12,6 +12,7 @@ import { readCost } from "../src/domain/mana.ts";
 import {
   artBox,
   artCrop,
+  artOnCard,
   artResolution,
   EMPTY_SCENE,
   isLongText,
@@ -75,6 +76,10 @@ test("55 : la netteté annoncée est celle de l'illustration, pas du dessin", ()
   expect(artResolution({ width: 638, height: 468 }, EMPTY_SCENE).width).toBe(750);
   const zoomed = { ...EMPTY_SCENE, art: { zoom: 2, x: 0, y: 0 } };
   expect(artResolution({ width: 1276, height: 936 }, zoomed).width).toBe(750);
+  expect(artOnCard({ width: 1276, height: 936 }, zoomed)).toEqual({ width: 2552, height: 1872 });
+  // Le calque agrandi étale les mêmes pixels.
+  const scaled = { ...EMPTY_SCENE, parts: { art: { scale: 200 } } };
+  expect(artResolution({ width: 1276, height: 936 }, scaled).width).toBe(750);
 });
 
 test("73 : sous 100 %, l'illustration entière se pose dans sa fenêtre et suit toujours le doigt", () => {

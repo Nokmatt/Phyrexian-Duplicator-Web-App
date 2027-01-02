@@ -31,8 +31,10 @@ import { change, redo, settle, startHistory, undo } from "../domain/history.ts";
 import { readCost } from "../domain/mana.ts";
 import { changePart, isCopy, isPart, isPresent, type Part } from "../domain/parts.ts";
 import { printDpi } from "../domain/resolution.ts";
+import { asType } from "../domain/rule-form.ts";
 import {
   ART_LIMITS,
+  artOnCard,
   artResolution,
   cardName,
   EMPTY_SCENE,
@@ -62,6 +64,7 @@ import { LargeView } from "./LargeView.tsx";
 import { LayerList } from "./LayerList.tsx";
 import { usePastedImage } from "./pasted-image.ts";
 import { Range } from "./Range.tsx";
+import { FormChoice, RuleFields } from "./RuleFields.tsx";
 import { type Place, SaveBar, type Target } from "./SaveBar.tsx";
 import { Swatches } from "./Swatches.tsx";
 import { SymbolPicker } from "./SymbolPicker.tsx";
@@ -456,6 +459,7 @@ export function SceneForm({
 
   const placement = targetOf(cardName(history.present.scene));
   const dpi = bitmap ? printDpi(artResolution(bitmap, scene)) : null;
+  const placedArt = bitmap ? artOnCard(bitmap, scene) : { width: 0, height: 0 };
   const warnings = [
     ...(readCost(scene.cost) === null ? [t.warnings.cost] : []),
     ...(report?.unknown.length ? [t.warnings.symbols(report.unknown.join(" "))] : []),
@@ -496,7 +500,13 @@ export function SceneForm({
         </button>
         <CardSource {...sourceProps} kind="arts" />
       </div>
-      {dpi !== null && <span className={styles.value}>{t.artDpi(dpi)}</span>}
+      {bitmap && dpi !== null && (
+        <div className={styles.artSizes}>
+          <strong>{t.artDpi(dpi)}</strong>
+          <span>{t.artFile(bitmap.width, bitmap.height)}</span>
+          <span>{t.artPlaced(placedArt.width, placedArt.height)}</span>
+        </div>
+      )}
       {!art && <span className={styles.hint}>{t.pasteHint}</span>}
     </section>
   );
@@ -562,25 +572,43 @@ export function SceneForm({
       )}
     </>
   );
+  const typeChoice = (
+    <TypeSelect
+      onChange={(next) => {
+        finish();
+        // Un seul geste : le type, et la présentation qui va avec.
+        updateSide((side) => ({ scene: asType(side.scene, type, next, isEnglish) }), "type");
+        update({ type: next }, `type ${face}`);
+        finish();
+      }}
+      type={type}
+    />
+  );
+  const formChoice = <FormChoice isEnglish={isEnglish} onAction={act} scene={scene} type={type} />;
   const typeFields = (
-    <div className={styles.pair}>
-      <TypeSelect
-        onChange={(next) => {
-          update({ type: next }, "type");
-          finish();
-        }}
-        type={type}
-      />
-
-      {input("typeText", typeLabel)}
-    </div>
+    <>
+      <div className={styles.pair}>
+        {typeChoice}
+        {input("typeText", typeLabel)}
+      </div>
+      {formChoice}
+    </>
   );
   const rulesFields = (
     <>
-      {area("rules", 4)}
-      <p className={styles.hint} id="rules-hint">
-        {t.rulesHint} {type === "planeswalkers" && t.loyaltyHint}
-      </p>
+      <RuleFields
+        isEnglish={isEnglish}
+        onAction={act}
+        onFinish={finish}
+        onRules={(rules) => set("rules", rules)}
+        scene={scene}
+        type={type}
+      >
+        {area("rules", 4)}
+        <p className={styles.hint} id="rules-hint">
+          {t.rulesHint} {type === "planeswalkers" && t.loyaltyHint}
+        </p>
+      </RuleFields>
       {area("flavor", 2)}
     </>
   );
@@ -716,7 +744,12 @@ export function SceneForm({
       case "type":
         return typeFields;
       case "text":
-        return rulesFields;
+        return (
+          <>
+            {formChoice}
+            {rulesFields}
+          </>
+        );
       case "textBox":
         return veilField;
       case "stats":
@@ -926,6 +959,8 @@ export function SceneForm({
                 )}
               </div>
             )}
+            {typeChoice}
+            {formChoice}
             <EditionPicker
               label={texts.editions.card}
               none={texts.editions.today}
@@ -985,7 +1020,7 @@ export function SceneForm({
                 {input("cost", "2RR")}
               </div>
               {input("secondName")}
-              {typeFields}
+              {input("typeText", typeLabel)}
               {rulesFields}
               <div className={styles.pair}>
                 {input("artist")}

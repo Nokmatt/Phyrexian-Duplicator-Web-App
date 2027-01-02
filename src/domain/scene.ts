@@ -316,7 +316,7 @@ export const isExtended = ({ layout }: Pick<Scene, "layout">): boolean => layout
 export const isOverArt = ({ layout }: Pick<Scene, "layout">): boolean =>
   layout === "fullArt" || layout === "token" || layout === "battle";
 
-const CHAPTER = /^((?:I{1,3}|IV|VI{0,3})(?:, ?(?:I{1,3}|IV|VI{0,3}))*)\s+[—–-]\s+(.+)$/;
+const CHAPTER = /^((?:I{1,3}|IV|VI{0,3})(?:, ?(?:I{1,3}|IV|VI{0,3}))*)\s+[—–-](?:\s+(.*))?$/;
 /** Les paragraphes d'une saga, chacun avec les chapitres qui le déclenchent. Aucun chapitre : null. */
 export function sagaChapters({
   layout,
@@ -327,10 +327,8 @@ export function sagaChapters({
     .split("\n")
     .filter((each) => each.trim() !== "")
     .map((each) => {
-      const [, numbers, text] = CHAPTER.exec(each.trim()) ?? [];
-      return numbers && text
-        ? { numbers: numbers.split(/, ?/), text }
-        : { numbers: [], text: each };
+      const [, numbers, text = ""] = CHAPTER.exec(each.trim()) ?? [];
+      return numbers ? { numbers: numbers.split(/, ?/), text } : { numbers: [], text: each };
     });
   return rows.some(({ numbers }) => numbers.length > 0) ? rows : null;
 }
@@ -660,14 +658,30 @@ export function artCrop(
 /** La taille qu'aurait la carte entière si tout avait la finesse de l'illustration : elle donne ses DPI. */
 export function artResolution(
   image: { width: number; height: number },
-  scene: Pick<Scene, "layout" | "art">,
+  scene: Pick<Scene, "layout" | "art"> & Partial<Pick<Scene, "parts">>,
 ): { width: number; height: number } {
-  const box = artBox(scene);
-  const ratio = artCrop(image, box, scene.art).width / box.width;
+  const ratio = artFineness(image, scene);
   return {
     width: Math.round(SCENE_SIZE.width * ratio),
     height: Math.round(SCENE_SIZE.height * ratio),
   };
+}
+/** Les pixels du fichier pour un pixel de la carte à 600 DPI : le zoom et la taille du calque comptent. */
+function artFineness(
+  image: { width: number; height: number },
+  scene: Pick<Scene, "layout" | "art"> & Partial<Pick<Scene, "parts">>,
+): number {
+  const box = artBox(scene);
+  const { width } = artCrop(image, box, scene.art);
+  return width / box.width / ((scene.parts?.art?.scale ?? 100) / 100);
+}
+/** La taille de l'image entière sur la carte à 600 DPI, ce qui dépasse de sa fenêtre compris. */
+export function artOnCard(
+  image: { width: number; height: number },
+  scene: Pick<Scene, "layout" | "art"> & Partial<Pick<Scene, "parts">>,
+): { width: number; height: number } {
+  const ratio = artFineness(image, scene);
+  return { width: Math.round(image.width / ratio), height: Math.round(image.height / ratio) };
 }
 
 /** Déplace l'illustration avec le doigt ou la souris. `dx` et `dy` sont en unités de la scène. */
