@@ -1,7 +1,15 @@
 # Phyrexian Foundry
 
-Site web pour préparer et imprimer des cartes d'essai : **Duplicator** (liste, choix des visuels, PDF) et **Incubator** (création de cartes, à venir).
+## Tester Phyrexian Foundry en ligne
 
-Tout se passe dans le navigateur : aucun compte, aucun serveur de traitement.
+**[Ouvrir Phyrexian Foundry sur GitHub Pages](https://nokmatt.github.io/Phyrexian-Duplicator-Web-App/)**
+
+Le site fonctionne dans le navigateur, sans installation ni compte.
+
+Pour un premier essai, collez `4 Sol Ring` dans **Duplicator**, puis cliquez sur **Préparer les visuels**. Choisissez une illustration et créez votre PDF.
+
+Vous pouvez aussi [créer une carte dans Incubator](https://nokmatt.github.io/Phyrexian-Duplicator-Web-App/incubator) ou [retrouver vos decks dans Vault](https://nokmatt.github.io/Phyrexian-Duplicator-Web-App/library) sur le même navigateur.
+
+## Développement
 
 La branche de travail est `fork1`. La version précédente, en React et FastAPI, reste disponible sur `main`.
