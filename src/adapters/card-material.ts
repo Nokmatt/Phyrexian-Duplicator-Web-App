@@ -139,6 +139,17 @@ export const materialOf = (tint: string): Material => ({
   grain: "foil",
 });
 
+/** La couleur d'un élément que la personne a colorié : exactement la sienne, sans l'éclaircir. */
+export const exactMaterial = (color: string): Material => ({
+  line: color,
+  low: mixed(color, "#000000", 0.16),
+  base: color,
+  high: mixed(color, "#ffffff", 0.16),
+  bar: color,
+  paper: color,
+  grain: "foil",
+});
+
 const SIZE = 384;
 
 /** Un hasard toujours le même : la carte ne change pas de grain d'un dessin à l'autre. */

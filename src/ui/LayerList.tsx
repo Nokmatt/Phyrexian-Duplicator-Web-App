@@ -1,13 +1,16 @@
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { newCreationId } from "../adapters/creations.ts";
 import { readLayerImage } from "../adapters/layer-image.ts";
 import { changeLayer, imageLayer, type Layer, MAX_LAYERS, textLayer } from "../domain/layers.ts";
 import {
+  addableParts,
+  addPart,
+  baseOf,
   changePart,
   isPart,
   listOf,
-  missingParts,
   moveInStack,
+  type PartId,
   partStyle,
   setPresent,
   stackOf,
@@ -20,6 +23,18 @@ import { ActionIcon } from "./icons.tsx";
 
 export const layerName = (layer: Layer, t: IncubatorTexts["layers"]): string =>
   (layer.kind === "text" ? layer.text.trim() : layer.name) || t.kinds[layer.kind];
+
+/** « Nom », puis « Nom 2 » pour son premier double. */
+export function partName(id: PartId, t: IncubatorTexts["layers"]): string {
+  const [, number] = id.split("~");
+  const name = t.parts[baseOf(id)];
+  return number ? `${name} ${Number(number) + 1}` : name;
+}
+/** Retire un calque, quel qu'il soit. */
+export const withoutLayer = (scene: Scene, id: string): Scene =>
+  isPart(id)
+    ? setPresent(scene, id, false)
+    : { ...scene, layers: scene.layers.filter((layer) => layer.id !== id) };
 
 /** Au-delà, le geste est un glissement et non un clic. */
 export const DRAG_PX = 4;
@@ -130,22 +145,28 @@ export function LayerList({ scene, selected, onSelect, onAction, onFileError }: 
           ref={file}
           type="file"
         />
-        {missingParts(scene).map((part) => (
-          <button
-            aria-label={t.putBack(t.parts[part])}
-            className={styles.putBack}
-            key={part}
-            onClick={() => {
-              onAction((side) => setPresent(side, part, true));
-              onSelect(part);
-            }}
-            title={t.putBack(t.parts[part])}
-            type="button"
-          >
-            + {t.parts[part]}
-          </button>
-        ))}
       </div>
+      <details className={styles.addLayer}>
+        <summary>{t.add}</summary>
+        <div className={styles.actions}>
+          {addableParts(scene).map((part) => (
+            <button
+              aria-label={t.addNamed(t.parts[part])}
+              className={styles.putBack}
+              key={part}
+              onClick={() => {
+                const { id } = addPart(scene, part, t.sample);
+                onAction((side) => addPart(side, part, t.sample).scene);
+                onSelect(id);
+              }}
+              title={t.addNamed(t.parts[part])}
+              type="button"
+            >
+              + {t.parts[part]}
+            </button>
+          ))}
+        </div>
+      </details>
       {isFull && <p className={styles.hint}>{t.full(MAX_LAYERS)}</p>}
       <ul className={styles.layerList} ref={list}>
         {listOf(scene).map((id) => {
@@ -154,13 +175,18 @@ export function LayerList({ scene, selected, onSelect, onAction, onFileError }: 
           const style = layer ?? (isPart(id) ? partStyle(scene, id) : null);
           if (!style) return null;
           const { isHidden, isLocked } = style;
-          const name = layer ? layerName(layer, t) : isPart(id) ? t.parts[id] : "";
+          const name = layer ? layerName(layer, t) : isPart(id) ? partName(id, t) : "";
           const set = (next: { isHidden?: boolean; isLocked?: boolean }) =>
             onAction((side) =>
               isPart(id)
                 ? changePart(side, id, next)
                 : { ...side, layers: changeLayer(side.layers, id, next) },
             );
+          const remove = () => {
+            onAction((side) => withoutLayer(side, id));
+            if (id === selected) onSelect(null);
+          };
+          const canRemove = !isLocked && id !== "notice";
           return (
             <li
               data-drop={drop?.id === id ? drop.side : undefined}
@@ -183,6 +209,11 @@ export function LayerList({ scene, selected, onSelect, onAction, onFileError }: 
                 aria-pressed={id === selected}
                 className={styles.layerName}
                 onClick={() => onSelect(id === selected ? null : id)}
+                onKeyDown={(event: KeyboardEvent) => {
+                  if (event.key !== "Delete" || !canRemove) return;
+                  event.preventDefault();
+                  remove();
+                }}
                 type="button"
               >
                 <span>{name}</span>
@@ -204,6 +235,15 @@ export function LayerList({ scene, selected, onSelect, onAction, onFileError }: 
                 type="button"
               >
                 <ActionIcon action={isLocked ? "lock" : "unlock"} />
+              </button>
+              <button
+                aria-label={t.delete(name)}
+                disabled={!canRemove}
+                onClick={remove}
+                title={id === "notice" ? t.noticeHint : t.delete(name)}
+                type="button"
+              >
+                <ActionIcon action="delete" />
               </button>
             </li>
           );

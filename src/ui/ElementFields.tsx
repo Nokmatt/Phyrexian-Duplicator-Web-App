@@ -13,51 +13,37 @@ import {
   resetLayer,
 } from "../domain/layers.ts";
 import {
+  baseOf,
   changePart,
+  hasLetters,
+  isCopy,
   isPart,
   isPresent,
+  isTextPart,
   listOf,
   PART_LIMITS,
   type Part,
+  type PartId,
   type PartStyle,
   PLAIN_PART,
   partStyle,
-  setPresent,
   stepInStack,
+  TEXT_FIELDS,
 } from "../domain/parts.ts";
-import { SCENE_SIZE, type Scene } from "../domain/scene.ts";
+import { SCENE_LIMITS, SCENE_SIZE, type Scene } from "../domain/scene.ts";
 import { useIncubatorTexts } from "../i18n/incubator.ts";
 import { ColorField } from "./ColorField.tsx";
 import { EditionPicker } from "./EditionPicker.tsx";
+import { FontField } from "./FontField.tsx";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
-import { layerName } from "./LayerList.tsx";
+import { layerName, partName, withoutLayer } from "./LayerList.tsx";
+import { OutlineFields } from "./OutlineFields.tsx";
 import { Range } from "./Range.tsx";
 import { Swatches } from "./Swatches.tsx";
 import { SymbolPicker } from "./SymbolPicker.tsx";
 import { Toggle } from "./Toggle.tsx";
 
-/** Leur contenu s'écrit ou se choisit dans les réglages de la carte. */
-const WITH_CONTENT: ReadonlySet<Part> = new Set([
-  "border",
-  "frame",
-  "line",
-  "art",
-  "nameBar",
-  "typeBar",
-  "textBox",
-  "name",
-  "cost",
-  "type",
-  "symbol",
-  "secondName",
-  "sideMark",
-  "otherFace",
-  "colorDot",
-  "text",
-  "stats",
-  "artist",
-]);
 /** Ceux-là se dessinent pareil à toute époque. */
 const WITHOUT_ERA: ReadonlySet<Part> = new Set([
   "art",
@@ -70,7 +56,19 @@ const WITHOUT_ERA: ReadonlySet<Part> = new Set([
   "sideMark",
   "otherFace",
   "colorDot",
+  "notice",
 ]);
+/** La hauteur des lettres quand personne n'en choisit une. */
+const FIRST_SIZES: Partial<Record<Part, number>> = {
+  name: 85,
+  secondName: 49,
+  otherFace: 54,
+  type: 72,
+  text: 62,
+  stats: 77,
+  artist: 38,
+  notice: 36,
+};
 
 type Props = {
   scene: Scene;
@@ -80,13 +78,13 @@ type Props = {
   onChange: (next: (scene: Scene) => Scene, gesture: string) => void;
   onAction: (next: (scene: Scene) => Scene) => void;
   onFinish: () => void;
-  /** Mène au champ qui porte le contenu de cet élément. */
-  onContent: (part: Part) => void;
+  /** Les réglages de la carte qui ne touchent que cet élément. */
+  content: (part: Part) => ReactNode;
 };
 
 /** Les réglages de l'élément choisi, sur la carte ou dans la liste. */
 export function ElementFields(props: Props) {
-  const { scene, selected, onSelect, onChange, onAction, onFinish, onContent } = props;
+  const { scene, selected, onSelect, onChange, onAction, onFinish, content } = props;
   const t = useIncubatorTexts().layers;
   const layer = scene.layers.find(({ id }) => id === selected);
   const part = selected && isPart(selected) && isPresent(scene, selected) ? selected : null;
@@ -127,7 +125,7 @@ export function ElementFields(props: Props) {
         onClick={() =>
           onAction((side) =>
             part
-              ? changePart(side, part, PLAIN_PART)
+              ? changePart(side, part, { ...PLAIN_PART, text: partStyle(side, part).text })
               : layer
                 ? { ...side, layers: changeLayer(side.layers, layer.id, resetLayer(layer)) }
                 : side,
@@ -139,13 +137,9 @@ export function ElementFields(props: Props) {
         {t.reset}
       </button>
       <button
-        disabled={isLocked}
+        disabled={isLocked || selected === "notice"}
         onClick={() => {
-          onAction((side) =>
-            part
-              ? setPresent(side, part, false)
-              : { ...side, layers: side.layers.filter(({ id }) => id !== selected) },
-          );
+          onAction((side) => withoutLayer(side, selected));
           onSelect(null);
         }}
         type="button"
@@ -158,7 +152,13 @@ export function ElementFields(props: Props) {
 
   return (
     <section aria-label={t.chosen} className={styles.element}>
-      <h3>{layer ? layerName(layer, t) : part && t.parts[part]}</h3>
+      <div className={styles.elementHead}>
+        <h3>{layer ? layerName(layer, t) : part && partName(part, t)}</h3>
+        <button onClick={() => onSelect(null)} type="button">
+          <ActionIcon action="reset" />
+          {t.whole}
+        </button>
+      </div>
       {layer ? (
         <LayerFields
           key={layer.id}
@@ -180,10 +180,10 @@ export function ElementFields(props: Props) {
             onChange={(next, gesture) =>
               onChange((side) => changePart(side, part, next), `${gesture} ${part}`)
             }
-            onContent={onContent}
             onFinish={onFinish}
             onStyle={(edition) => onAction((side) => dressPart(side, part, edition))}
-            part={part}
+            content={isCopy(part) ? null : content(baseOf(part))}
+            id={part}
             scene={scene}
           >
             {actions}
@@ -196,24 +196,27 @@ export function ElementFields(props: Props) {
 
 /** Un élément de la carte elle-même. */
 function PartFields({
-  part,
+  id,
   scene,
+  content,
   onChange,
   onFinish,
-  onContent,
   onStyle,
   children,
 }: {
-  part: Part;
+  id: PartId;
   scene: Scene;
   onChange: (next: Partial<PartStyle>, gesture: string) => void;
   onFinish: () => void;
-  onContent: (part: Part) => void;
+  content: ReactNode;
   onStyle: (edition: FrameSet | null) => void;
   children: ReactNode;
 }) {
   const { layers: t, editions } = useIncubatorTexts();
-  const style = partStyle(scene, part);
+  const part = baseOf(id);
+  const style = partStyle(scene, id);
+  const letters = hasLetters(part);
+  const size = style.size ?? FIRST_SIZES[part] ?? 60;
   const range = (
     key: "opacity" | "scale" | "x" | "y" | "angle",
     steps: [number, number, number],
@@ -237,14 +240,21 @@ function PartFields({
   return (
     <div className={styles.layerFields}>
       {style.isLocked && <p className={styles.hint}>{t.lockedHint}</p>}
-      <div className={styles.actions}>
-        {WITH_CONTENT.has(part) && (
-          <button onClick={() => onContent(part)} type="button">
-            <ActionIcon action="rename" />
-            {t.content}
-          </button>
-        )}
-      </div>
+      {part === "notice" && <p className={styles.hint}>{t.noticeHint}</p>}
+      {content}
+      {isCopy(id) && isTextPart(part) && (
+        <label>
+          <span>{t.letters.text}</span>
+          <textarea
+            disabled={style.isLocked}
+            maxLength={SCENE_LIMITS[TEXT_FIELDS[part]]}
+            onBlur={onFinish}
+            onChange={(event) => onChange({ text: event.target.value }, "text")}
+            rows={part === "text" ? 4 : 1}
+            value={style.text ?? scene[TEXT_FIELDS[part]]}
+          />
+        </label>
+      )}
       {part === "symbol" && (
         <SymbolPicker
           onChoose={(set) => {
@@ -266,9 +276,55 @@ function PartFields({
         color={style.color}
         disabled={style.isLocked}
         first={scene.tint}
+        label={letters ? t.fields.color : undefined}
         onChange={(color) => onChange({ color }, "color")}
         onFinish={onFinish}
       />
+      {letters && (
+        <>
+          <OutlineFields
+            color={style.outline}
+            disabled={style.isLocked}
+            first="#16110f"
+            isOn={style.outline !== null}
+            onColor={(outline) => onChange({ outline: outline ?? "#16110f" }, "outline")}
+            onFinish={onFinish}
+            onToggle={(isOn) => onChange({ outline: isOn ? "#16110f" : null }, "outline")}
+            onWidth={(outlineWidth) => onChange({ outlineWidth }, "outlineWidth")}
+            width={style.outlineWidth}
+          />
+          <FontField
+            disabled={style.isLocked}
+            font={style.font}
+            onChange={(font) => onChange({ font }, "font")}
+            onFinish={onFinish}
+          />
+          <Range
+            disabled={style.isLocked}
+            label={t.letters.size}
+            limits={[...PART_LIMITS.size]}
+            onChange={(size) => onChange({ size }, "size")}
+            onFinish={onFinish}
+            range={[20, 200, 1]}
+            scale={1}
+            shown={`${size} px`}
+            value={size}
+          />
+          <div className={styles.actions}>
+            <Toggle
+              checked={style.size === null}
+              disabled={style.isLocked}
+              icon="reset"
+              onChange={(isAuto) => {
+                onChange({ size: isAuto ? null : size }, "size");
+                onFinish();
+              }}
+            >
+              {t.letters.autoSize}
+            </Toggle>
+          </div>
+        </>
+      )}
       {range("opacity", [0, 100, 1], `${style.opacity} %`)}
       {range("scale", [10, 300, 1], `${style.scale} %`)}
       <div className={styles.pair}>
@@ -304,7 +360,7 @@ function LayerFields({
   ) => (
     <Range
       disabled={layer.isLocked}
-      label={t.fields[key]}
+      label={key === "size" && layer.kind === "text" ? t.letters.size : t.fields[key]}
       onChange={(value) => onChange({ [key]: value }, key)}
       onFinish={onFinish}
       limits={key === "size" ? [1, LAYER_LIMITS.size] : [...PART_LIMITS[key]]}
@@ -343,19 +399,23 @@ function LayerFields({
             onChange={(color) => onChange({ color }, "color")}
             onFinish={onFinish}
           />
-          <div className={styles.actions}>
-            <Toggle
-              checked={layer.hasOutline}
-              disabled={layer.isLocked}
-              icon="foil"
-              onChange={(hasOutline) => {
-                onChange({ hasOutline }, "outline");
-                onFinish();
-              }}
-            >
-              {t.outline}
-            </Toggle>
-          </div>
+          <OutlineFields
+            color={layer.outline}
+            disabled={layer.isLocked}
+            first="#16110f"
+            isOn={layer.hasOutline}
+            onColor={(outline) => onChange({ outline }, "outline")}
+            onFinish={onFinish}
+            onToggle={(hasOutline) => onChange({ hasOutline }, "outline")}
+            onWidth={(outlineWidth) => onChange({ outlineWidth }, "outlineWidth")}
+            width={layer.outlineWidth ?? Math.max(2, Math.round(layer.size * 0.045))}
+          />
+          <FontField
+            disabled={layer.isLocked}
+            font={layer.font}
+            onChange={(font) => onChange({ font }, "font")}
+            onFinish={onFinish}
+          />
         </>
       )}
       {layer.kind === "image" && (
@@ -401,7 +461,9 @@ function LayerFields({
         </>
       )}
       {range("opacity", [0, 100, 1], `${layer.opacity} %`)}
-      {range("size", [min, max, 10], `${percent(layer.size, 1500)} %`, 100 / 1500)}
+      {layer.kind === "text"
+        ? range("size", [min, max, 1], `${Math.round(layer.size)} px`, 1)
+        : range("size", [min, max, 10], `${percent(layer.size, 1500)} %`, 100 / 1500)}
       <div className={styles.pair}>
         {range("x", [0, 1500, 5], `${percent(layer.x, 1500)} %`, 100 / 1500)}
         {range("y", [0, 2100, 5], `${percent(layer.y, 2100)} %`, 100 / 2100)}

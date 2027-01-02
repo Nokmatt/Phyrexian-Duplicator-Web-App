@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { openFinish, openTexts } from "./editor.ts";
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
@@ -136,6 +137,7 @@ test("61 E3 : le cadre prend la couleur choisie, et la couronne se pose au-dessu
 }) => {
   await start(page);
   const before = await pixel(page, 750, 60);
+  await openFinish(page);
   await page.getByText("Couronne de légende").click();
   await expect.poll(() => pixel(page, 750, 60)).not.toBe(before);
   await page.getByText("Ma couleur").click();
@@ -148,6 +150,7 @@ test("61 E3 : le cadre prend la couleur choisie, et la couronne se pose au-dessu
     .toBe(true);
   await page.waitForTimeout(600);
   await page.reload();
+  await openFinish(page);
   await expect(field(page, "HEX")).toHaveValue("#00c800");
   await expect(page.getByRole("checkbox", { name: "Couronne de légende" })).toBeChecked();
 });
@@ -158,6 +161,7 @@ test("65 E1+E2 : une carte prend la présentation d'une autre, et l'annulation l
   await start(page);
   await expect(page.getByRole("combobox", { name: "Présentation d'une autre" })).toHaveCount(0);
   await page.getByText("Grande illustration").click();
+  await openFinish(page);
   await page.getByText("Ma couleur", { exact: true }).click();
   await field(page, "HEX").fill("#00ff00");
   await button(page, "Ajouter un texte").click();
@@ -165,7 +169,9 @@ test("65 E1+E2 : une carte prend la présentation d'une autre, et l'annulation l
   await button(page, "Garder sans l'ajouter").click();
   await expect(page.getByText("Essai est dans tes cartes.")).toBeVisible();
 
+  await openTexts(page);
   await field(page, "Nom").fill("Seconde");
+  await openFinish(page);
   await page
     .getByRole("combobox", { name: "Présentation d'une autre" })
     .selectOption({ label: "Essai" });
@@ -188,6 +194,7 @@ test("66 E1+E2 : le cadre se partage en deux, selon le coût ou au choix", async
   await expect.poll(async () => new Set(await sides()).size).toBe(1);
   await field(page, "Coût de mana").fill("2BR");
   await expect.poll(async () => new Set(await sides()).size).toBe(2);
+  await openFinish(page);
   await page.getByText("Multicolore", { exact: true }).click();
   await expect.poll(async () => new Set(await sides()).size).toBe(1);
 
@@ -212,10 +219,12 @@ test("78 E1 : la rareté colore le symbole, et se retrouve après un rechargemen
   await start(page);
   const symbol = () => pixel(page, 1322, 1237);
   await expect.poll(symbol).toBe("22,17,15");
+  await openFinish(page);
   await page.getByText("Mythique", { exact: true }).click();
   await expect.poll(async () => Number((await symbol()).split(",")[0])).toBeGreaterThan(180);
   await page.waitForTimeout(600);
   await page.reload();
+  await openFinish(page);
   await expect(page.getByRole("radio", { name: "Mythique" })).toBeChecked();
 });
 
@@ -418,13 +427,14 @@ test("90 E2 : chaque élément change de couleur, se masque, se retire et revien
   await row(page, "Fond du texte").click();
   await button(page, "Retirer").click();
   await expect(row(page, "Fond du texte")).toHaveCount(0);
-  await button(page, "Remettre : Fond du texte").click();
+  await page.getByText("Ajouter une partie de carte").click();
+  await button(page, "Ajouter : Fond du texte").click();
   await expect(row(page, "Fond du texte")).toHaveAttribute("aria-pressed", "true");
 
   // La pastille vient avec une rare, et se pose aussi sur une commune.
   const middle = () => pixel(page, 715, 1940);
   const plain = await middle();
-  await button(page, "Remettre : Pastille brillante").click();
+  await button(page, "Ajouter : Pastille brillante").click();
   await expect.poll(middle).not.toBe(plain);
   await page.waitForTimeout(600);
   await page.reload();
@@ -460,4 +470,133 @@ test("90 E3 : un calque se range à la souris dans la liste, aussi haute que la 
   const order = await names();
   expect(order.indexOf("█")).toBe(order.indexOf("Illustration") + 1);
   await expect.poll(() => pixel(page, 750, 690)).not.toBe("255,255,255");
+});
+
+/** La transparence d'un point de la carte. */
+const alpha = (page: Page, x: number, y: number) =>
+  canvas(page).evaluate(
+    (each, [left, top]) =>
+      (each as HTMLCanvasElement)
+        .getContext("2d")
+        ?.getImageData((left ?? 0) / 2, (top ?? 0) / 2, 1, 1).data[3],
+    [x, y],
+  );
+const masks = (page: Page) => page.locator('li[data-id] button[aria-label^="Masquer"]');
+
+test("116 : la couleur choisie est exacte, le bord n'est qu'un tour, et sans calque il ne reste rien", async ({
+  page,
+}) => {
+  await start(page);
+  await openTexts(page);
+  await field(page, "Force et endurance").fill("2/2");
+  await row(page, "Contour de la force").click();
+  await button(page, "Rouge").click();
+  // Le rouge de la pastille, et non un rouge éclairci.
+  await expect.poll(() => pixel(page, 1215, 1940)).toBe("211,32,42");
+
+  for (const each of await masks(page).all())
+    if ((await each.getAttribute("aria-label")) !== "Masquer Bord") await each.click();
+  await expect.poll(() => alpha(page, 750, 1000)).toBe(0);
+  expect(await alpha(page, 20, 1000)).toBe(255);
+  await button(page, "Masquer Bord").click();
+  await expect.poll(() => alpha(page, 20, 1000)).toBe(0);
+});
+
+test("117 : tout calque se supprime, toute partie s'ajoute, même deux fois, avec son propre texte", async ({
+  page,
+}) => {
+  await start(page);
+  await button(page, "Supprimer Illustration").click();
+  await expect(row(page, "Illustration")).toHaveCount(0);
+  await page.getByText("Ajouter une partie de carte").click();
+  await button(page, "Ajouter : Illustration").click();
+  await expect(row(page, "Illustration")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Ajouter : Nom").click();
+  await expect(row(page, "Nom 2")).toHaveAttribute("aria-pressed", "true");
+  await field(page, "Texte de ce calque").fill("Le double");
+  await button(page, "Ajouter : Force et endurance").click();
+  await expect(row(page, "Force et endurance")).toHaveAttribute("aria-pressed", "true");
+
+  await page.waitForTimeout(600);
+  await page.reload();
+  await row(page, "Nom 2").click();
+  await expect(field(page, "Texte de ce calque")).toHaveValue("Le double");
+  await row(page, "Nom 2").press("Delete");
+  await expect(row(page, "Nom 2")).toHaveCount(0);
+
+  // La mention se déplace et se masque à l'écran, mais l'image finale la porte toujours.
+  await expect(button(page, "Supprimer Mention « non officielle »")).toBeDisabled();
+  for (const each of await masks(page).all()) await each.click();
+  await expect.poll(() => alpha(page, 1300, 2000)).toBe(0);
+  await button(page, "Agrandir l'aperçu").click();
+  const large = page.getByRole("dialog").getByRole("img");
+  await expect(large).toBeVisible();
+  const ink = await large.evaluate((image: HTMLImageElement) => {
+    const sheet = document.createElement("canvas");
+    sheet.width = 580;
+    sheet.height = 76;
+    const pen = sheet.getContext("2d");
+    pen?.drawImage(image, -820, -1956);
+    return pen?.getImageData(0, 0, 580, 76).data.filter((value, at) => at % 4 === 3 && value > 200)
+      .length;
+  });
+  expect(ink).toBeGreaterThan(1000);
+});
+
+test("118 : seuls les réglages de la partie choisie se montrent, et un clic à côté les referme", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await start(page);
+  await expect(page.getByText("Présentation", { exact: true })).toBeVisible();
+  await row(page, "Nom").click();
+  await expect(field(page, "Nom")).toBeVisible();
+  await expect(page.getByText("Présentation", { exact: true })).toHaveCount(0);
+  await expect(field(page, "Artiste")).toHaveCount(0);
+  const box = await canvas(page).boundingBox();
+  await page.mouse.click((box?.x ?? 0) - 15, (box?.y ?? 0) + 200);
+  await expect(row(page, "Nom")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByText("Présentation", { exact: true })).toBeVisible();
+  await row(page, "Nom").click();
+  await page.keyboard.press("Escape");
+  await expect(row(page, "Nom")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("119 : un texte de la carte prend un contour de sa couleur, une police et une taille en pixels", async ({
+  page,
+}) => {
+  await start(page);
+  await row(page, "Nom").click();
+  const green = () =>
+    canvas(page).evaluate((each) => {
+      const { data = [] } =
+        (each as HTMLCanvasElement).getContext("2d")?.getImageData(50, 50, 400, 55) ?? {};
+      let count = 0;
+      for (let at = 0; at < data.length; at += 4)
+        if (data[at] === 11 && data[at + 1] === 122 && data[at + 2] === 69) count += 1;
+      return count;
+    });
+  expect(await green()).toBe(0);
+  await page.getByText("Contour", { exact: true }).click();
+  await page
+    .getByRole("group", { name: "Couleur du contour" })
+    .getByRole("button", { name: "Vert" })
+    .click();
+  await expect.poll(green).toBeGreaterThan(20);
+  const thin = await green();
+  await slider(page, "Épaisseur du contour").fill("14");
+  await expect.poll(green).toBeGreaterThan(thin);
+
+  const mark = page.getByTestId("mark");
+  const height = async () => (await mark.boundingBox())?.height ?? 0;
+  const before = await height();
+  await slider(page, "Taille de la police").fill("50");
+  await expect.poll(height).toBeLessThan(before * 0.7);
+  await page.getByText("Taille automatique").click();
+  await expect.poll(height).toBeCloseTo(before, 0);
+  const width = async () => (await mark.boundingBox())?.width ?? 0;
+  const plain = await width();
+  await page.getByRole("combobox", { name: "Police" }).selectOption("Cinzel Decorative");
+  await expect.poll(width).toBeGreaterThan(plain * 1.05);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

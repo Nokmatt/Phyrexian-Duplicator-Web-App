@@ -26,7 +26,7 @@ type Props = {
 
 /** Accepte la virgule, le point et l'unité recopiée. */
 export function readTyped(text: string): number | null {
-  const match = /^\s*([-−]?)(\d*(?:[.,]\d*)?)\s*[%°]?\s*$/.exec(text);
+  const match = /^\s*([-−]?)(\d*(?:[.,]\d*)?)\s*(?:[%°]|px)?\s*$/.exec(text);
   const digits = match?.[2]?.replace(",", ".") ?? "";
   if (!/\d/.test(digits)) return null;
   return Number(digits) * (match?.[1] ? -1 : 1);

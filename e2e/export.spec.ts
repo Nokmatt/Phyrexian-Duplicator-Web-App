@@ -85,7 +85,7 @@ test("plan 1, parcours complet : 10 Sol Ring donnent un PDF de 2 pages", async (
   const network = await mockScryfall(page);
   await prepare(page, "10 Sol Ring");
   await expect(page.getByText("10 cartes prêtes · 10 faces · 2 feuilles A4")).toBeVisible();
-  await expect(page.getByLabel("Massicot (cartes collées)")).toBeChecked();
+  await expect(page.getByLabel("Par défaut (cartes collées)")).toBeChecked();
 
   const waiting = page.waitForEvent("download");
   await create(page).click();
@@ -211,7 +211,7 @@ test("le réglage massicot change le PDF", async ({ page }) => {
   await mockScryfall(page);
   await prepare(page, "9 Sol Ring");
   const sizes: number[] = [];
-  for (const profile of ["Personnalisé", "Massicot (cartes collées)"]) {
+  for (const profile of ["Personnalisé", "Par défaut (cartes collées)"]) {
     await page.getByLabel(profile).check();
     if (profile === "Personnalisé") await page.getByLabel("Espace", { exact: true }).fill("0,508");
     const waiting = page.waitForEvent("download");
@@ -290,11 +290,11 @@ test("Personnalisé : caché par défaut, bloque un réglage impossible, garde s
   expect((await PDFDocument.load(bytes)).getPageCount()).toBe(4);
 
   await page.reload();
-  await expect(page.getByLabel("Massicot (cartes collées)")).toBeChecked();
+  await expect(page.getByLabel("Par défaut (cartes collées)")).toBeChecked();
   await page.getByLabel("Personnalisé").check();
   await expect(gap).toHaveValue("2");
   await expect(page.getByLabel("Recto verso")).toBeChecked();
-  await page.getByRole("button", { name: "Reprendre les valeurs de Massicot" }).click();
+  await page.getByRole("button", { name: "Reprendre les valeurs par défaut" }).click();
   await expect(gap).toHaveValue("0");
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -388,7 +388,7 @@ test("Léger E1 à E4 : les PNG passent en JPEG seulement si la pastille est act
 
   await page.reload();
   // Massicot garde toujours les images d'origine.
-  await expect(page.getByLabel("Massicot (cartes collées)")).toBeChecked();
+  await expect(page.getByLabel("Par défaut (cartes collées)")).toBeChecked();
   expect(await jpegs()).toBe(0);
   await page.getByLabel("Personnalisé").check();
   await expect(page.getByLabel("Fichier léger")).toBeChecked();
@@ -459,7 +459,7 @@ test("plan 4, clavier : parcours complet sans souris", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(create(page)).toBeVisible();
   // La barre est au-dessus de la liste : on y remonte.
-  const massicot = page.getByLabel("Massicot (cartes collées)");
+  const massicot = page.getByLabel("Par défaut (cartes collées)");
   const gap = page.getByLabel("Espace", { exact: true });
   for (let back = 0; back < 3; back += 1) await page.keyboard.press("Shift+Tab");
   await expect(create(page)).toBeFocused();

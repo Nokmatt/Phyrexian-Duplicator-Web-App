@@ -34,6 +34,8 @@
   width: 100%;
   height: auto;
   border-radius: 4.75% / 3.4%;
+  /* Ce qui est transparent se voit comme tel, et non comme du noir. */
+  background: repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 24px 24px;
   cursor: pointer;
   /* Le doigt déplace l'illustration ; en hauteur, la page défile encore. */
   touch-action: pan-y;
@@ -420,6 +422,21 @@
   font-size: var(--text-small);
 }
 
+.addLayer > summary {
+  min-height: var(--control);
+  align-content: center;
+  color: var(--title);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* La liste des parties défile : les calques restent en vue dessous. */
+.addLayer > .actions {
+  max-height: 14rem;
+  padding: 2px;
+  overflow-y: auto;
+}
+
 .layers .putBack {
   border-style: dashed;
 }
@@ -474,7 +491,7 @@
 
 .layerList li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   align-items: center;
   border-block: 2px solid transparent;
   user-select: none;
@@ -644,4 +661,59 @@
 
 .fields input.quantity {
   width: 5rem;
+}
+
+/* L'illustration a son propre bloc, avec de grands boutons. */
+.artBlock {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.artBlock h3 {
+  margin: 0;
+  color: var(--title);
+  font-size: 1rem;
+}
+
+.artButtons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-2);
+}
+
+.artButton {
+  width: 100%;
+  justify-content: center;
+  min-height: 3.5rem;
+  font-weight: 600;
+}
+
+.more {
+  border-block-start: 1px solid var(--rim);
+}
+
+.more > summary {
+  min-height: var(--control);
+  align-content: center;
+  color: var(--title);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.more > div {
+  display: grid;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.elementHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }

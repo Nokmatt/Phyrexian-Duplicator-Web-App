@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { keepUnfolded } from "./editor.ts";
 
 const SOL = { id: "sol-en", oracle_id: "oracle-sol", name: "Sol Ring", set: "cmm", lang: "en" };
 const uris = (id: string) => ({
@@ -76,6 +77,7 @@ const SETS = [
 ];
 
 async function mock(page: Page, { french = true, look = {} } = {}) {
+  await keepUnfolded(page);
   // Sans traducteur, le texte anglais reste. Aucun essai ne sort sur un vrai site.
   await page.route("https://api.mymemory.translated.net/**", (route) =>
     route.fulfill({ status: 503, json: {} }),

@@ -22,8 +22,10 @@ import {
   secondNameBox,
   sheetSize,
   splitColors,
+  uprightBox,
 } from "../domain/scene.ts";
 import {
+  exactMaterial,
   MATERIALS,
   type Material,
   materialOf,
@@ -82,7 +84,7 @@ const halfOf = (each: SceneColor): Material => {
 };
 function colorsOf(scene: Scene, part: FramePart): Colors {
   const own = partStyle(scene, part).color;
-  if (own) return { main: materialOf(own), halves: null };
+  if (own) return { main: exactMaterial(own), halves: null };
   const color = sceneColor(scene);
   const era = partEra(scene, part);
   const isOld = isOldEra(era);
@@ -310,11 +312,34 @@ function sheet(
   return [canvas, context, scale];
 }
 
+/** Ce que le bord entoure : la plaque du cadre, ou la grande illustration, à un cheveu près. */
+function insideBorder(scene: Scene): Path2D {
+  const path = new Path2D();
+  const hole = ({ x, y, width, height }: Box, corners: number | number[]) =>
+    path.roundRect(x + 3, y + 3, width - 6, height - 6, corners);
+  const { art, frame } = sceneBoxes(scene);
+  if (isSideways(scene)) hole(uprightBox(scene, art), 150);
+  else if (isOverArt(scene))
+    hole(
+      art,
+      scene.layout === "token" ? [24, 24, 110, 110] : scene.isBorderless ? [0, 0, 120, 120] : 24,
+    );
+  else if (partEra(scene, "frame") !== "2015")
+    hole({ ...frame, height: Math.max(frame.height, 1932) }, 6);
+  else if (isCrowned(scene)) {
+    // La couronne se découpe sur le bord : il descend jusqu'à son pied.
+    const y = CROWN_FOOT + 86;
+    hole({ ...frame, y, height: frame.y + frame.height - y }, [0, 0, 110, 110]);
+  } else hole(frame, [24, 24, 110, 110]);
+  return path;
+}
+
 /** Un seul élément, sur une feuille transparente au format de la carte. */
 function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSource | null) {
   const boxes = sceneBoxes(scene);
   const isFull = isOverArt(scene);
   const isWide = isExtended(scene);
+  const own = partStyle(scene, part).color;
   const isDark = isDarkPart(scene, part);
   const isInverted = hasDarkFrame(scene);
   const { main, halves } = colorsOf(scene, part);
@@ -440,8 +465,12 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     outline(above, rectangle({ x, y, width, height }), 3, "rgb(20 12 8 / 65%)");
   };
   if (part === "border") {
-    below.fillStyle = partStyle(scene, part).color ?? "#16120f";
+    below.fillStyle = own ?? "#16120f";
     below.fillRect(0, 0, SCENE_SIZE.width, SCENE_SIZE.height);
+    // Le bord n'est que le tour de la carte : son milieu reste transparent.
+    below.globalCompositeOperation = "destination-out";
+    below.fill(insideBorder(scene));
+    below.globalCompositeOperation = "source-over";
   }
 
   const walker = isWalker(scene);
@@ -473,7 +502,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     const { x, y, width, height } = frame;
     plate.roundRect(x, y, width, corners === 6 ? Math.max(height, 1932) : height, corners);
     lay(below, plate);
-    if (isInverted) {
+    if (isInverted && !own) {
       below.save();
       below.globalAlpha = 0.9;
       const fill = below.createLinearGradient(x, 0, x + width, 0);
@@ -526,7 +555,6 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     shape.lineTo(x + 68, y + height);
     shape.quadraticCurveTo(x + 68, y + 14, x, y + 14);
     shape.closePath();
-    const own = partStyle(scene, part).color;
     const fill = above.createLinearGradient(x, 0, x + width, 0);
     const [edge, middle] = [own ?? "rgb(14 12 14 / 78%)", own ?? "rgb(14 12 14 / 94%)"];
     for (const [stop, color] of [edge, middle, middle, edge].entries())
@@ -589,9 +617,10 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   /** Un fond de texte : la matière du cadre, voilée de clair ; sur une grande illustration, de sombre. */
   const ink = (each: Material, part: number) => mixed(each.line, "#0e0d11", part);
   const shade = (() => {
+    if (own) return own;
     if (isDarkSide(scene) && !isInverted && !isFull) {
       const color = sceneColor(scene);
-      if (partStyle(scene, part).color || color === "custom") return mixed(main.low, main.bar, 0.3);
+      if (color === "custom") return mixed(main.low, main.bar, 0.3);
       return BACK_BARS[landColors(scene)?.[0] ?? color];
     }
     if (!isInverted) return mixed(main.low, "#0e0d11", 0.8);
@@ -624,7 +653,8 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     above.fillStyle = isDark ? shade : fill;
     above.fill(path);
     above.restore();
-    if (isFull) return;
+    // Une couleur choisie reste exacte : aucun grain ne la change.
+    if (isFull || own) return;
     // Le papier garde le grain du cadre, en demi-teinte.
     above.save();
     above.globalCompositeOperation = "soft-light";
@@ -639,7 +669,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     if (isWide && part === "typeBar" && !isInverted) {
       // Sur une illustration étendue, un voile noir : on la devine en haut du bandeau.
       const fill = above.createLinearGradient(0, box.y, 0, box.y + box.height);
-      const color = partStyle(scene, part).color ?? "#0d0b0c";
+      const color = own ?? "#0d0b0c";
       for (const [stop, part] of [0.5, 0.82, 0.97, 1].entries())
         fill.addColorStop(
           stop / 3,
@@ -679,7 +709,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
       above.restore();
     }
     surface(shape, isCustomPair || scene.color === "land" ? tone(above, "bar") : main.bar, 0.16);
-    if (isDark && scene.layout === "token") {
+    if (isDark && !own && scene.layout === "token") {
       // Le bandeau d'un jeton : sa couleur aux deux bouts, le noir au milieu.
       const ends = mixed(halves?.[0].line ?? main.line, "#0e0d11", 0.3);
       const fill = above.createLinearGradient(box.x, 0, box.x + box.width, 0);
@@ -712,7 +742,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
       above.restore();
       above.save();
       above.globalCompositeOperation = "soft-light";
-      above.globalAlpha = 0.5;
+      above.globalAlpha = own ? 0 : 0.5;
       lay(above, shape);
       above.restore();
       return canvas;
@@ -735,9 +765,11 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     }
     // Le papier d'une saga est presque blanc.
     const paper =
-      sagaChapters(scene) && !isDark ? mixed(main.paper, "#ffffff", 0.5) : tone(above, "paper");
+      sagaChapters(scene) && !isDark && !own
+        ? mixed(main.paper, "#ffffff", 0.5)
+        : tone(above, "paper");
     surface(shape, scene.layout === "token" ? main.bar : paper);
-    if (isDarkSide(scene) && !isDark && !landColors(scene)) {
+    if (isDarkSide(scene) && !isDark && !own && !landColors(scene)) {
       // Le papier d'un verso est plus soutenu que celui d'un recto.
       above.save();
       above.globalAlpha = 0.25;
@@ -760,14 +792,14 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
       width: stats.width - 26,
       height: stats.height - 27,
     });
-    above.fillStyle = WELL;
+    above.fillStyle = own ?? WELL;
     above.fill(well);
   } else if (part === "statsBox" && isSideways(scene)) {
     // La défense d'une bataille : une étoile noire à dix branches, bordée d'argent.
     const star = burst(stats);
     shadowed(above, 14, 4, () => metal(above, star, stats));
     outline(above, star, 3);
-    above.fillStyle = partStyle(scene, part).color ?? WELL;
+    above.fillStyle = own ?? WELL;
     above.fill(
       burst({
         x: stats.x + 15,
@@ -781,8 +813,8 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     shadowed(above, 20, 5, () => {
       lay(above, shape);
     });
-    above.fillStyle = mixed(main.bar, "#ffffff", 0.25);
-    above.globalAlpha = 0.86;
+    above.fillStyle = own ?? mixed(main.bar, "#ffffff", 0.25);
+    above.globalAlpha = own ? 1 : 0.86;
     above.fill(shape);
     above.globalAlpha = 1;
     inner(above, shape, { x: 4, y: 6, blur: 5, color: "rgb(255 255 255 / 95%)" });
@@ -799,7 +831,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     inner(above, well, { x: 6, y: 9, blur: 8, color: "rgb(20 16 14 / 72%)" });
     if (!isDark) inner(above, well, { x: -3, y: -5, blur: 4, color: "rgb(255 255 255 / 90%)" });
   }
-  if (part === "stamp") stamp(above, scale, partStyle(scene, part).color, logo);
+  if (part === "stamp") stamp(above, scale, own, logo);
   return canvas;
 }
 
@@ -898,6 +930,7 @@ export function framePart(
           scene.color === "custom" && [scene.tint, scene.secondTint],
           scene.veil,
           scene.stats !== "",
+          scene.isBorderless,
           hasText(scene),
           isWalker(scene),
           basicSymbol(scene),

@@ -1,6 +1,22 @@
 Philosopher : Copyright 2011 The Philosopher Project Authors (https://github.com/alexeiva/philosopher)
 Almendra : Copyright (c) 2011-2012, Ana Sanfelippo (anasanfe@gmail.com), with Reserved Font Name 'Almendra'
 Newsreader : Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
+Cinzel : Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
+Cinzel Decorative : Copyright (c) 2012 Natanael Gama (info@ndiscovered.com), with Reserved Font Name 'Cinzel'
+EB Garamond : Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
+IM Fell English : Copyright (c) 2010, Igino Marini (mail@iginomarini.com)
+MedievalSharp : Copyright (c) 2011, wmk69 (wmk69@o2.pl)
+UnifrakturMaguntia : Copyright (c) 2010, j. 'mach' wust, with Reserved Font Name UnifrakturMaguntia.
+Uncial Antiqua : Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI)
+Metamorphous : Copyright (c) 2011-2012 by Sorkin Type Co (www.sorkintype.com)
+Pirata One : Copyright (c) 2012, Rodrigo Fuenzalida, Nicolas Massi (www.taip.com.ar / abc.taip.com.ar), with Reserved Font Name 'Pirata'
+Oswald : Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)
+Bebas Neue : Copyright © 2010 by Dharma Type.
+Montserrat : Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git)
+Bangers : Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)
+Creepster : Copyright (c) 2011, Font Diner, Inc (diner@fontdiner.com)
+Orbitron : Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron"
+Great Vibes : Copyright 2015 The Great Vibes Pro Project Authors (https://github.com/googlefonts/great-vibes)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

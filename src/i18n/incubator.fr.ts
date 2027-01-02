@@ -47,7 +47,6 @@ export type IncubatorTexts = {
     | "drag"
     | "pick"
     | "chosen"
-    | "content"
     | "ownColor"
     | "partColor"
     | "swatches"
@@ -109,10 +108,28 @@ export type IncubatorTexts = {
       | "text"
       | "stats"
       | "stamp"
-      | "artist",
+      | "artist"
+      | "notice",
       string
     >;
-    putBack: (name: string) => string;
+    add: string;
+    addNamed: (name: string) => string;
+    delete: (name: string) => string;
+    /** Referme les réglages d'un élément : ceux de la carte reviennent. */
+    whole: string;
+    noticeHint: string;
+    letters: Record<
+      | "text"
+      | "font"
+      | "firstFont"
+      | "otherFont"
+      | "fontName"
+      | "size"
+      | "autoSize"
+      | "outlineColor"
+      | "outlineWidth",
+      string
+    >;
     kinds: { text: string; image: string };
     hide: (name: string) => string;
     lock: (name: string) => string;
@@ -163,6 +180,10 @@ export type IncubatorTexts = {
     exportHint: string;
     conflict: { text: string; keep: string; take: string };
     removeBack: string;
+    /** Les deux groupes repliés quand rien n'est choisi. */
+    allTexts: string;
+    finish: string;
+    artTitle: string;
     chooseArt: string;
     changeArt: string;
     pasteHint: string;
@@ -378,12 +399,28 @@ export const incubatorFr: IncubatorTexts = {
       stats: "Force et endurance",
       stamp: "Pastille brillante",
       artist: "Artiste",
+      notice: "Mention « non officielle »",
     },
-    putBack: (name: string) => `Remettre : ${name}`,
+    add: "Ajouter une partie de carte",
+    addNamed: (name: string) => `Ajouter : ${name}`,
+    delete: (name: string) => `Supprimer ${name}`,
+    whole: "Toute la carte",
+    noticeHint:
+      "Déplace-la, colore-la, change sa police. Même masquée ici, elle reste sur la carte exportée et imprimée.",
+    letters: {
+      text: "Texte de ce calque",
+      font: "Police",
+      firstFont: "Police d'origine",
+      otherFont: "Une police de ton ordinateur…",
+      fontName: "Nom exact de la police",
+      size: "Taille de la police",
+      autoSize: "Taille automatique",
+      outlineColor: "Couleur du contour",
+      outlineWidth: "Épaisseur du contour",
+    },
     drag: "Glisse pour changer l'ordre",
-    pick: "Clique sur une partie de la carte ou sur un calque : ses réglages s'ouvrent ici.",
+    pick: "Clique sur une partie de la carte ou sur un calque : ses réglages s'ouvrent ici. Un clic à côté les referme.",
     chosen: "Élément choisi",
-    content: "Modifier le contenu",
     ownColor: "Couleur personnalisée",
     partColor: "Couleur à la main",
     swatches: "Couleur",
@@ -506,6 +543,9 @@ export const incubatorFr: IncubatorTexts = {
     },
     removeBack: "Retirer le verso",
     rulesHint: "Symboles entre accolades : {T}, {2}, {R}. Italique entre deux étoiles : *mot*.",
+    allTexts: "Tous les textes",
+    finish: "Couleurs et finitions",
+    artTitle: "Illustration",
     chooseArt: "Choisir l'illustration",
     changeArt: "Changer l'illustration",
     pasteHint: "ou colle-la, ou dépose-la ici",

@@ -30,7 +30,16 @@ export type Layer = {
   isHidden: boolean;
   isLocked: boolean;
 } & (
-  | { kind: "text"; text: string; color: string; hasOutline: boolean }
+  | {
+      kind: "text";
+      text: string;
+      color: string;
+      hasOutline: boolean;
+      /** `null` : le ton opposé à celui des lettres. */
+      outline: string | null;
+      outlineWidth: number | null;
+      font: string | null;
+    }
   /** L'image voyage dans la description de la carte : fichier, brouillon et PDF la retrouvent. */
   | {
       kind: "image";
@@ -52,6 +61,8 @@ export const LAYER_LIMITS = { text: 200, name: 80, image: 6_000_000, size: 20_00
 export const LAYER_SIZES = { text: [30, 600], image: [60, 2200] } as const;
 /** Six chiffres : « #e5484d ». Rien d'autre n'entre dans un fichier. */
 export const HEX = /^#[0-9a-f]{6}$/;
+/** Un nom de police, sans guillemet ni barre : il s'écrit tel quel dans une consigne de dessin. */
+export const FONT_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .'&+-]{0,59}$/u;
 
 const PLACED = { x: 750, y: 690, angle: 0, opacity: 100, isHidden: false, isLocked: false };
 export const textLayer = (id: string, text: string): Layer => ({
@@ -62,6 +73,9 @@ export const textLayer = (id: string, text: string): Layer => ({
   size: 120,
   color: "#ffffff",
   hasOutline: true,
+  outline: null,
+  outlineWidth: null,
+  font: null,
 });
 export const imageLayer = (id: string, name: string, image: string): Layer => ({
   ...PLACED,

@@ -7,8 +7,8 @@ import {
   isWritableName,
   MAX_CREATION_NAME,
 } from "../domain/creation.ts";
-import { HEX, LAYER_LIMITS, LAYER_SHAPES, MAX_LAYERS } from "../domain/layers.ts";
-import { PART_LIMITS, PARTS } from "../domain/parts.ts";
+import { FONT_NAME, HEX, LAYER_LIMITS, LAYER_SHAPES, MAX_LAYERS } from "../domain/layers.ts";
+import { isPart, MAX_COPIES, PART_LIMITS, PARTS, type PartId } from "../domain/parts.ts";
 import type { ImageSize } from "../domain/resolution.ts";
 import {
   ART_LIMITS,
@@ -37,6 +37,9 @@ const MAX_IMAGE_CHARS = 30_000_000;
 
 const text = (limit: number) => v.pipe(v.string(), v.maxLength(limit));
 const between = (min: number, max: number) => v.pipe(v.number(), v.minValue(min), v.maxValue(max));
+const Color = v.pipe(v.string(), v.regex(HEX));
+/** Un nom de police, sans rien qui puisse sortir d'une consigne de style. */
+const Font = v.pipe(v.string(), v.regex(FONT_NAME));
 const Placed = {
   id: v.pipe(v.string(), v.regex(CREATION_ID)),
   x: between(...PART_LIMITS.x),
@@ -53,6 +56,10 @@ const LayerSchema = v.variant("kind", [
     text: text(LAYER_LIMITS.text),
     color: v.pipe(v.string(), v.regex(HEX)),
     hasOutline: v.boolean(),
+    /** Absents des textes posés avant le choix du contour et de la police. */
+    outline: v.optional(v.nullable(Color), null),
+    outlineWidth: v.optional(v.nullable(between(...PART_LIMITS.outlineWidth)), null),
+    font: v.optional(v.nullable(Font), null),
     size: between(1, LAYER_LIMITS.size),
   }),
   v.object({
@@ -84,6 +91,11 @@ const PartSchema = v.partial(
     color: v.nullable(v.pipe(v.string(), v.regex(HEX))),
     era: v.nullable(v.picklist(ERAS)),
     set: v.nullable(SetCode),
+    text: v.nullable(text(SCENE_LIMITS.rules)),
+    outline: v.nullable(Color),
+    outlineWidth: between(...PART_LIMITS.outlineWidth),
+    font: v.nullable(Font),
+    size: v.nullable(between(...PART_LIMITS.size)),
   }),
 );
 const SceneSchema = v.object({
@@ -120,8 +132,20 @@ const SceneSchema = v.object({
   layers: v.optional(v.pipe(v.array(LayerSchema), v.maxLength(MAX_LAYERS)), []),
   /** Absents des cartes gardées avant les calques de chaque élément. */
   hasStamp: v.optional(v.nullable(v.boolean()), null),
-  parts: v.optional(v.partial(v.object(v.entriesFromList(PARTS, PartSchema))), {}),
-  order: v.optional(v.pipe(v.array(text(20)), v.maxLength(PARTS.length + MAX_LAYERS)), []),
+  parts: v.optional(
+    v.pipe(
+      v.record(
+        v.custom<PartId>((id) => typeof id === "string" && isPart(id)),
+        v.optional(PartSchema),
+      ),
+      v.maxEntries(PARTS.length + MAX_COPIES),
+    ),
+    {},
+  ),
+  order: v.optional(
+    v.pipe(v.array(text(20)), v.maxLength(PARTS.length + MAX_COPIES + MAX_LAYERS)),
+    [],
+  ),
 });
 
 const Info = {

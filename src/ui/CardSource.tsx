@@ -17,10 +17,12 @@ type Props = {
   face: OnlyFace;
   onArt: (art: Blob, artist: string) => void;
   onTexts: (texts: CardTexts) => void;
+  /** Ses illustrations, ou ses textes dans les deux langues. */
+  kind: "arts" | "texts";
 };
 
 /** Ce qu'une vraie carte peut donner à celle-ci : une autre illustration, ou son texte. */
-export function CardSource({ card, name, face, onArt, onTexts }: Props) {
+export function CardSource({ card, name, face, onArt, onTexts, kind }: Props) {
   const t = useIncubatorTexts().source;
   const [isBusy, setBusy] = useState(false);
   /** L'avancée de la traduction. `null` : rien à traduire. */
@@ -70,30 +72,38 @@ export function CardSource({ card, name, face, onArt, onTexts }: Props) {
   if (!card && !name.trim()) return null;
   return (
     <div className={styles.source}>
-      <div className={styles.actions}>
-        <button disabled={isBusy} onClick={() => void withCard(setShown)} type="button">
+      {kind === "arts" ? (
+        <button
+          className={styles.artButton}
+          disabled={isBusy}
+          onClick={() => void withCard(setShown)}
+          type="button"
+        >
           <ActionIcon action="fullArt" />
           {t.arts}
         </button>
-        <button
-          disabled={isBusy}
-          onClick={() => void write(false)}
-          title={t.frenchHint}
-          type="button"
-        >
-          <FrenchFlag />
-          {t.french}
-        </button>
-        <button
-          disabled={isBusy}
-          onClick={() => void write(true)}
-          title={t.englishHint}
-          type="button"
-        >
-          <BritishFlag />
-          {t.english}
-        </button>
-      </div>
+      ) : (
+        <div className={styles.actions}>
+          <button
+            disabled={isBusy}
+            onClick={() => void write(false)}
+            title={t.frenchHint}
+            type="button"
+          >
+            <FrenchFlag />
+            {t.french}
+          </button>
+          <button
+            disabled={isBusy}
+            onClick={() => void write(true)}
+            title={t.englishHint}
+            type="button"
+          >
+            <BritishFlag />
+            {t.english}
+          </button>
+        </div>
+      )}
       {isBusy && (
         <LoadingBar
           detail={t[translated === null ? "reading" : "translating"]}

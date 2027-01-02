@@ -23,19 +23,45 @@ export const PARTS = [
   "colorDot",
   "textBox",
   "otherFace",
-  "statsBox",
   "name",
   "secondName",
   "cost",
   "type",
   "symbol",
   "text",
+  // Devant le texte : le fond d'une capacité ne recouvre pas l'écusson.
+  "statsBox",
   "stats",
   "stamp",
   "artist",
+  "notice",
 ] as const;
 export type Part = (typeof PARTS)[number];
-const isPartId = (id: string): id is Part => (PARTS as readonly string[]).includes(id);
+/** Un élément de la carte, ou l'un de ses doubles : « name », puis « name~1 ». */
+export type PartId = Part | `${Part}~${number}`;
+export const MAX_COPIES = 24;
+const isBase = (id: string): id is Part => (PARTS as readonly string[]).includes(id);
+export const isCopy = (id: string): boolean =>
+  /^[a-zA-Z]+~[1-9]\d?$/.test(id) && isBase(id.split("~")[0] ?? "");
+export const isPart = (id: string): id is PartId => isBase(id) || isCopy(id);
+export const baseOf = (id: PartId): Part => id.split("~")[0] as Part;
+
+/** Ce qu'écrit chaque élément de texte. */
+export const TEXT_FIELDS = {
+  name: "name",
+  secondName: "secondName",
+  otherFace: "otherFace",
+  cost: "cost",
+  type: "typeText",
+  text: "rules",
+  stats: "stats",
+  artist: "artist",
+} as const satisfies Partial<Record<Part, keyof Scene>>;
+export type TextPart = keyof typeof TEXT_FIELDS;
+export const isTextPart = (part: Part): part is TextPart => part in TEXT_FIELDS;
+/** Ceux-là s'écrivent avec des lettres : police, taille et contour se règlent. */
+export const hasLetters = (part: Part): boolean =>
+  part === "notice" || (isTextPart(part) && part !== "cost");
 
 /** Ce que la personne change sur un élément. Rien d'écrit : l'élément est à sa place d'origine. */
 export type PartStyle = {
@@ -55,6 +81,16 @@ export type PartStyle = {
   /** Absent : le dessin du cadre entier. `set` retient l'édition choisie. */
   era: Era | null;
   set: string | null;
+  /** Le texte d'un double. Absent : celui de la carte. */
+  text: string | null;
+  /** La couleur du contour des lettres. Absente : aucun contour. */
+  outline: string | null;
+  /** L'épaisseur du contour, en pixels à 600 DPI. */
+  outlineWidth: number;
+  /** Une de nos polices, ou le nom d'une police de l'ordinateur. Absente : celle d'origine. */
+  font: string | null;
+  /** La hauteur des lettres, en pixels. Absente : elle suit la place. */
+  size: number | null;
 };
 export const PLAIN_PART: PartStyle = {
   x: 0,
@@ -68,10 +104,15 @@ export const PLAIN_PART: PartStyle = {
   color: null,
   era: null,
   set: null,
+  text: null,
+  outline: null,
+  outlineWidth: 6,
+  font: null,
+  size: null,
 };
 /** Les champs absents gardent leur valeur d'origine. */
 type Changes = { [Key in keyof PartStyle]?: PartStyle[Key] | undefined };
-export type PartStyles = { [Key in Part]?: Changes | undefined };
+export type PartStyles = { [Key in PartId]?: Changes | undefined };
 
 /** Des bornes de sécurité, loin au-delà de ce qui se voit sur une carte. */
 export const PART_LIMITS = {
@@ -80,13 +121,15 @@ export const PART_LIMITS = {
   scale: [1, 10_000],
   angle: [-3_600, 3_600],
   opacity: [0, 100],
+  outlineWidth: [1, 60],
+  size: [8, 1_000],
 } as const;
 
-export const partStyle = ({ parts }: Pick<Scene, "parts">, part: Part): PartStyle =>
+export const partStyle = ({ parts }: Pick<Scene, "parts">, part: PartId): PartStyle =>
   ({ ...PLAIN_PART, ...parts[part] }) as PartStyle;
 
 /** Le dessin que suit cet élément. */
-export const partEra = (scene: Pick<Scene, "parts" | "era">, part: Part): Era =>
+export const partEra = (scene: Pick<Scene, "parts" | "era">, part: PartId): Era =>
   partStyle(scene, part).era ?? scene.era;
 
 /** La pastille, née avec le cadre de 2015, accompagne les rares et les mythiques, sauf choix contraire. */
@@ -113,26 +156,33 @@ export function isUsed(scene: Scene, part: Part): boolean {
   return part !== "textBox" || sceneBoxes(scene).text.height > 0;
 }
 /** Présent sur la carte et dans la liste. */
-export const isPresent = (scene: Scene, part: Part): boolean =>
-  isUsed(scene, part) && !partStyle(scene, part).isRemoved;
+export const isPresent = (scene: Scene, part: PartId): boolean =>
+  // La mention ne se retire pas.
+  part === "notice" || (isUsed(scene, baseOf(part)) && !partStyle(scene, part).isRemoved);
 
 /** Changer un élément n'écrit que ce qui diffère de l'origine : une carte reste courte à garder. */
-export function changePart(scene: Scene, part: Part, next: Partial<PartStyle>): Scene {
+export function changePart(scene: Scene, part: PartId, next: Partial<PartStyle>): Scene {
   const style = { ...scene.parts[part], ...next };
-  for (const key of ["x", "y", "scale", "angle", "opacity"] as const) {
+  for (const key of Object.keys(PART_LIMITS) as (keyof typeof PART_LIMITS)[]) {
     const value = style[key];
     const [min, max] = PART_LIMITS[key];
-    if (value !== undefined) style[key] = Math.min(max, Math.max(min, value));
+    if (value !== undefined && value !== null) style[key] = Math.min(max, Math.max(min, value));
   }
   const kept: Changes = Object.fromEntries(
     Object.entries(style).filter(([key, value]) => value !== PLAIN_PART[key as keyof PartStyle]),
   );
   const { [part]: _before, ...others } = scene.parts;
-  return { ...scene, parts: Object.keys(kept).length > 0 ? { ...others, [part]: kept } : others };
+  // Un double existe même quand rien ne le distingue.
+  const isKept = Object.keys(kept).length > 0 || isCopy(part);
+  return { ...scene, parts: isKept ? { ...others, [part]: kept } : others };
 }
 
 /** Retirer, puis rajouter : la couronne et la pastille ont leur propre réglage. */
-export function setPresent(scene: Scene, part: Part, isPresent: boolean): Scene {
+export function setPresent(scene: Scene, part: PartId, isPresent: boolean): Scene {
+  if (isCopy(part)) {
+    const { [part]: _gone, ...parts } = scene.parts;
+    return { ...scene, parts };
+  }
   if (part === "crown") return { ...scene, hasCrown: isPresent };
   if (part === "stamp") return { ...scene, hasStamp: isPresent };
   return changePart(scene, part, { isRemoved: !isPresent });
@@ -145,15 +195,73 @@ export const missingParts = (scene: Scene): Part[] =>
       : isUsed(scene, part) && partStyle(scene, part).isRemoved,
   );
 
+/** Ce qui manque à un élément pour se voir sur cette carte. */
+function filled(scene: Scene, part: Part, sample: string): Scene {
+  if (part === "secondBar" || part === "secondName") return { ...scene, secondName: sample };
+  if (part === "sideMark") return { ...scene, sideMark: "triangle" };
+  if (part === "otherFace")
+    return {
+      ...scene,
+      sideMark: scene.sideMark ?? "triangle",
+      otherFace: scene.otherFace || "4/4",
+    };
+  if (part === "colorDot") return { ...scene, colorDot: "R" };
+  if (part === "statsBox") return { ...scene, stats: "1/1" };
+  if (part === "textBox") return { ...scene, rules: sample };
+  return scene;
+}
+const copiesOf = ({ parts }: Pick<Scene, "parts">): PartId[] =>
+  (Object.keys(parts) as PartId[]).filter(isCopy);
+/** Tout ce qui peut s'ajouter. Une grande illustration n'a ni plaque ni filet. */
+export const addableParts = (scene: Scene): Part[] =>
+  PARTS.filter(
+    (part) => part !== "notice" && !(isOverArt(scene) && (part === "frame" || part === "line")),
+  );
+/** Ajoute cet élément : il revient s'il manquait, sinon un double se pose devant lui. */
+export function addPart(scene: Scene, part: Part, sample: string): { scene: Scene; id: PartId } {
+  if (!isPresent(scene, part)) {
+    const back = setPresent(scene, part, true);
+    return { scene: isUsed(back, part) ? back : filled(back, part, sample), id: part };
+  }
+  // Un texte encore vide n'a rien à doubler : il se remplit.
+  const isEmpty = isTextPart(part) && scene[TEXT_FIELDS[part]].trim() === "";
+  const copies = copiesOf(scene);
+  if (isEmpty || copies.length >= MAX_COPIES) return { scene, id: part };
+  let number = 1;
+  while (copies.includes(`${part}~${number}`)) number += 1;
+  const id: PartId = `${part}~${number}`;
+  const { isLocked: _l, isHidden: _h, ...style } = partStyle(scene, part);
+  // Un peu décalé, pour qu'il se voie.
+  const shift = isBackground(part) ? 0 : 60;
+  return { scene: changePart(scene, id, { ...style, x: style.x + shift, y: style.y + shift }), id };
+}
+/** La carte où ce double tient la place de l'élément qu'il double. */
+export function asOriginal(scene: Scene, id: PartId): Scene {
+  const part = baseOf(id);
+  const { text, ...style } = partStyle(scene, id);
+  const own = text !== null && isTextPart(part) ? { [TEXT_FIELDS[part]]: text } : {};
+  return {
+    ...scene,
+    ...own,
+    ...(part === "text" && text !== null ? { flavor: "" } : {}),
+    parts: { ...scene.parts, [part]: { ...style, isRemoved: false } },
+  };
+}
+
 /** L'ordre de départ : ce que la personne pose passe sur la carte, sous le nom de l'artiste. */
-const firstOrder = ({ layers }: Pick<Scene, "layers">): string[] => [
-  ...PARTS.slice(0, -1),
-  ...layers.map(({ id }) => id),
-  "artist",
-];
+const firstOrder = ({ layers, parts }: Pick<Scene, "layers" | "parts">): string[] => {
+  const copies = copiesOf({ parts });
+  const withCopies = (part: Part) => [part, ...copies.filter((id) => baseOf(id) === part)];
+  return [
+    ...PARTS.slice(0, -2).flatMap(withCopies),
+    ...layers.map(({ id }) => id),
+    ...withCopies("artist"),
+    "notice",
+  ];
+};
 
 /** Tous les éléments, du fond vers le dessus. Un nouveau se range après celui qui le précède d'habitude. */
-export function stackOf(scene: Pick<Scene, "layers" | "order">): string[] {
+export function stackOf(scene: Pick<Scene, "layers" | "order" | "parts">): string[] {
   const first = firstOrder(scene);
   const stack = [...new Set(scene.order)].filter((id) => first.includes(id));
   for (const [index, id] of first.entries()) {
@@ -166,7 +274,7 @@ export function stackOf(scene: Pick<Scene, "layers" | "order">): string[] {
 /** La liste à l'écran, du dessus vers le fond. */
 export const listOf = (scene: Scene): string[] =>
   stackOf(scene)
-    .filter((id) => !isPartId(id) || isPresent(scene, id))
+    .filter((id) => !isPart(id) || isPresent(scene, id))
     .toReversed();
 
 /** Pose `id` juste devant ou juste derrière `other`. */
@@ -213,7 +321,6 @@ export function placedAt(placed: readonly Placed[], x: number, y: number): strin
 export const isBackground = (id: string): boolean =>
   id === "border" || id === "frame" || id === "line";
 
-export const isPart = isPartId;
 export const WHOLE: Box = { x: 0, y: 0, ...SCENE_SIZE };
 /** L'ovale de la pastille, à cheval sur le bas du texte. */
 export const STAMP_BOX: Box = { x: 679, y: 1899, width: 142, height: 82 };

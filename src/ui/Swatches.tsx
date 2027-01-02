@@ -16,12 +16,15 @@ export function Swatches({
   color,
   first,
   disabled = false,
+  label,
   onChange,
   onFinish,
 }: {
   color: string | null;
   first?: string;
   disabled?: boolean;
+  /** Ce que ces couleurs peignent. */
+  label?: string | undefined;
   onChange: (color: string | null) => void;
   onFinish: () => void;
 }) {
@@ -35,7 +38,7 @@ export function Swatches({
   return (
     <>
       <fieldset className={styles.swatches}>
-        <legend>{t.swatches}</legend>
+        <legend>{label ?? t.swatches}</legend>
         {ALL.map(([name, each]) => (
           <button
             aria-label={t.colors[name]}
@@ -79,7 +82,7 @@ export function Swatches({
         <ColorField
           color={color}
           disabled={disabled}
-          label={t.partColor}
+          label={label ?? t.partColor}
           onChange={onChange}
           onFinish={onFinish}
         />

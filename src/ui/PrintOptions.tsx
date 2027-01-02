@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { usePrintStore } from "../app/print-store.ts";
 import {
-  HISTORIQUE,
   MASSICOT,
   type MarkStyle,
   PRINT_LIMITS,
@@ -178,10 +177,7 @@ export function PrintOptions({ disabled, pages, problems }: Props) {
         <p className={styles.hint}>{texts.fixed}</p>
         <div className={styles.resets}>
           <button onClick={() => change(MASSICOT)} type="button">
-            {texts.resetMassicot}
-          </button>
-          <button onClick={() => change(HISTORIQUE)} type="button">
-            {texts.resetDesktop}
+            {texts.resetDefaults}
           </button>
         </div>
       </fieldset>

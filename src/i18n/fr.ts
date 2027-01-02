@@ -379,8 +379,7 @@ export type Texts = {
     light: string;
     lightHint: string;
     back: Record<"choose" | "change" | "classic" | "current" | "failed", string>;
-    resetMassicot: string;
-    resetDesktop: string;
+    resetDefaults: string;
     fixed: string;
     preview: string;
     enlarge: string;
@@ -876,8 +875,7 @@ export const fr = {
       failed: "Cette image ne s'ouvre pas : prends un fichier PNG, JPEG ou WebP de moins de 20 Mo.",
     },
     ruler: "Mire de 50 mm sur la première feuille, pour vérifier l'échelle",
-    resetMassicot: "Reprendre les valeurs de Massicot",
-    resetDesktop: "Reprendre celles de l'application de bureau (0,508 mm)",
+    resetDefaults: "Reprendre les valeurs par défaut",
     fixed: "Feuille A4, 9 cartes de 63,5 × 88,9 mm : la taille réelle des cartes ne change pas.",
     preview: "Aperçu de la feuille",
     enlarge: "Agrandir l'aperçu",
@@ -899,10 +897,10 @@ export const fr = {
     title: "Créer le PDF",
     profile: "Réglage de coupe",
     profiles: {
-      massicot: "Massicot (cartes collées)",
+      massicot: "Par défaut (cartes collées)",
       custom: "Personnalisé",
     },
-    profileNames: { massicot: "Massicot", custom: "Personnalisé" },
+    profileNames: { massicot: "Par défaut", custom: "Personnalisé" },
     showOptions: "Voir les réglages",
     hideOptions: "Replier les réglages",
     deck: (cards: number, multiples: number, tokens: number) =>

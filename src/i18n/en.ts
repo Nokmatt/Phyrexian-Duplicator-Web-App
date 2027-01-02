@@ -454,8 +454,7 @@ export const en: Texts = {
       failed: "This image does not open: use a PNG, JPEG or WebP file under 20 MB.",
     },
     ruler: "50 mm ruler on the first sheet, to check the scale",
-    resetMassicot: "Restore the Guillotine values",
-    resetDesktop: "Use the desktop application values (0.508 mm)",
+    resetDefaults: "Restore the default values",
     fixed: "A4 sheet, 9 cards of 63.5 × 88.9 mm: the real card size does not change.",
     preview: "Sheet preview",
     enlarge: "Enlarge the preview",
@@ -475,10 +474,10 @@ export const en: Texts = {
     title: "Create the PDF",
     profile: "Cutting setting",
     profiles: {
-      massicot: "Guillotine (cards touching)",
+      massicot: "Default (cards touching)",
       custom: "Custom",
     },
-    profileNames: { massicot: "Guillotine", custom: "Custom" },
+    profileNames: { massicot: "Default", custom: "Custom" },
     showOptions: "Show the settings",
     hideOptions: "Hide the settings",
     deck: (cards: number, multiples: number, tokens: number) =>

@@ -1,5 +1,5 @@
 import type { FrameSet } from "./frame-era.ts";
-import { changePart, type Part } from "./parts.ts";
+import { changePart, isCopy, type PartId } from "./parts.ts";
 import type { Scene } from "./scene.ts";
 import { hasMark } from "./set-mark.ts";
 
@@ -17,7 +17,7 @@ export function dressScene(scene: Scene, edition: FrameSet | null): Scene {
   // Une partie réglée à part suit de nouveau la carte ; sa place et sa couleur restent.
   for (const [part, style] of Object.entries(scene.parts)) {
     const { era: _era, set: _set, ...rest } = style ?? {};
-    if (Object.keys(rest).length > 0) parts[part as Part] = rest;
+    if (Object.keys(rest).length > 0 || isCopy(part)) parts[part as PartId] = rest;
   }
   const { border } = parts;
   // Un bord que la personne a colorié reste le sien.
@@ -38,10 +38,12 @@ export function dressScene(scene: Scene, edition: FrameSet | null): Scene {
 }
 
 /** Une seule partie prend le dessin de cette édition. `null` : elle suit la carte. */
-export const dressPart = (scene: Scene, part: Part, edition: FrameSet | null): Scene =>
+export const dressPart = (scene: Scene, part: PartId, edition: FrameSet | null): Scene =>
   changePart(scene, part, {
     // Un symbole se dessine pareil à toute époque.
-    era: part === "symbol" ? null : (edition?.era ?? null),
+    era: part.startsWith("symbol") ? null : (edition?.era ?? null),
     set: edition?.code.toLowerCase() ?? null,
-    ...(part === "border" ? { color: edition ? (borderOf(edition.code) ?? "#16120f") : null } : {}),
+    ...(part.startsWith("border")
+      ? { color: edition ? (borderOf(edition.code) ?? "#16120f") : null }
+      : {}),
   });

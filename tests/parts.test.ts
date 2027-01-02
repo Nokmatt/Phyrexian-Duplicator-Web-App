@@ -17,7 +17,7 @@ const scene: Scene = { ...EMPTY_SCENE, stats: "2/2", layers: [textLayer("a", "Fo
 
 test("90 : la liste va du dessus vers le fond, calques de la personne compris", () => {
   const list = listOf(scene);
-  expect(list.slice(0, 3)).toEqual(["artist", "a", "stats"]);
+  expect(list.slice(0, 4)).toEqual(["notice", "artist", "a", "stats"]);
   expect(list.at(-1)).toBe("border");
   // Une commune n'a ni pastille ni couronne : elles se rajoutent.
   expect(missingParts(scene)).toEqual(["crown", "stamp"]);
@@ -46,8 +46,8 @@ test("90 : un ordre choisi reste, et un nouveau calque y trouve sa place", () =>
 
 test("90 : un cran saute ce qui ne se voit pas, et s'arrête au bout", () => {
   const up = stepInStack(scene, "stats", 1);
-  expect(listOf(up).slice(0, 3)).toEqual(["artist", "stats", "a"]);
-  expect(stepInStack(scene, "artist", 1)).toBe(scene);
+  expect(listOf(up).slice(0, 4)).toEqual(["notice", "artist", "stats", "a"]);
+  expect(stepInStack(scene, "notice", 1)).toBe(scene);
 });
 
 test("90 : seul ce qui change s'écrit, dans des bornes sûres", () => {

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { expect, type Page, test } from "@playwright/test";
+import { chooseArt, keepUnfolded } from "./editor.ts";
 
 const IMAGE = "tests/fixtures/card.png";
 /** L'illustration de la carte dessinée. */
@@ -9,6 +10,7 @@ const ART = 'input[type=file][aria-label="Choisir l\'illustration"]';
 
 /** Aucune carte de ces essais n'existe chez Scryfall : le moindre appel est une erreur. */
 async function refuseNetwork(page: Page) {
+  await keepUnfolded(page);
   const calls: string[] = [];
   await page.route(/scryfall\.(com|io)|\/aide\//, (route) => {
     calls.push(route.request().url());
@@ -282,6 +284,7 @@ test("55 E4 : l'illustration se déplace à la souris, et sa vraie netteté est 
   await page.locator(ART).setInputFiles(IMAGE);
   await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
   await expect(page.getByRole("list", { name: "À vérifier" })).toContainText("floue");
+  await chooseArt(page);
   await field(page, "Zoom").fill("2");
   const canvas = page.getByRole("img", { name: /^Aperçu/ });
   const before = await pixel(page, 750, 600);
@@ -303,6 +306,7 @@ test("73 E1 : une grande illustration se dézoome sous 100 %, sans laisser de vi
   await page.goto("/incubator");
   await page.locator(ART).setInputFiles(IMAGE);
   await page.getByText("Grande illustration").click();
+  await chooseArt(page);
   const zoom = field(page, "Zoom");
   await expect(zoom).toHaveAttribute("min", "0.3");
   const corner = () => pixel(page, 100, 1000);
@@ -315,6 +319,7 @@ test("73 E1 : une grande illustration se dézoome sous 100 %, sans laisser de vi
   expect(await corner()).not.toEqual(edge);
   await page.waitForTimeout(600);
   await page.reload();
+  await chooseArt(page);
   await expect(zoom).toHaveValue("0.4");
 });
 
