@@ -1,0 +1,44 @@
+.dialog {
+  box-sizing: border-box;
+  width: min(44rem, 100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: var(--space-4);
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: inherit;
+}
+
+.dialog::backdrop {
+  background: rgb(9 7 11 / 80%);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.head button {
+  display: grid;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}

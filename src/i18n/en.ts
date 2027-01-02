@@ -52,6 +52,8 @@ export const en: Texts = {
     listChanged: "List changed: prepare the images again.",
     listHint: "One card per line, in French or English. Example: 4 Sol Ring",
     openFile: "Open a file",
+    addCard: "Add a card",
+    addCardHint: "An image from your device becomes a card of the deck",
     openFileHint: "Drop a .txt, .dec, .csv or .mtga file onto the field, or choose one.",
     restorePrevious: "Restore the previous list",
     fileLoaded: "File loaded into the list.",

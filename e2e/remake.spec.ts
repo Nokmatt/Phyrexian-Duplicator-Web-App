@@ -283,7 +283,7 @@ test("115 E1+E2 : remplacer un seul exemplaire, ou ajouter une carte à part du 
   // Partie de son nom, la même carte peut aussi remplacer un exemplaire du deck.
   await page.getByRole("link", { name: "Incubator" }).click();
   await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
-  await page.getByRole("button", { name: "Reprendre", exact: true }).click();
+  await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
   await page.getByText("Tous les exemplaires").click();
   await page.getByRole("button", { name: "Remplacer le visuel" }).click();
@@ -299,7 +299,7 @@ test("62 E1+E2 : une carte existante sert de départ sans deck, avec ses deux fa
   await page.goto("/incubator");
   const from = page.getByLabel("Partir d'une carte existante");
   await from.fill("Zzz inconnue");
-  await page.getByRole("button", { name: "Reprendre" }).click();
+  await page.getByRole("button", { name: "Rechercher" }).click();
   await expect(page.getByRole("alert")).toHaveText(
     "Aucune carte ne porte ce nom. Vérifie l'orthographe.",
   );
@@ -350,9 +350,9 @@ test("83 E1 : « Texte anglais » reprend la carte en anglais, sans avertissemen
 }) => {
   await mock(page);
   await page.goto("/incubator");
-  await page.getByText("Texte anglais").click();
+  await page.getByRole("button", { name: "Texte anglais" }).click();
   await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
-  await page.getByRole("button", { name: "Reprendre" }).click();
+  await page.getByRole("button", { name: "Rechercher" }).click();
   await expect(field(page, "Nom")).toHaveValue("Sol Ring");
   await expect(page.getByText(/Aucun texte français/)).toHaveCount(0);
 });
@@ -394,7 +394,7 @@ test("92 E1+E2 : une carte prend une illustration officielle, et son texte chang
   await mock(page);
   await page.goto("/incubator");
   await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
-  await page.getByRole("button", { name: "Reprendre" }).click();
+  await page.getByRole("button", { name: "Rechercher" }).click();
   await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
   await page.getByRole("button", { name: "Texte anglais", exact: true }).click();
   await expect(field(page, "Nom")).toHaveValue("Sol Ring");
@@ -435,7 +435,7 @@ test("93 E1+E2 : l'image d'une carte retrouve son édition, et demande le nom si
   await expect(page.getByRole("alert")).toContainText("Je n'ai pas reconnu le nom");
   const art = page.waitForRequest(/art_crop\/sol-ltc/);
   await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
-  await page.getByRole("button", { name: "Reprendre" }).click();
+  await page.getByRole("button", { name: "Rechercher" }).click();
   await expect(field(page, "Nom")).toHaveValue("Anneau solaire");
   await art;
 });
@@ -460,7 +460,7 @@ test("94 E1 : sans texte français imprimé, une traduction est proposée et sig
   );
   await page.goto("/incubator");
   await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
-  await page.getByRole("button", { name: "Reprendre" }).click();
+  await page.getByRole("button", { name: "Rechercher" }).click();
   // Le navigateur d'essai annonce un traducteur qui ne répond pas : le site prend la suite.
   await expect(page.getByText("voici une traduction proposée, à relire")).toBeVisible({
     timeout: 15_000,
@@ -508,7 +508,7 @@ test("96 E1+E3+E4 : une carte sans bord reprend l'illustration entière, et gard
   await page.goto("/incubator");
   const whole = page.waitForRequest(/\/png\/sol-/);
   await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
-  await page.getByRole("button", { name: "Reprendre" }).click();
+  await page.getByRole("button", { name: "Rechercher" }).click();
   await whole;
   const edge = page.getByRole("checkbox", { name: "Sans bord" });
   await expect(edge).toBeChecked();
@@ -530,7 +530,7 @@ test("97 E1+E2+E3 : un jeton, une saga et un terrain de base ont leur vrai dessi
   await mock(page);
   await page.goto("/incubator");
   await page.getByLabel("Partir d'une carte existante").fill("Treasure");
-  await page.getByRole("button", { name: "Reprendre" }).click();
+  await page.getByRole("button", { name: "Rechercher" }).click();
   // Un jeton courant se traduit sans aucun service.
   await expect(field(page, "Nom")).toHaveValue("Trésor");
   await expect(page.getByRole("radio", { name: "Jeton", exact: true })).toBeChecked();
@@ -562,7 +562,7 @@ test("102 E1+E2+E3 : une carte rebaptisée garde son vrai nom dessous, et dans l
   await mock(page, { look: { frame: "2015", flavor_name: "L'Anneau des rois" } });
   await page.goto("/incubator");
   await page.getByLabel("Partir d'une carte existante").fill("Sol Ring");
-  await page.getByRole("button", { name: "Reprendre" }).click();
+  await page.getByRole("button", { name: "Rechercher" }).click();
   await expect(field(page, "Nom")).toHaveValue("L'Anneau des rois");
   const second = field(page, "Second nom (facultatif)");
   await expect(second).toHaveValue("Anneau solaire");

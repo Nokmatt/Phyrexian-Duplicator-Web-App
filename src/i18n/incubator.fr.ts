@@ -4,7 +4,7 @@ export type IncubatorTexts = {
   newCard: string;
   modes: { draw: string; image: string };
   from: Record<
-    "label" | "placeholder" | "found" | "start" | "english" | "photo" | "naming" | "comparing",
+    "label" | "placeholder" | "found" | "start" | "photo" | "naming" | "comparing",
     string
   >;
   straighten: Record<
@@ -321,6 +321,7 @@ export type IncubatorTexts = {
     orders: { date: string; name: string };
     noneFound: string;
   };
+  addCard: { title: string; name: string; type: string; noType: string; unnamed: string };
   errors: Record<
     | "name"
     | "nameFormat"
@@ -484,8 +485,7 @@ export const incubatorFr: IncubatorTexts = {
     label: "Partir d'une carte existante",
     placeholder: "Nom français ou anglais",
     found: "Cartes trouvées",
-    start: "Reprendre",
-    english: "Texte anglais",
+    start: "Rechercher",
     photo: "Reconnaître une image",
     naming: "Lecture du nom sur l'image…",
     comparing: "Recherche de l'édition de cette image…",
@@ -684,12 +684,19 @@ export const incubatorFr: IncubatorTexts = {
     orders: { date: "Plus récentes", name: "Par nom" },
     noneFound: "Aucune de tes cartes ne porte ce nom.",
   },
+  addCard: {
+    title: "Ajouter une carte",
+    name: "Nom (facultatif)",
+    type: "Type (facultatif)",
+    noType: "Non précisé",
+    unnamed: "Carte personnelle",
+  },
   errors: {
     name: "Donne un nom à la carte.",
     unknown: "Aucune carte ne porte ce nom. Vérifie l'orthographe.",
     several: "Aucune carte ne porte exactement ce nom : choisis la tienne dans la liste.",
     photo:
-      "Je n'ai pas reconnu le nom de cette carte. Écris-le, puis « Reprendre » : l'image servira à retrouver la bonne édition.",
+      "Je n'ai pas reconnu le nom de cette carte. Écris-le, puis « Rechercher » : l'image servira à retrouver la bonne édition.",
     network: "Scryfall ne répond pas. Réessaie dans un instant.",
     card: "Ce fichier ne contient pas de carte exportée depuis Incubator.",
     nameFormat:

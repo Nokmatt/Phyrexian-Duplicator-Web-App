@@ -621,6 +621,17 @@
   grid-column: 1 / -1;
 }
 
+/* Sa place reste prise pendant une recherche : rien ne saute. */
+.languages {
+  min-height: var(--control);
+  margin-bottom: var(--space-4);
+}
+
+.languages button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+
 /* Ce que l'éditeur refait, et la sortie. */
 .target {
   display: flex;

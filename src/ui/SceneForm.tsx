@@ -1,4 +1,5 @@
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   type Arts,
   cardFile,
@@ -99,6 +100,10 @@ type Props = {
   /** La personne repart d'une carte vide. */
   onEmpty: () => void;
   onFileError: (failed: boolean) => void;
+  /** La langue demandée pour le texte, et l'endroit de la page où elle se choisit. */
+  isEnglish: boolean;
+  onEnglish: (isEnglish: boolean) => void;
+  languageSlot: HTMLElement | null;
   children: ReactNode;
 };
 
@@ -113,6 +118,9 @@ export function SceneForm({
   onSave,
   onEmpty,
   onFileError,
+  isEnglish,
+  onEnglish,
+  languageSlot,
   children,
 }: Props) {
   const texts = useIncubatorTexts();
@@ -509,7 +517,12 @@ export function SceneForm({
       </div>
     </>
   );
-  const languages = <CardSource {...sourceProps} kind="texts" />;
+  const languages =
+    languageSlot &&
+    createPortal(
+      <CardSource {...sourceProps} isEnglish={isEnglish} kind="texts" onEnglish={onEnglish} />,
+      languageSlot,
+    );
   const sideFields = (
     <>
       <label data-part="sideMark">
@@ -683,12 +696,7 @@ export function SceneForm({
           </>
         );
       case "name":
-        return (
-          <>
-            {input("name")}
-            {languages}
-          </>
-        );
+        return input("name");
       case "secondName":
       case "secondBar":
         return input("secondName");
@@ -697,12 +705,7 @@ export function SceneForm({
       case "type":
         return typeFields;
       case "text":
-        return (
-          <>
-            {rulesFields}
-            {languages}
-          </>
-        );
+        return rulesFields;
       case "textBox":
         return veilField;
       case "stats":
@@ -748,6 +751,7 @@ export function SceneForm({
         void save(placement ? { kind: "replace", isAll } : { kind: "add", quantity });
       }}
     >
+      {languages}
       <div className={styles.workbench}>
         <CardBoard
           art={bitmap}
@@ -962,7 +966,6 @@ export function SceneForm({
               </div>
             )}
 
-            {languages}
             {artBlock}
             <Fold id="texts" openAtFirst={startsEmpty} title={t.allTexts}>
               <div className={styles.heading}>

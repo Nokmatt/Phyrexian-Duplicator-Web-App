@@ -32,7 +32,6 @@ import { MyCards } from "./MyCards.tsx";
 import type { Place, Target } from "./SaveBar.tsx";
 import { SceneForm } from "./SceneForm.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
-import { Toggle } from "./Toggle.tsx";
 
 type Reason =
   | "name"
@@ -301,6 +300,7 @@ export function IncubatorPage() {
   /** Aucune carte ne porte ce nom : celles qui y ressemblent. */
   const [proposed, setProposed] = useState<readonly NamedCard[]>([]);
   const [isEnglish, setEnglish] = useState(false);
+  const [languageSlot, setLanguageSlot] = useState<HTMLElement | null>(null);
   /** L'image d'une carte dont le nom manque encore. */
   const [photo, setPhoto] = useState<File | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -464,7 +464,7 @@ export function IncubatorPage() {
             value={wanted}
           />
           <button disabled={isReading} type="submit">
-            <ActionIcon action="open" />
+            <ActionIcon action="search" />
             {texts.from.start}
           </button>
           <div className={`${styles.language} ${styles.actions}`}>
@@ -492,13 +492,12 @@ export function IncubatorPage() {
               ref={photoInput}
               type="file"
             />
-            <Toggle checked={isEnglish} icon="rename" onChange={setEnglish}>
-              {texts.from.english}
-            </Toggle>
           </div>
           {notice && <p className={styles.hint}>{texts.remake[notice]}</p>}
         </form>
       )}
+      {/* Les langues du texte : l'éditeur les pose ici, car elles récrivent sa carte. */}
+      {mode === "draw" && <div className={styles.languages} ref={setLanguageSlot} />}
       {isReading ? (
         <LoadingBar
           detail={steps[step]}
@@ -509,8 +508,11 @@ export function IncubatorPage() {
         <SceneForm
           {...form}
           initial={edited.work}
+          isEnglish={isEnglish}
           key={edited.key}
+          languageSlot={languageSlot}
           onEmpty={forget}
+          onEnglish={setEnglish}
           source={request?.card ?? edited.source ?? null}
           sourceFace={request?.face ?? 0}
           oneFace={Boolean(request?.card)}

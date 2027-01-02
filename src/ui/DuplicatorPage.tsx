@@ -40,6 +40,8 @@ import { EditionsProgress, LinkProgress, PreparationProgress, SITE_NAMES } from 
 const loadGallery = () => import("./PrintingGallery.tsx");
 const PrintingGallery = lazy(async () => ({ default: (await loadGallery()).PrintingGallery }));
 
+const AddCard = lazy(async () => ({ default: (await import("./AddCard.tsx")).AddCard }));
+
 /** À part : la page s'ouvre sans attendre cette liste. */
 const CommanderPicker = lazy(async () => ({
   default: (await import("./CommanderPicker.tsx")).CommanderPicker,
@@ -107,6 +109,7 @@ function DeckForm({ isReading }: { isReading: boolean }) {
   const hasCards = useDeckStore(({ entries }) => entries.some(({ card }) => card));
   const isChanged = useDeckStore(isListChanged);
   const [isAsking, setAsking] = useState(false);
+  const [isAdding, setAdding] = useState(false);
   const [previousText, setPreviousText] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [fileLoaded, setFileLoaded] = useState(false);
@@ -179,192 +182,207 @@ function DeckForm({ isReading }: { isReading: boolean }) {
   };
 
   return (
-    <form className={styles.form} hidden={!listOpen} id="deck-form" onSubmit={submit}>
-      <label className={styles.label} htmlFor="deck-link">
-        {texts.link.field}
-      </label>
-      <div className={styles.linkRow}>
-        <input
-          aria-describedby="deck-link-hint"
-          autoComplete="off"
-          id="deck-link"
-          inputMode="url"
-          maxLength={300}
-          onChange={(event) => {
-            setLinkProblem(null);
-            setOpenedDeck(null);
-            setLink(event.target.value);
-            if (parseDeckLink(event.target.value)?.site === "moxfield") void canReadMoxfield();
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            void openLink();
-          }}
-          placeholder="https://"
-          readOnly={isReading}
-          spellCheck={false}
-          value={link}
-        />
-        <button
-          aria-label={texts.link.readLong}
-          disabled={link.trim() === ""}
-          onClick={() => void openLink()}
-          type="button"
-        >
-          {texts.link.read}
-        </button>
-      </div>
-      <p className={styles.hint} id="deck-link-hint">
-        {texts.link.hint}
-      </p>
-      {linkProblem && (
-        <p className={styles.error} role="alert">
-          {texts.link[linkProblem]}
-        </p>
-      )}
-      {linkSite && <LinkProgress site={linkSite} />}
-      {linkError && !isMoxfieldRefused && (
-        <p className={styles.error} role="alert">
-          {texts.link.errors[linkError.reason](SITE_NAMES[linkError.site])}
-        </p>
-      )}
-      {toCopy && (
-        <MoxfieldCopy
-          id={toCopy}
-          isWaiting={openedDeck !== null}
-          onList={takeList}
-          onManual={() => {
-            // Le texte de la liste est choisi, prêt à être remplacé.
-            listField.current?.focus();
-            listField.current?.select();
-          }}
-          onOpen={() => setOpenedDeck(toCopy)}
-        />
-      )}
-      {copiedCount !== null && (
-        <p aria-live="polite" className={styles.toast}>
-          <strong>{texts.link.copied}</strong> {texts.link.copiedCount(copiedCount)}
-        </p>
-      )}
-      <label className={styles.label} htmlFor="deck-list">
-        {texts.listLabel}
-      </label>
-      <p className={styles.hint} id="deck-list-hint">
-        {texts.listHint}
-      </p>
-      <textarea
-        className={`${styles.list} ${isDragging ? styles.dragging : ""}`}
-        id="deck-list"
-        ref={listField}
-        aria-describedby="deck-list-hint"
-        readOnly={isReading}
-        rows={10}
-        spellCheck={false}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        // Déposer un bout de texte garde son effet habituel : seuls les fichiers sont pris ici.
-        onDragOver={(event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(event) => {
-          setDragging(false);
-          const file = event.dataTransfer.files[0];
-          if (!file) return;
-          event.preventDefault();
-          void loadFile(file);
-        }}
-      />
-      {fileError && (
-        <p className={styles.error} role="alert">
-          {fileError}
-        </p>
-      )}
-      {fileLoaded && !fileError && <p role="status">{texts.fileLoaded}</p>}
-      {/* Un seul bouton rouge à la fois : ici tant que les cartes ne suivent pas la liste. */}
-      <div className={styles.commandsRow}>
-        <div className={styles.commands}>
+    <>
+      <form className={styles.form} hidden={!listOpen} id="deck-form" onSubmit={submit}>
+        <label className={styles.label} htmlFor="deck-link">
+          {texts.link.field}
+        </label>
+        <div className={styles.linkRow}>
+          <input
+            aria-describedby="deck-link-hint"
+            autoComplete="off"
+            id="deck-link"
+            inputMode="url"
+            maxLength={300}
+            onChange={(event) => {
+              setLinkProblem(null);
+              setOpenedDeck(null);
+              setLink(event.target.value);
+              if (parseDeckLink(event.target.value)?.site === "moxfield") void canReadMoxfield();
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              void openLink();
+            }}
+            placeholder="https://"
+            readOnly={isReading}
+            spellCheck={false}
+            value={link}
+          />
           <button
-            type="submit"
-            data-variant={status === "ready" && !isChanged ? undefined : "primary"}
+            aria-label={texts.link.readLong}
+            disabled={link.trim() === ""}
+            onClick={() => void openLink()}
+            type="button"
           >
-            <ActionIcon action="prepare" />
-            {texts.prepare}
-          </button>
-          <button onClick={() => setAsking(true)} title={texts.resetHint} type="button">
-            <ActionIcon action="reset" />
-            <span>{texts.reset}</span>
+            {texts.link.read}
           </button>
         </div>
-      </div>
-      <div className={styles.fileRow}>
-        <button onClick={() => fileInput.current?.click()} title={texts.openFileHint} type="button">
-          {texts.openFile}
-        </button>
-        <input
-          ref={fileInput}
-          accept=".txt,.dec,.csv,.mtga"
-          hidden
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void loadFile(file);
-          }}
-          type="file"
-        />
-        {status === "ready" && hasCards && !isChanged && (
-          <button
-            disabled={
-              tokenSearch !== null && typeof tokenSearch === "object" && "value" in tokenSearch
-            }
-            onClick={() => void addTokens()}
-            title={texts.tokens.hint}
-            type="button"
-          >
-            {texts.tokens.add}
-          </button>
-        )}
-        {previousText !== null && (
-          <button
-            onClick={() => {
-              setText(previousText);
-              setPreviousText(null);
-              setFileLoaded(false);
-            }}
-            type="button"
-          >
-            {texts.restorePrevious}
-          </button>
-        )}
-      </div>
-      {tokenSearch === "failed" ? (
-        <p className={styles.error} role="alert">
-          {texts.tokens.failed}
+        <p className={styles.hint} id="deck-link-hint">
+          {texts.link.hint}
         </p>
-      ) : tokenSearch && "value" in tokenSearch ? (
-        <LoadingBar
-          detail={texts.tokens.reading}
-          label={texts.tokens.reading}
-          value={tokenSearch.value}
-        />
-      ) : (
-        tokenSearch && <p role="status">{texts.tokens.added(tokenSearch.added)}</p>
-      )}
-      {isAsking && (
-        <Confirm
-          onCancel={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false);
-            forgetFile();
-            reset();
+        {linkProblem && (
+          <p className={styles.error} role="alert">
+            {texts.link[linkProblem]}
+          </p>
+        )}
+        {linkSite && <LinkProgress site={linkSite} />}
+        {linkError && !isMoxfieldRefused && (
+          <p className={styles.error} role="alert">
+            {texts.link.errors[linkError.reason](SITE_NAMES[linkError.site])}
+          </p>
+        )}
+        {toCopy && (
+          <MoxfieldCopy
+            id={toCopy}
+            isWaiting={openedDeck !== null}
+            onList={takeList}
+            onManual={() => {
+              // Le texte de la liste est choisi, prêt à être remplacé.
+              listField.current?.focus();
+              listField.current?.select();
+            }}
+            onOpen={() => setOpenedDeck(toCopy)}
+          />
+        )}
+        {copiedCount !== null && (
+          <p aria-live="polite" className={styles.toast}>
+            <strong>{texts.link.copied}</strong> {texts.link.copiedCount(copiedCount)}
+          </p>
+        )}
+        <label className={styles.label} htmlFor="deck-list">
+          {texts.listLabel}
+        </label>
+        <p className={styles.hint} id="deck-list-hint">
+          {texts.listHint}
+        </p>
+        <textarea
+          className={`${styles.list} ${isDragging ? styles.dragging : ""}`}
+          id="deck-list"
+          ref={listField}
+          aria-describedby="deck-list-hint"
+          readOnly={isReading}
+          rows={10}
+          spellCheck={false}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          // Déposer un bout de texte garde son effet habituel : seuls les fichiers sont pris ici.
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            setDragging(true);
           }}
-          text={texts.resetPrompt}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            setDragging(false);
+            const file = event.dataTransfer.files[0];
+            if (!file) return;
+            event.preventDefault();
+            void loadFile(file);
+          }}
         />
+        {fileError && (
+          <p className={styles.error} role="alert">
+            {fileError}
+          </p>
+        )}
+        {fileLoaded && !fileError && <p role="status">{texts.fileLoaded}</p>}
+        {/* Un seul bouton rouge à la fois : ici tant que les cartes ne suivent pas la liste. */}
+        <div className={styles.commandsRow}>
+          <div className={styles.commands}>
+            <button
+              type="submit"
+              data-variant={status === "ready" && !isChanged ? undefined : "primary"}
+            >
+              <ActionIcon action="prepare" />
+              {texts.prepare}
+            </button>
+            <button onClick={() => setAsking(true)} title={texts.resetHint} type="button">
+              <ActionIcon action="reset" />
+              <span>{texts.reset}</span>
+            </button>
+          </div>
+        </div>
+        <div className={styles.fileRow}>
+          <button
+            onClick={() => fileInput.current?.click()}
+            title={texts.openFileHint}
+            type="button"
+          >
+            {texts.openFile}
+          </button>
+          <button onClick={() => setAdding(true)} title={texts.addCardHint} type="button">
+            {texts.addCard}
+          </button>
+          <input
+            ref={fileInput}
+            accept=".txt,.dec,.csv,.mtga"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void loadFile(file);
+            }}
+            type="file"
+          />
+          {status === "ready" && hasCards && !isChanged && (
+            <button
+              disabled={
+                tokenSearch !== null && typeof tokenSearch === "object" && "value" in tokenSearch
+              }
+              onClick={() => void addTokens()}
+              title={texts.tokens.hint}
+              type="button"
+            >
+              {texts.tokens.add}
+            </button>
+          )}
+          {previousText !== null && (
+            <button
+              onClick={() => {
+                setText(previousText);
+                setPreviousText(null);
+                setFileLoaded(false);
+              }}
+              type="button"
+            >
+              {texts.restorePrevious}
+            </button>
+          )}
+        </div>
+        {tokenSearch === "failed" ? (
+          <p className={styles.error} role="alert">
+            {texts.tokens.failed}
+          </p>
+        ) : tokenSearch && "value" in tokenSearch ? (
+          <LoadingBar
+            detail={texts.tokens.reading}
+            label={texts.tokens.reading}
+            value={tokenSearch.value}
+          />
+        ) : (
+          tokenSearch && <p role="status">{texts.tokens.added(tokenSearch.added)}</p>
+        )}
+        {isAsking && (
+          <Confirm
+            onCancel={() => setAsking(false)}
+            onConfirm={() => {
+              setAsking(false);
+              forgetFile();
+              reset();
+            }}
+            text={texts.resetPrompt}
+          />
+        )}
+      </form>
+      {/* Hors du formulaire : la fenêtre a le sien. */}
+      {isAdding && (
+        <Suspense fallback={null}>
+          <AddCard onClose={() => setAdding(false)} />
+        </Suspense>
       )}
-    </form>
+    </>
   );
 }
 

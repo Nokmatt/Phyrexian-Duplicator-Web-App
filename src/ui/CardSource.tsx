@@ -19,10 +19,22 @@ type Props = {
   onTexts: (texts: CardTexts) => void;
   /** Ses illustrations, ou ses textes dans les deux langues. */
   kind: "arts" | "texts";
+  /** La langue choisie pour le texte : elle sert aussi à la prochaine carte cherchée. */
+  isEnglish?: boolean;
+  onEnglish?: (isEnglish: boolean) => void;
 };
 
 /** Ce qu'une vraie carte peut donner à celle-ci : une autre illustration, ou son texte. */
-export function CardSource({ card, name, face, onArt, onTexts, kind }: Props) {
+export function CardSource({
+  card,
+  name,
+  face,
+  onArt,
+  onTexts,
+  kind,
+  isEnglish = false,
+  onEnglish,
+}: Props) {
   const t = useIncubatorTexts().source;
   const [isBusy, setBusy] = useState(false);
   /** L'avancée de la traduction. `null` : rien à traduire. */
@@ -54,8 +66,11 @@ export function CardSource({ card, name, face, onArt, onTexts, kind }: Props) {
       if (reading.current === controller) setBusy(false);
     }
   };
-  const write = (isEnglish: boolean) =>
-    withCard(async (found, signal) => {
+  const write = (isEnglish: boolean) => {
+    onEnglish?.(isEnglish);
+    // Une carte encore vide n'a rien à récrire.
+    if (!card && !name.trim()) return;
+    return withCard(async (found, signal) => {
       const details = await readCardDetails(found, face, {
         isEnglish,
         withoutArt: true,
@@ -68,8 +83,9 @@ export function CardSource({ card, name, face, onArt, onTexts, kind }: Props) {
       if (details.isProposed) setMessage("proposed");
       else if (!isEnglish && !details.isFrench) setMessage("onlyEnglish");
     });
+  };
 
-  if (!card && !name.trim()) return null;
+  if (kind === "arts" && !card && !name.trim()) return null;
   return (
     <div className={styles.source}>
       {kind === "arts" ? (
@@ -85,6 +101,7 @@ export function CardSource({ card, name, face, onArt, onTexts, kind }: Props) {
       ) : (
         <div className={styles.actions}>
           <button
+            aria-pressed={!isEnglish}
             disabled={isBusy}
             onClick={() => void write(false)}
             title={t.frenchHint}
@@ -94,6 +111,7 @@ export function CardSource({ card, name, face, onArt, onTexts, kind }: Props) {
             {t.french}
           </button>
           <button
+            aria-pressed={isEnglish}
             disabled={isBusy}
             onClick={() => void write(true)}
             title={t.englishHint}
