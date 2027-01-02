@@ -200,7 +200,7 @@ export function LayerList({ scene, selected, onSelect, onAction, onFileError }: 
             onAction((side) => withoutLayer(side, id));
             if (id === selected) onSelect(null);
           };
-          const canRemove = !isLocked && id !== "notice";
+          const canRemove = !isLocked;
           return (
             <li
               data-drop={drop?.id === id ? drop.side : undefined}
@@ -263,7 +263,7 @@ export function LayerList({ scene, selected, onSelect, onAction, onFileError }: 
                 aria-label={t.delete(name)}
                 disabled={!canRemove}
                 onClick={remove}
-                title={id === "notice" ? t.noticeHint : t.delete(name)}
+                title={t.delete(name)}
                 type="button"
               >
                 <ActionIcon action="delete" />

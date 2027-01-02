@@ -457,7 +457,7 @@ export const incubatorFr: IncubatorTexts = {
     delete: (name: string) => `Supprimer ${name}`,
     whole: "Toute la carte",
     noticeHint:
-      "Déplace-la, colore-la, change sa police. Même masquée ici, elle reste sur la carte exportée et imprimée.",
+      "L’œil masque la mention dans l’éditeur. La corbeille la retire aussi de l’image exportée et du PDF.",
     letters: {
       text: "Texte de ce calque",
       font: "Police",

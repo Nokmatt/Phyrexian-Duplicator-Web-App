@@ -1885,7 +1885,7 @@ export function paintScene(
       placed.push(...extra.placed.map((each) => ({ ...each, id })));
       for (const key of ["name", "type", "text", "stats"] as const) fits[key] &&= extra.fits[key];
     } else if (isPart(id)) {
-      if (id === "notice" && isFinal) {
+      if (id === "notice" && isFinal && isPresent(scene, id)) {
         put(id, finalNotice(partStyle(scene, id), notice), notice, paintNotice);
         continue;
       }

@@ -69,7 +69,7 @@ export const incubatorEn: IncubatorTexts = {
     delete: (name: string) => `Delete ${name}`,
     whole: "The whole card",
     noticeHint:
-      "Move it, colour it, change its font. Even hidden here, it stays on the exported and printed card.",
+      "The eye hides the notice in the editor. The trash button also removes it from the exported image and PDF.",
     letters: {
       text: "Text of this layer",
       font: "Font",

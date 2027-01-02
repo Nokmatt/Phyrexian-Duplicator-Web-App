@@ -182,8 +182,7 @@ export function isUsed(scene: Scene, part: Part): boolean {
 }
 /** Présent sur la carte et dans la liste. */
 export const isPresent = (scene: Scene, part: PartId): boolean =>
-  // La mention ne se retire pas.
-  part === "notice" || (isUsed(scene, baseOf(part)) && !partStyle(scene, part).isRemoved);
+  isUsed(scene, baseOf(part)) && !partStyle(scene, part).isRemoved;
 
 /** Changer un élément n'écrit que ce qui diffère de l'origine : une carte reste courte à garder. */
 export function changePart(scene: Scene, part: PartId, next: Partial<PartStyle>): Scene {
@@ -228,6 +227,8 @@ export function setPresent(scene: Scene, part: PartId, isPresent: boolean): Scen
   }
   if (part === "crown") return { ...scene, hasCrown: isPresent };
   if (part === "stamp") return { ...scene, hasStamp: isPresent };
+  if (part === "notice" && isPresent)
+    return changePart(scene, part, { isRemoved: false, isHidden: false });
   return changePart(scene, part, { isRemoved: !isPresent });
 }
 /** Ce qui peut se rajouter. */
@@ -260,7 +261,7 @@ export const addableParts = (scene: Scene): Part[] =>
   PARTS.filter(
     (part) =>
       (!part.startsWith("badge") || isUsed(scene, part)) &&
-      part !== "notice" &&
+      (part !== "notice" || !isPresent(scene, part)) &&
       !(isOverArt(scene) && (part === "frame" || part === "line")),
   );
 /** Ajoute cet élément : il revient s'il manquait, sinon un double se pose devant lui. */

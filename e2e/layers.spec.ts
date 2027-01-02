@@ -524,23 +524,43 @@ test("117 : tout calque se supprime, toute partie s'ajoute, même deux fois, ave
   await row(page, "Nom 2").press("Delete");
   await expect(row(page, "Nom 2")).toHaveCount(0);
 
-  // La mention se déplace et se masque à l'écran, mais l'image finale la porte toujours.
-  await expect(button(page, "Supprimer Mention « non officielle »")).toBeDisabled();
+  // Masquer garde la mention sur le rendu. La corbeille la supprime aussi du rendu.
+  const removeNotice = button(page, "Supprimer Mention « non officielle »");
+  await expect(removeNotice).toBeEnabled();
   for (const each of await masks(page).all()) await each.click();
   await expect.poll(() => alpha(page, 1300, 2000)).toBe(0);
   await button(page, "Agrandir l'aperçu").click();
   const large = page.getByRole("dialog").getByRole("img");
   await expect(large).toBeVisible();
-  const ink = await large.evaluate((image: HTMLImageElement) => {
-    const sheet = document.createElement("canvas");
-    sheet.width = 580;
-    sheet.height = 76;
-    const pen = sheet.getContext("2d");
-    pen?.drawImage(image, -820, -1956);
-    return pen?.getImageData(0, 0, 580, 76).data.filter((value, at) => at % 4 === 3 && value > 200)
-      .length;
-  });
-  expect(ink).toBeGreaterThan(1000);
+  const ink = () =>
+    large.evaluate((image: HTMLImageElement) => {
+      const sheet = document.createElement("canvas");
+      sheet.width = 580;
+      sheet.height = 76;
+      const pen = sheet.getContext("2d");
+      pen?.drawImage(image, -820, -1956);
+      return pen
+        ?.getImageData(0, 0, 580, 76)
+        .data.filter((value, at) => at % 4 === 3 && value > 200).length;
+    });
+  expect(await ink()).toBeGreaterThan(1000);
+  await page.keyboard.press("Escape");
+  await removeNotice.click();
+  await expect(row(page, "Mention « non officielle »")).toHaveCount(0);
+  await button(page, "Annuler").click();
+  await expect(removeNotice).toBeVisible();
+  await removeNotice.click();
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(row(page, "Nom")).toBeVisible();
+  await expect(removeNotice).toHaveCount(0);
+  await button(page, "Agrandir l'aperçu").click();
+  await expect(large).toBeVisible();
+  expect(await ink()).toBe(0);
+  await page.keyboard.press("Escape");
+  await page.getByText("Ajouter une partie de carte").click();
+  await button(page, "Ajouter : Mention « non officielle »").click();
+  await expect(removeNotice).toBeEnabled();
 });
 
 test("118 : seuls les réglages de la partie choisie se montrent, et un clic à côté les referme", async ({

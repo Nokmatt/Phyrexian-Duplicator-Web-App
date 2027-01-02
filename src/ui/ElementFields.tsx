@@ -139,7 +139,7 @@ export function ElementFields(props: Props) {
         {t.reset}
       </button>
       <button
-        disabled={isLocked || selected === "notice"}
+        disabled={isLocked}
         onClick={() => {
           onAction((side) => withoutLayer(side, selected));
           onSelect(null);
