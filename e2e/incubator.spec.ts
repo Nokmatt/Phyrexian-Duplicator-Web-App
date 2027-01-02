@@ -38,7 +38,7 @@ test("54 E1+E2 : une carte à soi entre dans le deck, survit au rechargement et 
   await fill(page, "Chirurgien gobelin");
   await page.getByLabel("Quantité").fill("2");
   await expect(page.getByText(/DPI/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Ajouter au deck", exact: true }).click();
+  await page.getByRole("button", { name: "Ajouter une carte personnalisée" }).click();
   await expect(page.getByText("2 × Chirurgien gobelin dans le deck.")).toBeVisible();
 
   await page.getByRole("link", { name: "Voir le deck" }).click();
@@ -62,7 +62,7 @@ test("54 E1+E2 : une carte à soi entre dans le deck, survit au rechargement et 
 test("54 E3 : deux faces, et une phrase claire quand il manque quelque chose", async ({ page }) => {
   await refuseNetwork(page);
   await openImageForm(page);
-  const add = page.getByRole("button", { name: "Ajouter au deck", exact: true });
+  const add = page.getByRole("button", { name: "Ajouter une carte personnalisée" });
   await add.click();
   await expect(page.getByRole("alert")).toHaveText("Donne un nom à la carte.");
   await page.getByLabel("Nom", { exact: true }).fill("Loup [test]");
@@ -112,7 +112,7 @@ test("54 E4 : gardée sans l'ajouter, ajoutée plus tard, puis supprimée après
   await page.reload();
   const mine = page.getByRole("heading", { name: "Dragon à moi" });
   await expect(mine).toBeVisible();
-  await page.getByRole("button", { name: "Ajouter Dragon à moi au deck" }).click();
+  await page.getByRole("button", { name: "Ajouter au deck : Dragon à moi" }).click();
   await expect(page.getByText("1 × Dragon à moi dans le deck.")).toBeVisible();
 
   await page.getByRole("button", { name: "Supprimer Dragon à moi de tes cartes" }).click();
@@ -141,7 +141,7 @@ test("54 E5 : un deck exporté emporte ses cartes à soi sur un autre appareil",
 }) => {
   await refuseNetwork(page);
   await fill(page, "Chirurgien gobelin");
-  await page.getByRole("button", { name: "Ajouter au deck", exact: true }).click();
+  await page.getByRole("button", { name: "Ajouter une carte personnalisée" }).click();
   await expect(page.getByText("1 × Chirurgien gobelin dans le deck.")).toBeVisible();
   await page.getByRole("link", { name: "Vault" }).click();
   await page.getByRole("button", { name: "Enregistrer le deck" }).click();
@@ -237,7 +237,7 @@ test("55 E1+E2 : la carte dessinée suit les réglages, puis entre dans le deck 
     .toBe(true);
   await expect(page.getByRole("list", { name: "À vérifier" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Ajouter au deck", exact: true }).click();
+  await page.getByRole("button", { name: "Ajouter une carte personnalisée" }).click();
   await page.getByRole("link", { name: "Voir le deck" }).click();
   await expect(page.getByRole("img", { name: "Chirurgienne gobeline" })).toBeVisible();
   await expect(page.getByText("1500 × 2100 px").first()).toBeVisible();

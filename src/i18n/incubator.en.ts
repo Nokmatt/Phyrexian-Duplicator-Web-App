@@ -131,6 +131,7 @@ export const incubatorEn: IncubatorTexts = {
   from: {
     label: "Start from an existing card",
     placeholder: "French or English name",
+    found: "Cards found",
     start: "Use it",
     english: "English text",
     photo: "Recognise a picture",
@@ -143,7 +144,8 @@ export const incubatorEn: IncubatorTexts = {
   remake: {
     reading: "Reading the card text…",
     missing: (name) => `Your card will take the place of ${name} in the deck.`,
-    target: (name) => `This visual will replace the one of ${name} in the deck.`,
+    target: (name) =>
+      `You are remaking ${name}, which is in the deck: replace its visual, or add a separate card.`,
     english: "No printed French text found for this card: the text is in English. You can edit it.",
     failed: "The card text could not be read. You can write it yourself.",
     proposed: "No French text was printed for this card: here is a suggested translation to check.",
@@ -151,6 +153,8 @@ export const incubatorEn: IncubatorTexts = {
       "I am not sure which edition is in your picture: here is the closest one. You can pick another in “Official artworks”.",
     moved: "This card is no longer at its place in the deck: the visual is kept in your cards.",
     apply: "Put in the deck",
+    replace: "Replace the visual",
+    all: "All copies",
     cancel: "Create another card",
   },
   editor: {
@@ -289,6 +293,7 @@ export const incubatorEn: IncubatorTexts = {
   double: "Two faces",
   hint: "The image is centred and cropped to card size. It stays on this device.",
   addToDeck: "Add to the deck",
+  addOwn: "Add a custom card",
   keep: "Keep without adding",
   added: (quantity, name) => `${quantity} × ${name} in the deck.`,
   kept: (name) => `${name} is in your cards.`,
@@ -296,8 +301,7 @@ export const incubatorEn: IncubatorTexts = {
   mine: "Your cards",
   count: (cards) => plural(cards, "card", "cards"),
   empty: "No card of your own yet.",
-  add: "Add",
-  addNamed: (name) => `Add ${name} to the deck`,
+  addNamed: (name) => `Add to the deck: ${name}`,
   remove: (name) => `Delete ${name} from your cards`,
   removeConfirm: (name) => `Delete “${name}”? Decks that use it will lose its image.`,
   arts: {
@@ -328,6 +332,7 @@ export const incubatorEn: IncubatorTexts = {
   errors: {
     name: "Give the card a name.",
     unknown: "No card has this name. Check the spelling.",
+    several: "No card has exactly this name: choose yours from the list.",
     photo:
       "I could not recognise the name of this card. Type it, then “Use it”: the picture will help find the right edition.",
     network: "Scryfall is not answering. Try again in a moment.",

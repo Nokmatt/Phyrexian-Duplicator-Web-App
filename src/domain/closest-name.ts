@@ -44,3 +44,32 @@ export function closestNames(read: string, names: readonly string[], count: numb
     .slice(0, count)
     .map(({ name }) => name);
 }
+
+const bare = (text: string) => plain(text).replaceAll(" ", "");
+/** Deux écritures du même nom : « lance rage », « Lance-Rage » et « lancerage ». */
+export const isSameName = (one: string, other: string) =>
+  bare(one) !== "" && bare(one) === bare(other);
+
+const spaced = (text: string) =>
+  nameWords(plain(text.replace(/[^\p{L}\p{M}\p{N}]+/gu, " "))).join(" ");
+
+/** Les mots d'un nom écrit à la main, sans tirets ni ponctuation. */
+export const nameWords = (text: string): string[] => text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/** Du plus proche au plus lointain : le même nom, puis ceux qui commencent ainsi, puis les autres. */
+export function rankByName<T extends { names: readonly string[] }>(
+  typed: string,
+  cards: readonly T[],
+): T[] {
+  const wanted = bare(typed);
+  const start = spaced(typed);
+  const rank = (name: string) => {
+    const own = bare(name);
+    if (own === wanted) return 0;
+    if (spaced(name).startsWith(start)) return 1;
+    if (own.startsWith(wanted)) return 2;
+    return own.includes(wanted) ? 3 : 4 + changes(wanted, own, wanted.length) / 100;
+  };
+  const best = ({ names }: T) => Math.min(...names.map(rank));
+  return cards.toSorted((one, other) => best(one) - best(other));
+}

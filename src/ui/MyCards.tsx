@@ -124,7 +124,7 @@ export function MyCards({ creations, unavailable, shownUrl, onAdd, onEdit, onRem
                   type="button"
                 >
                   <ActionIcon action="prepare" />
-                  {texts.add}
+                  {texts.addToDeck}
                 </button>
                 <button
                   aria-label={t.downloadNamed(creation.name)}

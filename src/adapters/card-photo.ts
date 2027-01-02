@@ -2,6 +2,7 @@ import * as v from "valibot";
 import type { Card } from "../domain/card.ts";
 import { closestNames } from "../domain/closest-name.ts";
 import { distance, SIGNATURE, SURE_DISTANCE, signatureOf } from "../domain/likeness.ts";
+import { nearestName } from "./card-search.ts";
 import { listPrintings, type PrintingOptions } from "./printings.ts";
 import { BARE, isBare } from "./read-name.ts";
 import { findCards, type LookupOptions } from "./scryfall.ts";
@@ -104,19 +105,6 @@ async function straightCard(image: Blob): Promise<Blob | null> {
   bitmap.close();
   const isFramed = Math.abs(width / height / CARD_RATIO - 1) < 0.03;
   return isFramed ? null : flatten(image);
-}
-
-const Named = v.object({ name: v.pipe(v.string(), v.minLength(1)) });
-/** Un nom lu de travers : Scryfall retrouve la carte la plus proche, ou dit qu'il hésite. */
-async function nearestName(name: string, options: LookupOptions): Promise<string | null> {
-  const url = `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(name)}`;
-  const response = await (options.fetch ?? fetch)(
-    url,
-    options.signal ? { signal: options.signal } : {},
-  );
-  if (!response.ok) return null;
-  const parsed = v.safeParse(Named, await response.json());
-  return parsed.success ? parsed.output.name : null;
 }
 
 const Catalog = v.object({ data: v.array(v.string()) });

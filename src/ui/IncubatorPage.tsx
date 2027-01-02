@@ -2,29 +2,34 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, useCallback, useEffect, useRef, useState } from "react";
 import { findByName, recogniseCard } from "../adapters/card-photo.ts";
 import { type CardNotice, readCardWork } from "../adapters/card-scene.ts";
+import { type NamedCard, searchCards } from "../adapters/card-search.ts";
 import { type Arts, importCreations, readArts } from "../adapters/creations.ts";
 import { useCreationsStore, useShownUrl } from "../app/creations-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { type RemakeRequest, useWorkshopStore } from "../app/workshop-store.ts";
 import type { Card } from "../domain/card.ts";
 import { cardGroup } from "../domain/card-type.ts";
+import { isSameName } from "../domain/closest-name.ts";
 import { cardOfCopy } from "../domain/copies.ts";
 import {
+  applyRemade,
   type Creation,
   type CreationType,
   isCreation,
+  isInvented,
   isWritableName,
-  remakeFace,
 } from "../domain/creation.ts";
 import { faceOrigin } from "../domain/faces.ts";
 import { parseQuantity } from "../domain/quantity.ts";
 import { EMPTY_SCENE, SCENE_LIMITS, type Scene } from "../domain/scene.ts";
 import { useIncubatorTexts } from "../i18n/incubator.ts";
+import { CardSearch } from "./CardSearch.tsx";
 import { ImageForm } from "./ImageForm.tsx";
 import styles from "./IncubatorPage.module.css";
 import { ActionIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
 import { MyCards } from "./MyCards.tsx";
+import type { Place, Target } from "./SaveBar.tsx";
 import { SceneForm } from "./SceneForm.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 import { Toggle } from "./Toggle.tsx";
@@ -38,6 +43,7 @@ type Reason =
   | "file"
   | "card"
   | "unknown"
+  | "several"
   | "photo"
   | "network";
 type Message =
@@ -46,11 +52,11 @@ type Message =
   | { kind: "kept"; name: string; moved?: boolean }
   | null;
 
-/** Range une carte, et l'ajoute au deck si une quantité est donnée. Faux : il reste à corriger. */
+/** Range une carte, et la met dans le deck si c'est demandé. Faux : il reste à corriger. */
 export type SaveCard = (card: {
   name: string;
   typeLine: string;
-  quantity: string | null;
+  place: Place;
   /** Absent : il manque une image. */
   render: (() => Promise<{ images: Blob[]; scene?: Scene; back?: Scene; arts?: Arts }>) | null;
 }) => Promise<boolean>;
@@ -58,7 +64,7 @@ export type SaveCard = (card: {
 export function IncubatorPage() {
   const texts = useIncubatorTexts();
   const { creations, unavailable, load, add, remove } = useCreationsStore();
-  const { loadProject, addCreation } = useDeckStore();
+  const { loadProject, addCreation, entries } = useDeckStore();
   const shownUrl = useShownUrl();
   const [mode, setMode] = useState<"draw" | "image">("draw");
   const [message, setMessage] = useState<Message>(null);
@@ -147,27 +153,57 @@ export function IncubatorPage() {
   };
 
   /** Faux si la liste a changé : la ligne porte une autre carte. */
-  const putBack = async (creation: Creation, { line, name, copy, face, card }: RemakeRequest) => {
+  const putBack = async (
+    creation: Creation,
+    { line, name, copy, face, card }: RemakeRequest,
+    isAll: boolean,
+  ) => {
     await loadProject();
     const { entries, chooseCard, chooseCopyCard, replaceMissing } = useDeckStore.getState();
     if (!card) return replaceMissing(line, name, creation);
     const entry = entries.find((each) => each.line.line === line && each.line.name === name);
     if (!entry?.card) return false;
     const count = Math.max(entry.line.quantity, 1);
-    const copies = copy === null ? Array.from({ length: count }, (_, index) => index) : [copy];
-    const isShared = copy === null && !entry.copyChoices;
-    if (isShared) chooseCard(line, remakeFace(entry.card, creation, face));
+    const every = Array.from({ length: count }, (_, index) => index);
+    const copies = copy !== null ? [copy] : isAll ? every : every.slice(-1);
+    const isShared = copies.length === count && !entry.copyChoices;
+    // Le verso dessiné avec le recto vient aussi.
+    const isWhole = request === null;
+    if (isShared) chooseCard(line, applyRemade(entry.card, { creation, face }, isWhole));
     else
       for (const index of copies) {
         const card = cardOfCopy(entry, index);
-        if (card) chooseCopyCard(line, index, remakeFace(card, creation, face));
+        if (card) chooseCopyCard(line, index, applyRemade(card, { creation, face }, isWhole));
       }
     return true;
   };
 
   useEffect(() => {
     void load();
-  }, [load]);
+    // Le deck en cours dit si cette carte y est déjà.
+    void loadProject();
+  }, [load, loadProject]);
+
+  /** La carte du deck que celle-ci refait : même carte, ou même nom. */
+  const twinOf = (name: string): RemakeRequest | null => {
+    const entry = entries.find(
+      ({ card }) =>
+        card &&
+        !isInvented(card) &&
+        (edited.of ? card.oracleId === edited.of.oracleId : isSameName(card.name, name)),
+    );
+    if (!entry?.card) return null;
+    const { line, card } = entry;
+    return { line: line.line, name: line.name, copy: null, face: edited.of?.face ?? 0, card };
+  };
+  const targetOf = (name: string): Target => {
+    const target = request ?? twinOf(name);
+    if (!target) return null;
+    if (!target.card) return "missing";
+    const { line, copy } = target;
+    const entry = entries.find((each) => each.line.line === line);
+    return copy === null ? (entry?.line.quantity ?? 1) : 1;
+  };
 
   const putInDeck = async (creation: Creation, count: number) => {
     // Après un rechargement, le deck en cours est encore dans le stockage.
@@ -177,18 +213,18 @@ export function IncubatorPage() {
     setMessage({ kind: "added", name: creation.name, quantity: count });
   };
 
-  const save: SaveCard = async ({ name, typeLine, quantity, render }) => {
+  const save: SaveCard = async ({ name, typeLine, place, render }) => {
     if (isBusy) return false;
     const fail = (reason: Reason) => {
       setMessage({ kind: "error", reason });
       return false;
     };
     const written = name.trim().replace(/\s+/g, " ");
-    const count = quantity === null ? null : parseQuantity(quantity);
+    const count = place.kind === "add" ? parseQuantity(place.quantity) : null;
     if (!written) return fail("name");
     if (!isWritableName(written)) return fail("nameFormat");
     if (!render) return fail("image");
-    if (quantity !== null && !count) return fail("quantity");
+    if (place.kind === "add" && !count) return fail("quantity");
     setBusy(true);
     try {
       const { images, scene, back, arts } = await render();
@@ -207,13 +243,18 @@ export function IncubatorPage() {
       );
       // La carte suivante repart de rien.
       forget();
-      if (request && quantity !== null) {
+      const target = place.kind === "replace" ? (request ?? twinOf(written)) : null;
+      if (target) {
         useWorkshopStore.setState({ request: null });
         setNotice(null);
-        if (await putBack(creation, request)) void router.navigate({ to: "/" });
+        if (await putBack(creation, target, place.kind !== "replace" || place.isAll))
+          void router.navigate({ to: "/" });
         else setMessage({ kind: "kept", name: creation.name, moved: true });
-      } else if (count) await putInDeck(creation, count);
-      else setMessage({ kind: "kept", name: creation.name });
+      } else if (count) {
+        if (request) useWorkshopStore.setState({ request: null });
+        setNotice(null);
+        await putInDeck(creation, count);
+      } else setMessage({ kind: "kept", name: creation.name });
       return true;
     } catch {
       return fail("storage");
@@ -257,12 +298,26 @@ export function IncubatorPage() {
   };
 
   const [wanted, setWanted] = useState("");
+  /** Aucune carte ne porte ce nom : celles qui y ressemblent. */
+  const [proposed, setProposed] = useState<readonly NamedCard[]>([]);
   const [isEnglish, setEnglish] = useState(false);
   /** L'image d'une carte dont le nom manque encore. */
   const [photo, setPhoto] = useState<File | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const search = useRef<AbortController | null>(null);
   useEffect(() => () => search.current?.abort(), []);
+
+  /** La carte qui porte ce nom, à un tiret ou une majuscule près. Sinon, celles qui y ressemblent. */
+  const findWritten = async (name: string, signal: AbortSignal) => {
+    const exact = await findByName(name, { signal });
+    if (exact) return exact;
+    const close = await searchCards(name, { signal, isDeep: true });
+    const same = close.find(({ names }) => names.some((each) => isSameName(each, name)));
+    const only = same ?? (close.length === 1 ? close[0] : undefined);
+    if (only) return findByName(only.card.name, { signal });
+    setProposed(close);
+    return close.length > 0 ? "several" : null;
+  };
 
   /** Une carte qui existe, sans passer par un deck : son texte et son illustration servent de départ. */
   const startFrom = async (names: string[], image: File | null) => {
@@ -273,6 +328,7 @@ export function IncubatorPage() {
     const { signal } = controller;
     setMessage(null);
     setNotice(null);
+    setProposed([]);
     setReading(true);
     try {
       const onStep = (next: typeof step, progress: number) => {
@@ -282,7 +338,8 @@ export function IncubatorPage() {
       // L'image dit de quelle carte et de quelle édition il s'agit : son cadre et son illustration.
       const match = image
         ? await recogniseCard(image, names, { signal, onStep })
-        : await findByName(names[0] ?? "", { signal });
+        : await findWritten(names[0] ?? "", signal);
+      if (match === "several") return setMessage({ kind: "error", reason: match });
       if (!match) {
         setPhoto(image);
         return setMessage({ kind: "error", reason: image ? "photo" : "unknown" });
@@ -327,7 +384,7 @@ export function IncubatorPage() {
       </p>
     </>
   );
-  const form = { isBusy, onSave: save, onFileError };
+  const form = { isBusy, onSave: save, onFileError, targetOf };
   const steps = {
     reading: texts.remake.reading,
     naming: texts.from.naming,
@@ -397,17 +454,15 @@ export function IncubatorPage() {
             void startFrom(name ? [name] : [], photo);
           }}
         >
-          <label>
-            <span>{texts.from.label}</span>
-            <input
-              autoComplete="off"
-              maxLength={200}
-              onChange={(event) => setWanted(event.target.value)}
-              placeholder={texts.from.placeholder}
-              spellCheck={false}
-              value={wanted}
-            />
-          </label>
+          <CardSearch
+            onChange={setWanted}
+            onChoose={({ card, name }) => {
+              setWanted(name);
+              void startFrom([card.name], photo);
+            }}
+            proposed={proposed}
+            value={wanted}
+          />
           <button disabled={isReading} type="submit">
             <ActionIcon action="open" />
             {texts.from.start}
@@ -459,7 +514,6 @@ export function IncubatorPage() {
           source={request?.card ?? edited.source ?? null}
           sourceFace={request?.face ?? 0}
           oneFace={Boolean(request?.card)}
-          target={request?.name}
         >
           {outcome}
         </SceneForm>

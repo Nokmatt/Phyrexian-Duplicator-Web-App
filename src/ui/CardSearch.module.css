@@ -1,0 +1,55 @@
+.search {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Par-dessus l'éditeur : la liste ne déplace rien. */
+.list {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 0.25rem);
+  box-sizing: border-box;
+  width: 100%;
+  max-height: min(24rem, 60dvh);
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 45%);
+}
+
+.list[hidden] {
+  display: none;
+}
+
+.option {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: 0.25rem var(--space-2);
+  border-radius: var(--radius);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.option img {
+  flex: none;
+  border-radius: 3px;
+}
+
+.option span {
+  color: inherit;
+}
+
+.option small {
+  display: block;
+  color: var(--text-muted);
+}
+
+.option:hover,
+.option[aria-selected="true"] {
+  background: var(--hover);
+}

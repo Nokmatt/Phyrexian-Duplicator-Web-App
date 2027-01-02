@@ -4,7 +4,7 @@ export type IncubatorTexts = {
   newCard: string;
   modes: { draw: string; image: string };
   from: Record<
-    "label" | "placeholder" | "start" | "english" | "photo" | "naming" | "comparing",
+    "label" | "placeholder" | "found" | "start" | "english" | "photo" | "naming" | "comparing",
     string
   >;
   straighten: Record<
@@ -121,7 +121,16 @@ export type IncubatorTexts = {
   };
   edit: (name: string) => string;
   remake: Record<
-    "reading" | "english" | "proposed" | "failed" | "noMatch" | "moved" | "apply" | "cancel",
+    | "reading"
+    | "english"
+    | "proposed"
+    | "failed"
+    | "noMatch"
+    | "moved"
+    | "apply"
+    | "replace"
+    | "all"
+    | "cancel",
     string
   > & {
     target: (name: string) => string;
@@ -257,6 +266,7 @@ export type IncubatorTexts = {
   double: string;
   hint: string;
   addToDeck: string;
+  addOwn: string;
   keep: string;
   added: (quantity: number, name: string) => string;
   kept: (name: string) => string;
@@ -264,7 +274,6 @@ export type IncubatorTexts = {
   mine: string;
   count: (cards: number) => string;
   empty: string;
-  add: string;
   addNamed: (name: string) => string;
   remove: (name: string) => string;
   removeConfirm: (name: string) => string;
@@ -302,6 +311,7 @@ export type IncubatorTexts = {
     | "file"
     | "card"
     | "unknown"
+    | "several"
     | "photo"
     | "network",
     string
@@ -438,6 +448,7 @@ export const incubatorFr: IncubatorTexts = {
   from: {
     label: "Partir d'une carte existante",
     placeholder: "Nom français ou anglais",
+    found: "Cartes trouvées",
     start: "Reprendre",
     english: "Texte anglais",
     photo: "Reconnaître une image",
@@ -450,7 +461,8 @@ export const incubatorFr: IncubatorTexts = {
   remake: {
     reading: "Lecture du texte de la carte…",
     missing: (name: string) => `Ta carte prendra la place de ${name} dans le deck.`,
-    target: (name: string) => `Ce visuel remplacera celui de ${name} dans le deck.`,
+    target: (name: string) =>
+      `Tu refais ${name}, qui est dans le deck : remplace son visuel, ou ajoute une carte à part.`,
     english:
       "Aucun texte français imprimé trouvé pour cette carte : le texte est en anglais. Tu peux le modifier.",
     failed: "Le texte de la carte n'a pas pu être lu. Tu peux l'écrire toi-même.",
@@ -460,6 +472,8 @@ export const incubatorFr: IncubatorTexts = {
       "Je ne suis pas sûr de l'édition de ton image : voici la plus proche. Tu peux en choisir une autre dans « Illustrations officielles ».",
     moved: "Cette carte n'est plus à sa place dans le deck : le visuel est gardé dans tes cartes.",
     apply: "Mettre dans le deck",
+    replace: "Remplacer le visuel",
+    all: "Tous les exemplaires",
     cancel: "Créer une autre carte",
   },
   editor: {
@@ -598,6 +612,7 @@ export const incubatorFr: IncubatorTexts = {
   double: "Deux faces",
   hint: "L'image est centrée et coupée au format d'une carte. Elle reste sur cet appareil.",
   addToDeck: "Ajouter au deck",
+  addOwn: "Ajouter une carte personnalisée",
   keep: "Garder sans l'ajouter",
   added: (quantity: number, name: string) => `${quantity} × ${name} dans le deck.`,
   kept: (name: string) => `${name} est dans tes cartes.`,
@@ -605,8 +620,7 @@ export const incubatorFr: IncubatorTexts = {
   mine: "Tes cartes",
   count: (cards: number) => plural(cards, "carte", "cartes"),
   empty: "Aucune carte à toi pour l'instant.",
-  add: "Ajouter",
-  addNamed: (name: string) => `Ajouter ${name} au deck`,
+  addNamed: (name: string) => `Ajouter au deck : ${name}`,
   remove: (name: string) => `Supprimer ${name} de tes cartes`,
   removeConfirm: (name: string) =>
     `Supprimer « ${name} » ? Les decks qui l'utilisent n'auront plus son image.`,
@@ -638,6 +652,7 @@ export const incubatorFr: IncubatorTexts = {
   errors: {
     name: "Donne un nom à la carte.",
     unknown: "Aucune carte ne porte ce nom. Vérifie l'orthographe.",
+    several: "Aucune carte ne porte exactement ce nom : choisis la tienne dans la liste.",
     photo:
       "Je n'ai pas reconnu le nom de cette carte. Écris-le, puis « Reprendre » : l'image servira à retrouver la bonne édition.",
     network: "Scryfall ne répond pas. Réessaie dans un instant.",

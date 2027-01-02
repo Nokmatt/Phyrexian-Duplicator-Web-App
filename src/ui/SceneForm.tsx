@@ -52,7 +52,7 @@ import { LargeView } from "./LargeView.tsx";
 import { LayerList } from "./LayerList.tsx";
 import { usePastedImage } from "./pasted-image.ts";
 import { Range } from "./Range.tsx";
-import { SaveBar } from "./SaveBar.tsx";
+import { type Place, SaveBar, type Target } from "./SaveBar.tsx";
 import { Swatches } from "./Swatches.tsx";
 import { SymbolPicker } from "./SymbolPicker.tsx";
 import { Toggle } from "./Toggle.tsx";
@@ -92,8 +92,8 @@ type Props = {
   sourceFace: OnlyFace;
   /** Une carte du deck se refait face par face. */
   oneFace: boolean;
-  /** La carte du deck à remplacer. */
-  target?: string | undefined;
+  /** Ce que ce visuel peut devenir dans le deck, selon le nom de la carte. */
+  targetOf: (name: string) => Target;
   onSave: SaveCard;
   /** La personne repart d'une carte vide. */
   onEmpty: () => void;
@@ -108,7 +108,7 @@ export function SceneForm({
   source,
   sourceFace,
   oneFace,
-  target,
+  targetOf,
   onSave,
   onEmpty,
   onFileError,
@@ -123,6 +123,7 @@ export function SceneForm({
   const [report, setReport] = useState<PaintReport | null>(null);
   const [failed, setFailed] = useState(false);
   const [quantity, setQuantity] = useState("1");
+  const [isAll, setAll] = useState(true);
   /** L'élément choisi, sur la carte ou dans la liste. */
   const [selected, setSelected] = useState<string | null>(null);
   const controls = useRef<HTMLDivElement>(null);
@@ -320,11 +321,11 @@ export function SceneForm({
     }
   };
 
-  const save = async (toDeck: boolean) => {
+  const save = async (place: Place) => {
     const isSaved = await onSave({
       name: cardName(history.present.scene),
       typeLine: CREATION_TYPES[type],
-      quantity: toDeck ? quantity : null,
+      place,
       render,
     });
     if (!isSaved) return;
@@ -401,6 +402,7 @@ export function SceneForm({
   const models = useCreationsStore((state) => state.creations)?.filter(({ scene }) => scene) ?? [];
   const [model, setModel] = useState("");
 
+  const placement = targetOf(cardName(history.present.scene));
   const dpi = bitmap ? printDpi(artResolution(bitmap, scene)) : null;
   const warnings = [
     ...(readCost(scene.cost) === null ? [t.warnings.cost] : []),
@@ -437,7 +439,7 @@ export function SceneForm({
       onKeyDown={onKeyDown}
       onSubmit={(event) => {
         event.preventDefault();
-        void save(true);
+        void save(placement ? { kind: "replace", isAll } : { kind: "add", quantity });
       }}
     >
       <div className={styles.workbench}>
@@ -896,11 +898,13 @@ export function SceneForm({
       </div>
       <div className={`${styles.fields} ${styles.save}`}>
         <SaveBar
+          isAll={isAll}
           isBusy={isBusy}
-          onKeep={() => void save(false)}
+          onAll={setAll}
+          onPlace={(place) => void save(place)}
           onQuantity={setQuantity}
           quantity={quantity}
-          target={target}
+          target={placement}
         >
           {children}
         </SaveBar>

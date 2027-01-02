@@ -45,7 +45,7 @@ test("58 E1+E2 : recto et verso se dessinent, s'annulent, et entrent dans le dec
   await expect(field(page, "Nom")).toHaveValue("Loup de la lande");
   await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Ajouter au deck", exact: true }).click();
+  await page.getByRole("button", { name: "Ajouter une carte personnalisée" }).click();
   await page.getByRole("link", { name: "Voir le deck" }).click();
   for (const name of ["Garde du bourg", "Loup de la lande"])
     await expect
@@ -66,7 +66,7 @@ test("58 E3 : une carte à deux faces voyage avec le deck, et se reprend entièr
   await field(first, "Nom").fill("Loup de la lande");
   await first.locator(ART).setInputFiles("tests/fixtures/card.jpg");
   await expect(first.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
-  await first.getByRole("button", { name: "Ajouter au deck", exact: true }).click();
+  await first.getByRole("button", { name: "Ajouter une carte personnalisée" }).click();
   await expect(first.getByText("1 × Garde du bourg dans le deck.")).toBeVisible();
   await first.getByRole("link", { name: "Vault" }).click();
   await first.getByRole("button", { name: "Enregistrer le deck" }).click();

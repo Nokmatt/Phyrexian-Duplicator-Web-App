@@ -6,7 +6,7 @@ import { type FaceImage, FaceSlot } from "./FaceSlot.tsx";
 import styles from "./IncubatorPage.module.css";
 import type { SaveCard } from "./IncubatorPage.tsx";
 import { usePastedImage } from "./pasted-image.ts";
-import { SaveBar } from "./SaveBar.tsx";
+import { type Place, SaveBar, type Target } from "./SaveBar.tsx";
 import { Straighten } from "./Straighten.tsx";
 import { Toggle } from "./Toggle.tsx";
 import { TypeSelect } from "./TypeSelect.tsx";
@@ -51,17 +51,21 @@ type Props = {
   isBusy: boolean;
   /** La carte introuvable dont elle prend la place. */
   target?: string | undefined;
+  /** Ce que cette carte peut devenir dans le deck, selon son nom. */
+  targetOf: (name: string) => Target;
   onSave: SaveCard;
   onFileError: (failed: boolean) => void;
   children: ReactNode;
 };
 
 /** Une carte déjà faite ailleurs : une image par face suffit. */
-export function ImageForm({ isBusy, target, onSave, onFileError, children }: Props) {
+export function ImageForm({ isBusy, target, targetOf, onSave, onFileError, children }: Props) {
   const texts = useIncubatorTexts();
   const [name, setName] = useState(target ?? "");
+  const placement = targetOf(name);
   const [type, setType] = useState<CreationType>("creatures");
   const [quantity, setQuantity] = useState("1");
+  const [isAll, setAll] = useState(true);
   const [isDouble, setDouble] = useState(false);
   const front = useFace();
   const back = useFace();
@@ -79,13 +83,13 @@ export function ImageForm({ isBusy, target, onSave, onFileError, children }: Pro
   usePastedImage((image) => {
     if (!tilted) void choose(isDouble && front.image ? back : front)(image);
   });
-  const save = async (toDeck: boolean) => {
+  const save = async (place: Place) => {
     const images = await Promise.all([front.read(), ...(isDouble ? [back.read()] : [])]);
     const blobs = images.flatMap((image) => image ?? []);
     const isSaved = await onSave({
       name,
       typeLine: CREATION_TYPES[type],
-      quantity: toDeck ? quantity : null,
+      place,
       render: blobs.length === images.length ? async () => ({ images: blobs }) : null,
     });
     if (!isSaved) return;
@@ -102,7 +106,7 @@ export function ImageForm({ isBusy, target, onSave, onFileError, children }: Pro
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void save(true);
+        void save(placement ? { kind: "replace", isAll } : { kind: "add", quantity });
       }}
     >
       {turned?.source ? (
@@ -152,11 +156,13 @@ export function ImageForm({ isBusy, target, onSave, onFileError, children }: Pro
         </div>
         <p className={styles.hint}>{texts.hint}</p>
         <SaveBar
+          isAll={isAll}
           isBusy={isBusy}
-          onKeep={() => void save(false)}
+          onAll={setAll}
+          onPlace={(place) => void save(place)}
           onQuantity={setQuantity}
           quantity={quantity}
-          target={target}
+          target={placement}
         >
           {children}
         </SaveBar>
