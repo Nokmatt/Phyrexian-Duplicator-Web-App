@@ -10,16 +10,16 @@ Pour comparer une version plus grande, sélectionner des fichiers autorisés de 
 
 Les vérifications portent sur les métadonnées et les liens publics. Une vignette de galerie ne garantit ni la résolution finale, ni le droit d’utiliser l’image, ni une correspondance exacte avec la variante. Ce relevé ne mesure pas tout le catalogue.
 
-| Tirage | Scryfall | Galerie MTGPics |
-| --- | --- | --- |
-| [Mage d’écho ROE 64](https://www.mtgpics.com/card?ref=roe064) | art_crop | vignette d’illustration |
-| [Ezio ACR 25](https://www.mtgpics.com/card?ref=acr025) | art_crop | illustration annoncée absente |
-| [Adéwalé ACR 136](https://www.mtgpics.com/card?ref=acr136) | art_crop | illustration annoncée absente |
-| [AFR 1](https://www.mtgpics.com/card?ref=afr001) | art_crop | vignette d’illustration |
-| [ELD 1](https://www.mtgpics.com/card?ref=eld001) | art_crop | plusieurs vignettes |
-| [M21 1](https://www.mtgpics.com/card?ref=m21001) | art_crop | renvoi à une autre édition |
-| [LCI 50](https://www.mtgpics.com/card?ref=lci050) | art_crop | vignette d’illustration |
-| [Gollum HOB 71](https://api.scryfall.com/cards/hob/71) | art_crop | non vérifié |
+| Tirage                                                        | Scryfall | Galerie MTGPics               |
+| ------------------------------------------------------------- | -------- | ----------------------------- |
+| [Mage d’écho ROE 64](https://www.mtgpics.com/card?ref=roe064) | art_crop | vignette d’illustration       |
+| [Ezio ACR 25](https://www.mtgpics.com/card?ref=acr025)        | art_crop | illustration annoncée absente |
+| [Adéwalé ACR 136](https://www.mtgpics.com/card?ref=acr136)    | art_crop | illustration annoncée absente |
+| [AFR 1](https://www.mtgpics.com/card?ref=afr001)              | art_crop | vignette d’illustration       |
+| [ELD 1](https://www.mtgpics.com/card?ref=eld001)              | art_crop | plusieurs vignettes           |
+| [M21 1](https://www.mtgpics.com/card?ref=m21001)              | art_crop | renvoi à une autre édition    |
+| [LCI 50](https://www.mtgpics.com/card?ref=lci050)             | art_crop | vignette d’illustration       |
+| [Gollum HOB 71](https://api.scryfall.com/cards/hob/71)        | art_crop | non vérifié                   |
 
 ## Choix des sources
 
