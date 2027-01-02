@@ -1,7 +1,7 @@
 .preview {
   position: fixed;
   inset: auto;
-  width: min(23rem, 90vw, 62vh);
+  width: min(26.5rem, 90vw, 68vh);
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -13,7 +13,7 @@
 }
 
 .preview[data-wide] {
-  width: min(36rem, 90vw);
+  width: min(41.5rem, 90vw);
   border-radius: var(--radius);
 }
 
