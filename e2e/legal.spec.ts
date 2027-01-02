@@ -37,6 +37,7 @@ for (const [path, title] of pagesFr) {
 for (const [path, title] of pagesEn) {
   test(`page légale anglaise ${path} : titre et bandeau provisoire`, async ({ page }) => {
     await page.goto("/");
+    await page.getByRole("button", { name: "Langue" }).click();
     await page.getByRole("button", { name: "English" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await page.goto(path);
@@ -74,6 +75,7 @@ test("les sept liens du pied de page s'ouvrent au clavier en français", async (
 
 test("les sept liens du pied de page sont présents en anglais", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Langue" }).click();
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   const legalNav = page.getByRole("navigation", { name: "Legal information" });
@@ -109,6 +111,7 @@ test("confidentialité et cookies : decks, langue et thème gardés, et comment 
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Langue" }).click();
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   for (const path of ["/legal/confidentialite", "/legal/cookies"]) {

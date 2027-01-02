@@ -82,6 +82,8 @@ const RawCard = v.object({
   lang: v.string(),
   type_line: v.optional(v.string()),
   oracle_id: v.optional(v.string()),
+  all_parts: v.optional(v.unknown()),
+  oracle_text: v.optional(v.unknown()),
   set_name: v.optional(v.string()),
   layout: v.optional(v.string()),
   full_art: v.optional(v.boolean()),
@@ -97,6 +99,7 @@ const RawCard = v.object({
     v.array(
       v.object({
         name: v.string(),
+        oracle_text: v.optional(v.unknown()),
         type_line: v.optional(v.string()),
         printed_name: v.optional(v.string()),
         flavor_name: v.optional(v.string()),
@@ -222,6 +225,8 @@ const isBetterToken = (name: string, candidate: ValidCard, current: ValidCard): 
 const toPart = (name: string, cost: string | undefined): CardPart =>
   cost !== undefined && MANA_COST_PATTERN.test(cost) ? { name, manaCost: cost } : { name };
 
+// Les règles et liens suivent les faces en mémoire, sans alourdir les sauvegardes.
+export const tokenSources = new WeakMap<Card["faces"], unknown>();
 /** Rend `null` si la carte est mal formée, numérique, sans vraie image, ou avec une image d'un autre site. */
 export function toCard(raw: unknown): ValidCard | null {
   const parsed = v.safeParse(RawCard, raw);
@@ -289,6 +294,12 @@ export function toCard(raw: unknown): ValidCard | null {
     // Quelques tirages français portent le nom entier sur chaque face.
     ...names.filter((faceName) => faceName.includes(" // ")),
   ];
+  tokenSources.set(faces, {
+    name,
+    all_parts: parsed.output.all_parts,
+    oracle_text: parsed.output.oracle_text,
+    card_faces: card_faces?.map(({ oracle_text }) => ({ oracle_text })),
+  });
   return faces.length > 0
     ? {
         card: {

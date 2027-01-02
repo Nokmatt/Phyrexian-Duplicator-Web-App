@@ -104,6 +104,17 @@ test("58 E4 : un planeswalker a une loyauté, et ses capacités un écusson", as
   await field(page, "Texte de règles").fill("+1 : piochez.\n-2 : défaussez.\n-7 : gagnez.");
   await expect.poll(pixels).not.toBe(before);
   await expect(page.getByRole("list", { name: "À vérifier" })).toHaveCount(0);
+  const badge = page.getByRole("button", { name: "Symbole spécial 2", exact: true });
+  await badge.click();
+  const x = page.getByRole("slider", { name: "Position horizontale", exact: true });
+  const first = await pixels();
+  await x.fill("230");
+  await expect.poll(pixels).not.toBe(first);
+  await page.getByRole("button", { name: "Symbole spécial 1", exact: true }).click();
+  await expect(x).toHaveValue("0");
+  await badge.click();
+  await expect(x).toHaveValue("230");
+  await badge.click();
 
   await page.getByRole("button", { name: "Ajouter un verso" }).click();
   for (const width of [320, 1280]) {

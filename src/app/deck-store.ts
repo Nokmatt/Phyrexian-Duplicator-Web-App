@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { findInfo, lacksInfo } from "../adapters/card-info.ts";
 import { DeckLinkError, type DeckLinkReason, readDeckLink } from "../adapters/deck-links.ts";
-import { findDeckTokens } from "../adapters/deck-tokens.ts";
+
 import { forgetImageSizes } from "../adapters/image-size.ts";
 import { projectStore } from "../adapters/project-store.ts";
 import { type CardRequest, findCards, type SearchStep } from "../adapters/scryfall.ts";
@@ -100,9 +100,9 @@ type DeckState = {
   setLink: (link: string) => void;
   /** Lit le deck de ce lien, l'écrit dans la liste et la prépare. Faux : la liste n'a pas changé. */
   readLink: (link: DeckLink) => Promise<boolean>;
-  prepare: (text: string) => Promise<void>;
+  prepare: (text: string, discover?: boolean) => Promise<void>;
   /** Ajoute à la liste les jetons que créent les cartes du deck, puis la prépare. */
-  addTokens: () => Promise<void>;
+  addTokens: (automatic?: boolean) => Promise<void>;
   setPrintChoice: (group: PrintGroup, print: boolean) => void;
   setQuantity: (line: number, quantity: number) => void;
   /** Pour tous les exemplaires de la ligne. */
@@ -454,7 +454,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     void useDeckStore.getState().prepare(list);
     return true;
   },
-  prepare: async (text): Promise<void> => {
+  prepare: async (text, discover = true): Promise<void> => {
     // Un lien collé dans la liste passe dans son champ.
     const link = parseDeckLink(text);
     if (link) {
@@ -529,6 +529,13 @@ export const useDeckStore = create<DeckState>((set) => ({
       set({ status: "ready", entries });
       scheduleSave();
       printingsQueue.startDeck(entries.map(cardToSearch), takeBetterPrinting);
+      if (
+        discover &&
+        wanted.some((line) => line.section !== "tokens" && line.section !== "maybeboard") &&
+        useDeckStore.getState().text === text &&
+        entries.some((e) => e.card && !isInvented(e.card))
+      )
+        await useDeckStore.getState().addTokens(true);
     } catch {
       // Les cartes gardées restent affichées ; seules les lignes nouvelles ont échoué.
       if (!signal.aborted) set({ status: "error" });
@@ -548,7 +555,7 @@ export const useDeckStore = create<DeckState>((set) => ({
     void prepare(list);
     return true;
   },
-  addTokens: async () => {
+  addTokens: async (automatic = false) => {
     stopReading();
     current = new AbortController();
     const { signal } = current;
@@ -561,6 +568,8 @@ export const useDeckStore = create<DeckState>((set) => ({
             ? [card]
             : [],
         );
+      const { findDeckTokens } = await import("../adapters/deck-tokens.ts");
+      if (signal.aborted) return;
       const tokens = await findDeckTokens(sources, {
         signal,
         onProgress: (value) => {
@@ -569,15 +578,27 @@ export const useDeckStore = create<DeckState>((set) => ({
       });
       if (signal.aborted) return;
       const { text, entries, prepare } = useDeckStore.getState();
+      if (text !== useDeckStore.getState().preparedText) {
+        set({ tokenSearch: null });
+        return;
+      }
       const missing = missingTokens(tokens, entries);
       if (missing.length > 0) {
         for (const token of missing) unchosenTokens.add(editionKey(token));
         const list = appendTokens(text, missing);
         set({ text: list });
-        const prepared = prepare(list);
+        const choices = useDeckStore.getState().printChoices;
+        const prepared = prepare(list, false);
+        set({
+          printChoices: {
+            ...choices,
+            tokens: choices.tokens || !entries.some(({ line }) => line.section === "tokens"),
+          },
+        });
         set({ tokenSearch: { added: missing.length } });
         await prepared;
-      } else set({ tokenSearch: { added: 0 } });
+        if (useDeckStore.getState().preparedText !== list) return;
+      } else set({ tokenSearch: automatic ? null : { added: 0 } });
       if (useDeckStore.getState().status !== "ready") return;
       set((state) => ({ entries: withMakers(state.entries, tokens) }));
       scheduleSave();

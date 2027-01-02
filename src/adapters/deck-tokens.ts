@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import type { Card } from "../domain/card.ts";
 import type { DeckToken } from "../domain/deck-tokens.ts";
-import { createClient, type LookupOptions, toCard } from "./scryfall.ts";
+import { createClient, type LookupOptions, toCard, tokenSources } from "./scryfall.ts";
 
 const COLLECTION = "https://api.scryfall.com/cards/collection";
 /** Le plus grand groupe que Scryfall accepte. */
@@ -42,6 +42,10 @@ const isToken = (raw: unknown) => {
 /** Les cartes d'aide que Scryfall oublie parfois de lier, reconnues au texte anglais. */
 const HELPERS: ReadonlyArray<[RegExp, string]> = [
   [/\bbecomes? the monarch\b/, "The Monarch"],
+  ...["Dungeon of the Mad Mage", "Lost Mine of Phandelver", "Tomb of Annihilation"].map(
+    (name): [RegExp, string] => [/\bventure into the dungeon\b/i, name],
+  ),
+  [/\b(?:take|takes) the initiative\b|\bventure into undercity\b/i, "Undercity"],
   [/^Foretell\b/m, "Foretell"],
 ];
 const Rules = v.object({
@@ -85,13 +89,21 @@ export async function findDeckTokens(
     return found;
   };
 
-  const wanted = new Map(
-    cards.map(({ oracleId, name }) => [
-      oracleId ?? name,
-      oracleId ? { oracle_id: oracleId } : { name: name.split(" // ")[0] ?? name },
-    ]),
+  const cached = new Map(
+    cards.map((card) => [card.oracleId ?? card.name, tokenSources.get(card.faces)]),
   );
-  const sources = await read([...wanted.values()], 0, 0.7);
+  const wanted = new Map(
+    cards
+      .filter((card) => !cached.get(card.oracleId ?? card.name))
+      .map(({ oracleId, name }) => [
+        oracleId ?? name,
+        oracleId ? { oracle_id: oracleId } : { name: name.split(" // ")[0] ?? name },
+      ]),
+  );
+  const sources = [
+    ...[...cached.values()].filter(Boolean),
+    ...(await read([...wanted.values()], 0, 0.7)),
+  ];
   /** Pour chaque tirage ou nom de jeton demandé, les cartes qui le créent. */
   const makers = new Map<string, Set<string>>();
   const note = (token: string, maker: string) =>
@@ -104,14 +116,20 @@ export async function findDeckTokens(
   }
   const ids = [...makers.keys()];
   const linked = new Set(sources.flatMap(linkedNames));
-  const forgotten = HELPERS.filter(
-    ([rule, name]) => !linked.has(name) && sources.some((raw) => rule.test(rulesText(raw))),
-  );
-  for (const [rule, name] of HELPERS)
-    for (const raw of sources) if (rule.test(rulesText(raw))) note(name, v.parse(Named, raw).name);
+  const names = new Set<string>();
+  for (const raw of sources) {
+    const rules = rulesText(raw);
+    const maker = v.safeParse(Named, raw);
+    if (!maker.success) continue;
+    for (const [rule, name] of HELPERS) {
+      if (!rule.test(rules)) continue;
+      note(name, maker.output.name);
+      if (!linked.has(name)) names.add(name);
+    }
+  }
   const tokens = new Map<string, DeckToken>();
   for (const raw of await read(
-    [...ids.map((id) => ({ id })), ...forgotten.map(([, name]) => ({ name }))],
+    [...ids.map((id) => ({ id })), ...[...names].map((name) => ({ name }))],
     0.7,
     1,
   )) {

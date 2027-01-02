@@ -112,6 +112,25 @@
   opacity: 0.5;
 }
 
+.more {
+  font-size: var(--text-small);
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.more summary {
+  cursor: pointer;
+}
+.more a,
+.more label,
+.more input {
+  display: block;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-block: var(--space-2);
+}
+.arts li {
+  min-width: 0;
+}
 .origin {
   color: var(--text-muted);
   font-size: var(--text-small);

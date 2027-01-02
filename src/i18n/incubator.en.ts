@@ -52,6 +52,7 @@ export const incubatorEn: IncubatorTexts = {
       colorDot: "Color indicator",
       typeBar: "Type bar",
       textBox: "Text background",
+      badge: "Special symbol",
       statsBox: "Power box",
       name: "Name",
       cost: "Mana cost",
@@ -379,6 +380,11 @@ export const incubatorEn: IncubatorTexts = {
   arts: {
     title: (name) => `Artworks of ${name}`,
     loading: "Searching for artworks",
+    sources: "More sources and printings",
+    compare:
+      "Compare with authorised files of this same artwork, without text or frames. The highest pixel count wins.",
+    local: "Local file",
+    best: (source, width, height) => `Use · ${source} · ${width} × ${height} px`,
     count: (count) => `${count} ${count === 1 ? "artwork" : "artworks"}`,
     none: "Scryfall has no artwork of this card.",
     search: "Artist or set",

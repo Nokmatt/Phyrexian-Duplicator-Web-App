@@ -36,6 +36,7 @@ export type Texts = {
     backHome: string;
     useTheme: { light: string; dark: string };
     unofficial: string;
+    languageMenu: string;
     switchLanguage: string;
     languageFailed: string;
     legalNav: string;
@@ -428,6 +429,7 @@ export const fr = {
     useTheme: { light: "Passer en mode clair", dark: "Passer en mode sombre" },
     unofficial:
       "Site de fans non officiel, sans lien avec Wizards of the Coast. Images issues de Scryfall, de Gatherer et du site de Wizards.",
+    languageMenu: "Langue",
     switchLanguage: "English",
     languageFailed: "La langue n'a pas pu être chargée. Réessaie.",
     legalNav: "Informations légales",

@@ -100,6 +100,7 @@ export type IncubatorTexts = {
       | "colorDot"
       | "typeBar"
       | "textBox"
+      | "badge"
       | "statsBox"
       | "name"
       | "cost"
@@ -334,6 +335,10 @@ export type IncubatorTexts = {
     retry: string;
     lost: string;
     unknownArtist: string;
+    sources: string;
+    compare: string;
+    local: string;
+    best: (source: string, width: number, height: number) => string;
     close: string;
   };
   myCards: {
@@ -435,6 +440,7 @@ export const incubatorFr: IncubatorTexts = {
       colorDot: "Pastille de couleur",
       typeBar: "Contour du type",
       textBox: "Fond du texte",
+      badge: "Symbole spécial",
       statsBox: "Contour de la force",
       name: "Nom",
       cost: "Coût de mana",
@@ -772,6 +778,11 @@ export const incubatorFr: IncubatorTexts = {
     retry: "Réessayer",
     lost: "Cette illustration n'est pas arrivée. Réessaie, ou choisis-en une autre.",
     unknownArtist: "Artiste inconnu",
+    sources: "Autres sources et tirages",
+    compare:
+      "Comparer avec vos fichiers autorisés de cette même illustration, sans texte ni cadre. Le plus grand nombre de pixels est retenu.",
+    local: "Fichier local",
+    best: (source, width, height) => `Utiliser · ${source} · ${width} × ${height} px`,
     close: "Fermer",
   },
   myCards: {

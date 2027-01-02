@@ -80,6 +80,23 @@ describe("90 : les illustrations d'une carte", () => {
     expect(searchArts(arts, "autre")).toEqual([]);
   });
 
+  it("regroupe les réimpressions, garde la meilleure et permet de chercher les anciennes", async () => {
+    const { options } = site({
+      data: [
+        raw("1", { image_status: "lowres", set: "new" }),
+        raw("2", { illustration_id: "art-1", set: "old" }),
+      ],
+    });
+    const arts = await listCardArts(card(), 0, options);
+    expect(arts).toHaveLength(1);
+    expect(arts[0]?.url).toBe(crop("2").art_crop);
+    expect(searchArts(arts, "new")).toHaveLength(1);
+    expect(searchArts(arts, "old")).toHaveLength(1);
+    expect(arts[0]?.alternate).toEqual([crop("1").art_crop]);
+  });
+  it("ne prend jamais un recto pour un verso absent", async () => {
+    expect(await listCardArts(card(), 1, site({ data: [raw("1")] }).options)).toEqual([]);
+  });
   it("prend la face demandée, et retrouve une carte par son nom", async () => {
     const faces = [
       { illustration_id: "recto", artist: "A", image_uris: crop("r") },

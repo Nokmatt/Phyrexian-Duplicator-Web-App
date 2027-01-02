@@ -30,6 +30,7 @@ function toArt(raw: unknown, index: OnlyFace): CardArt[] {
   if (!parsed.success) return [];
   const card = parsed.output;
   const face = card.card_faces?.[index];
+  if (index === 1 && !face?.image_uris) return [];
   const url = (face?.image_uris ?? card.image_uris)?.art_crop;
   // Une image provisoire de Scryfall n'est pas une illustration.
   if (!url || card.image_status === "missing" || card.image_status === "placeholder") return [];
@@ -77,9 +78,10 @@ export async function listCardArts(
   if (!oracleId) return [];
   const query = new URLSearchParams({
     q: `oracleid:${oracleId}`,
-    unique: "art",
+    unique: "prints",
     order: "released",
     include_extras: "true",
+    include_variations: "true",
   });
   const arts = new Map<string, CardArt>();
   let next: string | undefined = `${API}/search?${query}`;
@@ -87,8 +89,19 @@ export async function listCardArts(
   while (next) {
     const { data, nextPage, total } = await request(next);
     read += data.length;
-    for (const art of data.flatMap((raw) => toArt(raw, face)))
-      if (!arts.has(art.id)) arts.set(art.id, art);
+    for (const art of data.flatMap((raw) => toArt(raw, face))) {
+      const previous = arts.get(art.id);
+      const best = previous && (previous.isSharp || !art.isSharp) ? previous : art;
+      const editions = previous?.editions ?? [];
+      const { set, setName, number } = art;
+      if (!editions.some((e) => e.set === set && e.number === number))
+        editions.push({ set, setName, number });
+      const alternate = previous?.alternate ?? [];
+      const other = best === art ? previous : art;
+      if (other && other.url !== best.url && !alternate.includes(other.url))
+        alternate.push(other.url);
+      arts.set(art.id, { ...best, editions, alternate });
+    }
     onPage?.([...arts.values()], total ? Math.min(1, read / total) : 1);
     next = nextPage?.startsWith(`${API}/search`) ? nextPage : undefined;
   }
@@ -97,10 +110,50 @@ export async function listCardArts(
 
 /** L'image d'une illustration, prête pour l'éditeur. */
 export async function readArtImage(
-  { url }: CardArt,
+  { url, alternate = [] }: CardArt,
   { fetch: send = fetch, signal }: LookupOptions = {},
 ): Promise<Blob> {
-  const response = await send(url, signal ? { signal } : {});
-  if (!response.ok) throw new Error("Illustration indisponible");
-  return response.blob();
+  for (const candidate of [url, ...alternate.slice(0, 2)]) {
+    signal?.throwIfAborted();
+    try {
+      const response = await send(candidate, signal ? { signal } : {});
+      if (response.ok) {
+        const image = await response.blob();
+        if (
+          image.size &&
+          image.size <= 40_000_000 &&
+          /^image\/(?:jpeg|png|webp|avif)$/i.test(image.type)
+        )
+          return image;
+      }
+      if (response.status === 429) break;
+    } catch {
+      signal?.throwIfAborted();
+    }
+  }
+  throw new Error("Illustration indisponible");
+}
+
+/** La fiche publique peut indiquer qu'il n'y a pas d'illustration. Ne jamais en déduire une URL d'image. */
+export function mtgPicsPage(set: string, number: string) {
+  if (!/^[a-z0-9]{3}$/i.test(set) || !/^\d{1,4}$/.test(number)) return "https://www.mtgpics.com/";
+  return `https://www.mtgpics.com/card?ref=${set.toLowerCase()}${number.padStart(3, "0")}`;
+}
+
+/** Le fichier d'origine reste intact. Une seule image décodée à la fois. */
+export async function bestArt(files: readonly Blob[], signal: AbortSignal) {
+  let best: { image: Blob; pixels: number; width: number; height: number } | undefined;
+  for (const image of files) {
+    signal.throwIfAborted();
+    if (image.size > 40_000_000 || !/^image\/(?:jpeg|png|webp|avif)$/i.test(image.type)) continue;
+    const bitmap = await createImageBitmap(image).catch(() => null);
+    if (!bitmap) continue;
+    const { width, height } = bitmap;
+    bitmap.close();
+    const pixels = width * height;
+    if (pixels > 0 && (!best || pixels > best.pixels)) best = { image, pixels, width, height };
+  }
+  signal.throwIfAborted();
+  if (!best) throw new Error("Illustration indisponible");
+  return best;
 }

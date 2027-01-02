@@ -93,9 +93,22 @@
   width: var(--target);
 }
 
-.flag svg {
-  border-radius: 1px;
-  outline: 1px solid var(--rim);
+.languages {
+  inset: 3.6rem 1rem auto auto;
+  margin: 0;
+  background: var(--surface);
+  color: var(--title);
+  border: 1px solid var(--rim);
+  padding: var(--space-2);
+}
+.languages button {
+  display: flex;
+  width: 100%;
+  gap: var(--space-2);
+  justify-content: flex-start;
+}
+.languages button[aria-pressed="true"] {
+  border-color: var(--accent);
 }
 
 .switch svg {
@@ -104,7 +117,7 @@
 }
 
 .flag:hover svg {
-  outline-color: var(--accent);
+  color: var(--accent);
 }
 
 .switch {

@@ -84,6 +84,17 @@ async function readSide(
     else if (look.isExtended && scene.layout !== "column") scene.layout = "extendedArt";
     scene.isBorderless = look.isBorderless;
     scene.isInverted = look.isInverted;
+    if (scene.set === "acr" && scene.isBorderless && scene.layout === "fullArt") {
+      scene.parts = {
+        ...scene.parts,
+        nameBar: { color: "#f3f4f4" },
+        textBox: { color: "#f5f5f5" },
+        statsBox: { color: "#83591b" },
+        typeBar: { color: "#20334e" },
+      };
+      scene.veil = 92;
+      scene.hasCrown = false;
+    }
   }
   return {
     side: { scene, art: details?.art ?? null },

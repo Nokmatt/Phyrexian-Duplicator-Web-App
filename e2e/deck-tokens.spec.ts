@@ -36,7 +36,12 @@ const part = (id: string, component: string, name: string, type_line: string) =>
   name,
   type_line,
 });
+const dungeons = ["Dungeon of the Mad Mage", "Lost Mine of Phandelver", "Tomb of Annihilation"];
 const CARDS = [
+  raw("Dungeon Descent", "afr", "255", { oracle_text: "Venture into the dungeon." }),
+  ...dungeons.map((name, index) =>
+    raw(name, "tafr", String(index + 1), { layout: "dungeon", type_line: "Dungeon" }),
+  ),
   raw("Smothering Tithe", "rna", "22", {
     all_parts: [part("tcmm-48", "token", "Treasure", "Token Artifact — Treasure")],
   }),
@@ -56,7 +61,7 @@ type Identifier = {
   collector_number?: string;
 };
 
-async function prepare(page: Page, list: string) {
+async function prepare(page: Page, list: string, failToken = false) {
   const state = { isDown: false };
   await page.route("https://api.scryfall.com/**", (route) => {
     if (state.isDown) return route.fulfill({ status: 503, json: {} });
@@ -67,6 +72,10 @@ async function prepare(page: Page, list: string) {
       });
     }
     const { identifiers } = route.request().postDataJSON() as { identifiers: Identifier[] };
+    if (failToken && identifiers.some((i) => i.id === treasure.id)) {
+      failToken = false;
+      return route.fulfill({ status: 400, json: {} });
+    }
     const data = identifiers.flatMap(
       ({ id, oracle_id, name, set, collector_number }) =>
         CARDS.find((card) =>
@@ -102,7 +111,6 @@ test("Jetons E1 à E6 : ajoutés une fois, en français si possible, le reste ne
   await page.goto("/");
   await expect(add(page)).toHaveCount(0);
   await prepare(page, "2 Smothering Tithe\n1 Palace Jailer\n3 Opt");
-  await add(page).click();
   await expect(page.getByText("2 jetons ajoutés à la liste.")).toBeVisible();
   await expect(tile(page, "Treasure")).toContainText("Créé par Smothering Tithe");
   await expect(tile(page, "Opt")).not.toContainText("Créé par");
@@ -130,10 +138,16 @@ test("Jetons E1 à E6 : ajoutés une fois, en français si possible, le reste ne
   await expect(add(page)).toHaveCount(0);
 });
 
-test("Jetons E7 : une panne se dit, et la liste ne change pas", async ({ page }) => {
-  const state = await prepare(page, "2 Smothering Tithe");
-  state.isDown = true;
+test("Les trois donjons arrivent sans lien explicite et sans doublons", async ({ page }) => {
+  await prepare(page, "2 Dungeon Descent");
+  await expect(page.getByText("3 jetons ajoutés à la liste.")).toBeVisible();
+  for (const name of dungeons)
+    await expect(tile(page, name)).toContainText("Créé par Dungeon Descent");
   await add(page).click();
+  await expect(page.getByText("Aucun jeton à ajouter.")).toBeVisible();
+});
+test("Jetons E7 : une panne se dit, et la liste ne change pas", async ({ page }) => {
+  const state = await prepare(page, "2 Smothering Tithe", true);
   await expect(
     page.getByRole("alert").filter({ hasText: "La recherche des jetons a échoué." }),
   ).toBeVisible();

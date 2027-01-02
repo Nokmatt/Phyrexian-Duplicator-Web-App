@@ -316,8 +316,7 @@ function DeckForm({ isReading }: { isReading: boolean }) {
           >
             {texts.openFile}
           </button>
-          {/* Une fois le deck affiché, ce bouton est parmi les filtres. */}
-          {!hasCards && <AddButtons onOpen={setAdding} />}
+          <AddButtons onOpen={setAdding} />
           <input
             ref={fileInput}
             accept=".txt,.dec,.csv,.mtga"
@@ -741,17 +740,12 @@ function AddDialog({ which, onClose }: { which: Adding; onClose: () => void }) {
     </Suspense>
   );
 }
-/** Une nouvelle ligne, juste sous « Visuels de tout le deck ». */
+/** Les filtres et les visuels restent disponibles quand la liste est repliée. */
 function DeckTools({ children }: { children: ReactNode }) {
-  const [adding, setAdding] = useState<Adding | null>(null);
   return (
     <div className={styles.tools}>
       <DeckSet />
       {children}
-      <div className={styles.add}>
-        <AddButtons onOpen={setAdding} />
-      </div>
-      {adding && <AddDialog onClose={() => setAdding(null)} which={adding} />}
     </div>
   );
 }

@@ -167,6 +167,7 @@ test("63 E7 : en anglais à 320 px, ni débordement ni défaut axe", async ({ br
   const page = await context.newPage();
   await saveDeck(page, "1 Sol Ring", "Premier");
   expect((await exportAll(page).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await page.getByRole("button", { name: "Langue" }).click();
   await page.getByRole("button", { name: "English" }).click();
   const waiting = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export all" }).click();

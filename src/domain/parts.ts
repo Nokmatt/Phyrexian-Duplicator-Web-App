@@ -1,15 +1,38 @@
+import { hasLoyaltyCost } from "./card-text.ts";
 import {
+  adventureOf,
   type Box,
+  classLevels,
   dotColors,
   type Era,
   hasText,
   isOverArt,
+  isWalker,
+  levelBands,
   SCENE_SIZE,
   type Scene,
+  sagaChapters,
   sceneBoxes,
 } from "./scene.ts";
 
 /** Les éléments d'une carte, du fond vers le dessus. Chacun est un calque. */
+export const BADGES = Array.from(
+  { length: 16 },
+  (_, i) => `badge${i + 1}`,
+) as Array<`badge${number}`>;
+const counts = new WeakMap<Scene, number>();
+function countBadges(scene: Scene) {
+  const cached = counts.get(scene);
+  if (cached !== undefined) return cached;
+  const count = isWalker(scene)
+    ? scene.rules.split("\n").filter(hasLoyaltyCost).length
+    : (sagaChapters(scene)?.reduce((sum, r) => sum + r.numbers.length, 0) ??
+      classLevels(scene)?.filter((r) => r.label).length ??
+      levelBands(scene)?.reduce((n, r) => n + (r.range ? (r.stats ? 2 : 1) : 0), 0) ??
+      (adventureOf(scene) ? 1 : 0));
+  counts.set(scene, count);
+  return count;
+}
 export const PARTS = [
   "border",
   "frame",
@@ -29,6 +52,7 @@ export const PARTS = [
   "type",
   "symbol",
   "text",
+  ...BADGES,
   // Devant le texte : le fond d'une capacité ne recouvre pas l'écusson.
   "statsBox",
   "stats",
@@ -42,7 +66,7 @@ export type PartId = Part | `${Part}~${number}`;
 export const MAX_COPIES = 24;
 const isBase = (id: string): id is Part => (PARTS as readonly string[]).includes(id);
 export const isCopy = (id: string): boolean =>
-  /^[a-zA-Z]+~[1-9]\d?$/.test(id) && isBase(id.split("~")[0] ?? "");
+  /^[a-zA-Z]+\d*~[1-9]\d?$/.test(id) && isBase(id.split("~")[0] ?? "");
 export const isPart = (id: string): id is PartId => isBase(id) || isCopy(id);
 export const baseOf = (id: PartId): Part => id.split("~")[0] as Part;
 
@@ -142,6 +166,7 @@ export const hasStamp = ({
 
 /** Cet élément a-t-il un sens sur cette carte ? Un texte vide reste dans la liste : on l'y remplit. */
 export function isUsed(scene: Scene, part: Part): boolean {
+  if (part.startsWith("badge")) return Number(part.slice(5)) <= countBadges(scene);
   if (part === "crown") return scene.hasCrown;
   if (part === "secondBar" || part === "secondName") return scene.secondName.trim() !== "";
   if (part === "sideMark") return scene.sideMark !== null;
@@ -233,7 +258,10 @@ const copiesOf = ({ parts }: Pick<Scene, "parts">): PartId[] =>
 /** Tout ce qui peut s'ajouter. Une grande illustration n'a ni plaque ni filet. */
 export const addableParts = (scene: Scene): Part[] =>
   PARTS.filter(
-    (part) => part !== "notice" && !(isOverArt(scene) && (part === "frame" || part === "line")),
+    (part) =>
+      (!part.startsWith("badge") || isUsed(scene, part)) &&
+      part !== "notice" &&
+      !(isOverArt(scene) && (part === "frame" || part === "line")),
   );
 /** Ajoute cet élément : il revient s'il manquait, sinon un double se pose devant lui. */
 export function addPart(scene: Scene, part: Part, sample: string): { scene: Scene; id: PartId } {

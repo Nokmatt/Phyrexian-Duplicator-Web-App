@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
-import { listCardArts, readArtImage } from "../adapters/card-arts.ts";
+import { bestArt, listCardArts, mtgPicsPage, readArtImage } from "../adapters/card-arts.ts";
 import { type CardArt, searchArts } from "../domain/card-art.ts";
 import type { OnlyFace } from "../domain/faces.ts";
 import { useIncubatorTexts } from "../i18n/incubator.ts";
@@ -67,14 +67,37 @@ export function ArtPicker({ name, oracleId, face = 0, onChoose, onClose }: Props
     return () => controller.abort();
   }, [name, oracleId, face, attempt]);
 
-  const pick = async (art: CardArt) => {
+  const [comparison, setComparison] = useState<{ id: string; result: string; image: Blob } | null>(
+    null,
+  );
+  const pick = async (art: CardArt, files?: File[]) => {
+    setComparison(null);
     reading.current?.abort();
     const controller = new AbortController();
     reading.current = controller;
     const { signal } = controller;
     setWanted({ id: art.id, isLost: false });
     try {
-      const image = await readArtImage(art, { signal });
+      const image = await readArtImage(art, { signal }).catch((error) => {
+        if (files) return null;
+        throw error;
+      });
+      if (files) {
+        const best = await bestArt(image ? [image, ...files] : files, signal);
+        if (signal.aborted) return;
+        setComparison({
+          id: art.id,
+          image: best.image,
+          result: texts.best(
+            best.image === image ? "Scryfall" : texts.local,
+            best.width,
+            best.height,
+          ),
+        });
+        setWanted(null);
+        return;
+      }
+      if (!image) throw new Error("Image");
       if (signal.aborted) return;
       onChoose(image, art.artist);
       dialog.current?.close();
@@ -83,7 +106,7 @@ export function ArtPicker({ name, oracleId, face = 0, onChoose, onClose }: Props
     }
   };
 
-  const canSearch = arts.length >= SEARCH_FROM;
+  const canSearch = arts.length >= SEARCH_FROM || arts.some((a) => (a.editions?.length ?? 0) > 1);
   const shown = searchArts(arts, useDeferredValue(canSearch ? query : ""));
   const isReading = typeof progress === "number" && progress < 1;
   return (
@@ -127,6 +150,18 @@ export function ArtPicker({ name, oracleId, face = 0, onChoose, onClose }: Props
             />
           )}
         </div>
+        <div className={styles.bar}>
+          <a
+            target="_blank"
+            rel="noreferrer"
+            href={`https://www.artofmtg.com/?s=${encodeURIComponent(name.split(" // ")[face] ?? name)}`}
+          >
+            Art of MTG ↗
+          </a>
+          <a target="_blank" rel="noreferrer" href="https://www.mtgpics.com/">
+            MTGPics ↗
+          </a>
+        </div>
         {isReading && <LoadingBar label={texts.loading} value={progress || undefined} />}
         {progress === "failed" && (
           <p className={styles.error} role="alert">
@@ -136,6 +171,7 @@ export function ArtPicker({ name, oracleId, face = 0, onChoose, onClose }: Props
             </button>
           </p>
         )}
+        {wanted && !wanted.isLost && <LoadingBar label={texts.loading} detail={name} />}
         {wanted?.isLost && (
           <p className={styles.error} role="alert">
             {texts.lost}
@@ -155,6 +191,44 @@ export function ArtPicker({ name, oracleId, face = 0, onChoose, onClose }: Props
                   {art.setName} · {art.set} {art.number} · {art.releasedAt.slice(0, 4)}
                 </span>
               </button>
+              <details className={styles.more}>
+                <summary>{texts.sources}</summary>
+                {art.editions?.map((e) => (
+                  <a
+                    target="_blank"
+                    rel="noreferrer"
+                    key={`${e.set}:${e.number}`}
+                    href={mtgPicsPage(e.set, e.number)}
+                  >
+                    MTGPics · {e.set} {e.number} ↗
+                  </a>
+                ))}
+                <label>
+                  {texts.compare}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/avif"
+                    multiple
+                    onChange={(event) => {
+                      const files = Array.from(event.currentTarget.files ?? []);
+                      event.currentTarget.value = "";
+                      if (files.length) void pick(art, files);
+                    }}
+                  />
+                </label>
+
+                {comparison?.id === art.id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChoose(comparison.image, art.artist);
+                      dialog.current?.close();
+                    }}
+                  >
+                    {comparison.result}
+                  </button>
+                )}
+              </details>
             </li>
           ))}
         </ul>

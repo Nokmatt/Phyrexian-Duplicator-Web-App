@@ -117,6 +117,7 @@ for (const [path, french, english] of [
   test(`slogan de ${path} dans les deux langues`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByText(french)).toBeVisible();
+    await page.getByRole("button", { name: "Langue" }).click();
     await page.getByRole("button", { name: "English" }).click();
     await expect(page.getByText(english)).toBeVisible();
   });
@@ -134,6 +135,7 @@ for (const [path, french, english] of [
   test(`titre de l'onglet de ${path} dans les deux langues`, async ({ page }) => {
     await page.goto(path);
     await expect.poll(() => page.title()).toBe(french);
+    await page.getByRole("button", { name: "Langue" }).click();
     await page.getByRole("button", { name: "English" }).click();
     await expect.poll(() => page.title()).toBe(english);
   });
@@ -158,7 +160,7 @@ test("une page légale bloquée affiche l'erreur traduite avec en-tête, pied de
 
 test("drapeau et interrupteur : compacts, avec une zone de clic de 44 px", async ({ page }) => {
   await page.goto("/");
-  for (const name of ["English", "Passer en mode clair"]) {
+  for (const name of ["Langue", "Passer en mode clair"]) {
     const box = await page.getByRole("button", { name }).boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
     expect(box?.width).toBeGreaterThanOrEqual(44);

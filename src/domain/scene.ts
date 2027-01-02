@@ -373,7 +373,7 @@ export function classLevels({ layout, rules = "" }: Placed) {
   if (levels.length < 2) return null;
   return levels.map(({ cost, label, rows }) => ({ cost, label, text: rows.join("\n") }));
 }
-const LEVEL = /^(level|niveau)\s+(\d+(?:\s?[-–]\s?\d+|\+))$/i;
+const LEVEL = /^(level|niveau)\s+(\d+(?:\s?[-–—]\s?\d+|\s?\+))(?:\s+([\d*+X-]+\/[\d*+X-]+))?$/i;
 const POWER = /^[\d*+X-]+\/[\d*+X-]+$/i;
 /** Une montée de niveau : trois bandes, chacune avec sa force et son endurance. Aucun niveau : null. */
 export function levelBands(scene: Placed) {
@@ -381,9 +381,9 @@ export function levelBands(scene: Placed) {
   if (["column", "token", "battle"].includes(layout)) return null;
   const bands = [{ word: "", range: "", stats, rows: [] as string[] }];
   for (const row of rules.split("\n").map((each) => each.trim())) {
-    const [, word, range] = LEVEL.exec(row) ?? [];
+    const [, word, range, inlinePower] = LEVEL.exec(row) ?? [];
     const band = bands.at(-1);
-    if (word && range) bands.push({ word, range, stats: "", rows: [] });
+    if (word && range) bands.push({ word, range, stats: inlinePower ?? "", rows: [] });
     else if (band?.range && !band.stats && band.rows.length === 0 && POWER.test(row))
       band.stats = row;
     else if (row) band?.rows.push(row);
@@ -394,13 +394,13 @@ export function levelBands(scene: Placed) {
   return bands.map(({ rows, ...band }, index) => {
     const box = { ...text, y: text.y + index * height, height };
     const middle = box.y + height / 2;
-    const tall = Math.min(140, height - 30);
+    const tall = Math.max(12, Math.min(158, height - 24));
     return {
       ...band,
       text: rows.join("\n"),
       box,
-      tag: { x: box.x + 8, y: middle - tall / 2, width: 222, height: tall },
-      power: { x: box.x + box.width - 262, y: middle - 60, width: 284, height: 120 },
+      tag: { x: box.x + 5, y: middle - tall / 2, width: 228, height: tall },
+      power: { x: box.x + box.width - 252, y: middle - 60, width: 274, height: 120 },
     };
   });
 }

@@ -29,7 +29,9 @@ export const layerName = (layer: Layer, t: IncubatorTexts["layers"]): string =>
 /** « Nom », puis « Nom 2 » pour son premier double. */
 export function partName(id: PartId, t: IncubatorTexts["layers"]): string {
   const [, number] = id.split("~");
-  const name = t.parts[baseOf(id)];
+  const base = baseOf(id);
+  const name =
+    base in t.parts ? t.parts[base as keyof typeof t.parts] : `${t.parts.badge} ${base.slice(5)}`;
   return number ? `${name} ${Number(number) + 1}` : name;
 }
 /** Retire un calque, quel qu'il soit. */
@@ -163,7 +165,7 @@ export function LayerList({ scene, selected, onSelect, onAction, onFileError }: 
         <div className={styles.actions}>
           {addableParts(scene).map((part) => (
             <button
-              aria-label={t.addNamed(t.parts[part])}
+              aria-label={t.addNamed(partName(part, t))}
               className={styles.putBack}
               key={part}
               onClick={() => {
@@ -171,10 +173,10 @@ export function LayerList({ scene, selected, onSelect, onAction, onFileError }: 
                 onAction((side) => addPart(side, part, t.sample).scene);
                 onSelect(id);
               }}
-              title={t.addNamed(t.parts[part])}
+              title={t.addNamed(partName(part, t))}
               type="button"
             >
-              + {t.parts[part]}
+              + {partName(part, t)}
             </button>
           ))}
         </div>

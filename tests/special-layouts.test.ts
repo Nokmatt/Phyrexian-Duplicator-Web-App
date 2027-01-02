@@ -70,6 +70,18 @@ describe("130 : une créature-saga, une classe, une montée de niveau", () => {
     ]);
     expect(classLevels({ layout: "column", rules: "I — Piochez une carte." })).toBeNull();
   });
+  it("Mage d'écho garde son illustration et ses trois valeurs même sur des lignes compactes", () => {
+    const scene = {
+      layout: "framed",
+      era: "2003",
+      rules: "Montée de niveau {1}{U}\nNIVEAU 2–3 2/4\nCopiez.\nNIVEAU 4+\n2/5\nCopiez deux fois.",
+      stats: "2/3",
+    } as const;
+    const bands = levelBands(scene);
+    expect(bands?.map((b) => b.stats)).toEqual(["2/3", "2/4", "2/5"]);
+    expect(sceneBoxes(scene).art).toEqual(sceneBoxes({ ...scene, rules: "" }).art);
+    for (const band of bands ?? []) expect(band.tag.x + band.tag.width).toBeLessThan(band.power.x);
+  });
   it("E3 : trois bandes, chacune avec sa force et son endurance", () => {
     const rules = "Montée de niveau {1}{R}\nNIVEAU 1-5\n6/6\nNIVEAU 6+\n6/6\nVol";
     const scene = { layout: "framed", rules, stats: "3/3" } as const;

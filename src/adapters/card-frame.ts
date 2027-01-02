@@ -130,7 +130,7 @@ const LINE = 11;
 const EDGE = "#15110e";
 
 /** Un bandeau aux bouts bombés. `grow` l'élargit de tous les côtés. */
-function bar({ x, y, width, height }: Box, grow = 0): Path2D {
+export function bar({ x, y, width, height }: Box, grow = 0): Path2D {
   const path = new Path2D();
   const left = x - grow;
   const right = x + width + grow;
@@ -475,6 +475,50 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     below.globalCompositeOperation = "source-over";
   }
 
+  // Le traitement Animus encadre l'image avec des panneaux anguleux.
+  if (
+    scene.set === "acr" &&
+    scene.layout === "fullArt" &&
+    scene.isBorderless &&
+    (part === "nameBar" || part === "typeBar" || part === "textBox" || part === "statsBox")
+  ) {
+    const box =
+      part === "nameBar" ? name : part === "typeBar" ? type : part === "textBox" ? text : stats;
+    const { x, y, width: w, height: h } = box;
+    const title = part === "nameBar",
+      kind = part === "typeBar",
+      power = part === "statsBox";
+    above.save();
+    above.globalAlpha = scene.veil / 100;
+    above.fillStyle = own ?? (kind ? "#20334e" : power ? "#83591b" : "#f5f5f5");
+    if (title || kind) above.fillRect(0, y, kind ? 1500 : 1445, h);
+    else {
+      const path = new Path2D();
+      path.moveTo(x + (power ? 55 : 0), y);
+      path.lineTo(x + w, y);
+      path.lineTo(x + w, y + h);
+      path.lineTo(x, y + h);
+      if (!power) {
+        path.lineTo(x - 72, y + h - 130);
+        path.lineTo(x - 12, y + h * 0.48);
+        path.lineTo(x - 70, y + 65);
+      }
+      path.closePath();
+      above.fill(path);
+      if (power) outline(above, path, 6, "#d7ad48");
+    }
+    if (title || kind) {
+      above.translate(title ? 45 : 1470, y + h / 2);
+      above.rotate(Math.PI / 4);
+      above.fillStyle = "#b17a22";
+      above.fillRect(-32, -32, 64, 64);
+      above.strokeStyle = "#ffffff";
+      above.lineWidth = 4;
+      above.strokeRect(-32, -32, 64, 64);
+    }
+    above.restore();
+    return canvas;
+  }
   const walker = isWalker(scene);
   /** Le filet : une seule forme, qui suit les bandeaux et descend autour du texte. */
   const bottom = Math.max(text.y + text.height, art.y + art.height);
@@ -754,33 +798,13 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
   };
   /** Chaque bande d'une montée de niveau est plus soutenue que la précédente, et porte son étiquette. */
   const levels = () => {
-    for (const [index, { box, tag, power, stats: own, range }] of (
-      levelBands(scene) ?? []
-    ).entries()) {
+    for (const [index, { box, range }] of (levelBands(scene) ?? []).entries()) {
       if (!range) continue;
       above.save();
-      above.globalAlpha = 0.24 * index;
+      above.globalAlpha = Math.min(0.48, 0.14 * index);
       above.fillStyle = tone(above, "line");
       above.fillRect(box.x, box.y, box.width, box.height);
       above.restore();
-      const shape = new Path2D();
-      const { x, y, width, height } = tag;
-      shape.moveTo(x, y);
-      shape.lineTo(x + width - height * 0.42, y);
-      shape.lineTo(x + width, y + height / 2);
-      shape.lineTo(x + width - height * 0.42, y + height);
-      shape.lineTo(x, y + height);
-      shape.closePath();
-      shadowed(above, 10, 3, () => lay(above, shape));
-      above.save();
-      above.globalAlpha = 0.72;
-      above.fillStyle = isDark ? shade : tone(above, "bar");
-      above.fill(shape);
-      above.restore();
-      inner(above, shape, { x: 4, y: 6, blur: 4, color: "rgb(255 255 255 / 75%)" });
-      inner(above, shape, { x: -5, y: -7, blur: 6, color: "rgb(30 24 22 / 55%)" });
-      outline(above, shape, 3);
-      if (own) plate(power);
     }
   };
   // Les premiers cadres n'ont ni bandeau ni écusson : les lettres se posent sur la matière.
@@ -973,6 +997,7 @@ export function framePart(
       ? logo !== null
       : [
           scene.layout,
+          scene.set === "acr",
           scene.era,
           partEra(scene, part),
           sceneColor(scene),

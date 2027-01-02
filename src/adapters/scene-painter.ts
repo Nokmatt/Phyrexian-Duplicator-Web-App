@@ -19,6 +19,7 @@ import { hexToRgb, type Layer } from "../domain/layers.ts";
 import { parseManaCost, readCost } from "../domain/mana.ts";
 import {
   asOriginal,
+  BADGES,
   baseOf,
   isCopy,
   isPart,
@@ -66,6 +67,7 @@ import {
 } from "../domain/scene.ts";
 import { markOf, markRarity } from "../domain/set-mark.ts";
 import {
+  bar,
   costShield,
   type FramePart,
   frameMaterial,
@@ -801,7 +803,21 @@ export function paintScene(
     });
   };
 
-  /** Les capacités d'un planeswalker :  /** Les capacités d'un planeswalker : une bande par capacité, son coût pendu à gauche. */
+  const badges: Array<[Box, () => undefined]> = [];
+  function badge(box: Box, draw: () => void) {
+    if (badges.length >= BADGES.length) {
+      draw();
+      return;
+    }
+    badges.push([
+      box,
+      () => {
+        draw();
+        return undefined;
+      },
+    ]);
+  }
+  /** Les capacités d'un planeswalker : une bande par capacité, son coût pendu à gauche. */
   function abilities(paragraphs: TextWord[][]): boolean {
     const rows = paragraphs.map((words) => {
       const cost = words[0]?.[0]?.loyalty ? words[0][0].text : null;
@@ -841,7 +857,8 @@ export function paintScene(
       const middle = top + (height + gap) / 2;
       const tall = (body.at(-1)?.y ?? 0) + size * 1.08;
       lines(body, text.x + left, middle - tall / 2, size);
-      if (cost) costBadge(cost, middle);
+      if (cost)
+        badge({ x: 76, y: middle - 54, width: 146, height: 108 }, () => costBadge(cost, middle));
       top += height + gap;
     }
     return fitted.fits;
@@ -1114,7 +1131,9 @@ export function paintScene(
       lines(body.lines, text.x + left, middle - body.height / 2, size);
       for (const [index, number] of numbers.entries()) {
         const shift = (index - (numbers.length - 1) / 2) * chapterHeight(1);
-        chapterMark(ctx, number, rail + 45, middle + shift, `68px "${TITLE}"`);
+        badge({ x: rail - 10, y: middle + shift - 55, width: 110, height: 110 }, () =>
+          chapterMark(ctx, number, rail + 45, middle + shift, `68px "${TITLE}"`),
+        );
       }
     }
     return fitted.fits;
@@ -1159,18 +1178,21 @@ export function paintScene(
     for (const [index, body] of bodies.entries()) {
       const { cost = "", label = "" } = read[index] ?? {};
       if (label) {
-        levelBar(ctx, { ...text, y: top, height }, { fill, edge: INK });
-        const codes = cost.match(/\{[^{}]+\}/g) ?? [];
-        for (const [at, code] of codes.entries())
-          symbol(code, text.x + MARGIN + at * 52, top + 18, 50);
-        font(54);
-        ctx.fillStyle = ink;
-        ctx.fillText(":", text.x + MARGIN + codes.length * 52 + 6, top + 58);
-        const right = { ...text, y: top + 2, height, width: text.width - MARGIN };
-        const words = { ...right, x: text.x + text.width / 2, width: text.width / 2 - MARGIN };
-        const sizes = { max: 54, min: 34 };
-        const { box } = line(label, { ...words, y: -9999 }, sizes, ink, title);
-        line(label, { ...words, x: words.x + words.width - box.width }, sizes, ink, title);
+        const y = top;
+        badge({ ...text, y, height }, () => {
+          levelBar(ctx, { ...text, y, height }, { fill, edge: INK });
+          const codes = cost.match(/\{[^{}]+\}/g) ?? [];
+          for (const [at, code] of codes.entries())
+            symbol(code, text.x + MARGIN + at * 52, y + 18, 50);
+          font(54);
+          ctx.fillStyle = ink;
+          ctx.fillText(":", text.x + MARGIN + codes.length * 52 + 6, y + 58);
+          const right = { ...text, y: y + 2, height, width: text.width - MARGIN };
+          const words = { ...right, x: text.x + text.width / 2, width: text.width / 2 - MARGIN };
+          const sizes = { max: 54, min: 34 };
+          const { box } = line(label, { ...words, y: -9999 }, sizes, ink, title);
+          line(label, { ...words, x: words.x + words.width - box.width }, sizes, ink, title);
+        });
         top += height;
       }
       lines(body.lines, text.x + MARGIN + 4, top + gap / 2, size);
@@ -1186,34 +1208,59 @@ export function paintScene(
     return fitted.fits;
   }
   /** Une montée de niveau : chaque bande a son étiquette, son texte et sa force. */
+  function specialPlate(path: Path2D) {
+    ctx.save();
+    ctx.shadowColor = "rgb(0 0 0 / 65%)";
+    ctx.shadowOffsetY = canvas.width / 200;
+    ctx.shadowBlur = canvas.width / 120;
+    ctx.fillStyle = mixed(material.bar, "#ffffff", 0.26);
+    ctx.fill(path);
+    ctx.restore();
+    ctx.strokeStyle = material.line;
+    ctx.lineWidth = 5;
+    ctx.stroke(path);
+  }
   function bands(rows: NonNullable<ReturnType<typeof levelBands>>): boolean {
     const title = { ...penOf("type"), face: TITLE, isOld: false, narrow: NARROW };
     const ink = inkOf("text");
     const fits = rows.map(({ word, range, stats: power, text: words, box, tag, power: plate }) => {
       if (range) {
-        const label = { ...tag, width: tag.width - tag.height * 0.3 };
-        const high = tag.height * 0.3;
-        line(
-          word.toUpperCase(),
-          { ...label, y: tag.y + 12, height: high },
-          { max: 34, min: 20 },
-          ink,
-          title,
-          "center",
-        );
-        const under = { ...label, y: tag.y + 12 + high, height: tag.height - high - 18 };
-        line(range, under, { max: 66, min: 34 }, ink, title, "center");
-        if (power) {
-          const inside = { ...plate, x: plate.x + 16, width: plate.width - 32 };
+        badge(tag, () => {
+          const { x, y, width, height } = tag;
+          const arrow = new Path2D();
+          arrow.moveTo(x, y);
+          arrow.lineTo(x + width - height / 2, y);
+          arrow.lineTo(x + width, y + height / 2);
+          arrow.lineTo(x + width - height / 2, y + height);
+          arrow.lineTo(x, y + height);
+          arrow.closePath();
+          specialPlate(arrow);
+          const label = { ...tag, width: tag.width - tag.height * 0.3 };
+          const high = tag.height * 0.3;
           line(
-            power,
-            inside,
-            { max: 77, min: 44 },
+            word.toUpperCase(),
+            { ...label, y: tag.y + 12, height: high },
+            { max: 34, min: 20 },
             ink,
-            { ...penOf("stats"), isOld: false },
+            title,
             "center",
           );
-        }
+          const under = { ...label, y: tag.y + 12 + high, height: tag.height - high - 18 };
+          line(range, under, { max: 66, min: 34 }, ink, title, "center");
+        });
+        if (power)
+          badge(plate, () => {
+            specialPlate(bar(plate));
+            const inside = { ...plate, x: plate.x + 16, width: plate.width - 32 };
+            line(
+              power,
+              inside,
+              { max: 77, min: 44 },
+              ink,
+              { ...penOf("stats"), isOld: false },
+              "center",
+            );
+          });
       }
       const left = range ? tag.x + tag.width + 18 : box.x + MARGIN;
       const right = (power ? plate.x : box.x + box.width) - 14;
@@ -1234,7 +1281,10 @@ export function paintScene(
     const title = { ...penOf("type"), face: TITLE, isOld: false, narrow: NARROW };
     const codes = cost.match(/\{[^{}]+\}/g) ?? [];
     const costs = fold - 24 - codes.length * 62;
-    for (const [index, code] of codes.entries()) symbol(code, costs + index * 62, text.y + 17, 58);
+    badge({ x: costs, y: text.y + 17, width: codes.length * 62, height: 58 }, () => {
+      for (const [index, code] of codes.entries())
+        symbol(code, costs + index * 62, text.y + 17, 58);
+    });
     const left = text.x + MARGIN;
     const names = { x: left, y: text.y + 2, width: costs - left - 16, height: 90 };
     const kinds = { x: left, y: text.y + 94, width: fold - left - 30, height: 92 };
@@ -1277,6 +1327,7 @@ export function paintScene(
     return isIn && isBeside && bars.every(({ fits }) => fits);
   }
   const paintText = () => {
+    badges.length = 0;
     const adventure = adventureOf(scene);
     if (adventure) {
       fits.text = book(adventure);
@@ -1591,6 +1642,16 @@ export function paintScene(
   };
   /** Chaque élément : sa boîte et son dessin. Absent : il n'y a rien à montrer. */
   const pieces = (part: Part): [Box, () => Box | undefined] | null => {
+    if (part.startsWith("badge")) {
+      // Un symbole peut être isolé ou passer derrière le texte. Mesure sans encrer la carte.
+      if (!badges.length) {
+        ctx.save();
+        ctx.clip(new Path2D());
+        paintText();
+        ctx.restore();
+      }
+      return badges[Number(part.slice(5)) - 1] ?? null;
+    }
     const inside = (box: Box): Box => ({ ...box, x: box.x + 40, width: box.width - 72 });
     const plate = { x: 60, y: 57, width: 1380, height: isFull ? 1883 : 1823 };
     switch (part) {
@@ -1766,6 +1827,8 @@ export function paintScene(
             ]
           : null;
       }
+      default:
+        return null;
     }
   };
 

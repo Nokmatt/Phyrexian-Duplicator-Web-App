@@ -1,4 +1,5 @@
 import type { Card } from "./card.ts";
+import { cardGroup } from "./card-type.ts";
 import { MAX_DECKLIST_LINE_CHARS, parseDecklist } from "./decklist.ts";
 import { faceOrigin, isDoubleFaced, mixFaces, type OnlyFace } from "./faces.ts";
 import { readCost } from "./mana.ts";
@@ -154,9 +155,11 @@ export function isWritableName(name: string): boolean {
   return line.length <= MAX_DECKLIST_LINE_CHARS && entry?.name === name;
 }
 
-/** Ajoute la création au deck principal, quelle que soit la dernière section de la liste. */
+/** Ajoute la création à sa section, quelle que soit la dernière section de la liste. */
 export const appendCreation = (text: string, creation: Creation, quantity: number): string =>
-  appendCard(text, creationLine(creation, quantity));
+  cardGroup(creation.typeLine) === "tokens"
+    ? [text.trimEnd(), "Tokens", creationLine(creation, quantity)].filter(Boolean).join("\n")
+    : appendCard(text, creationLine(creation, quantity));
 /** Écrit cette ligne parmi les cartes du deck, même quand la liste finit par ses jetons. */
 export function appendCard(text: string, line: string): string {
   const list = text.trimEnd();

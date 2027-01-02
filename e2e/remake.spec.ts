@@ -103,7 +103,11 @@ async function mock(page: Page, { french = true, look = {} } = {}) {
         );
       if (query.includes("is:token")) return list(query.includes("reasure") ? [TOKEN] : []);
       // Les illustrations se cherchent dans toutes les langues.
-      if (query.includes("unique=art"))
+      if (
+        query.includes("unique=prints") &&
+        query.includes("include_extras=true") &&
+        !query.includes("lang:")
+      )
         return list([ENGLISH, { ...OTHER, id: "sol-art", artist: "Une autre main" }]);
       if (!/lang(:|%3A)en/.test(query))
         return list(french && query.includes("sol") ? [FRENCH] : []);
@@ -404,6 +408,18 @@ test("92 E1+E2 : une carte prend une illustration officielle, et son texte chang
   await page.getByRole("button", { name: "Illustrations officielles" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading")).toContainText("Sol Ring");
+  await expect(dialog.getByRole("link", { name: /Art of MTG/ })).toHaveAttribute(
+    "href",
+    /Sol%20Ring/,
+  );
+  const more = dialog.locator("details").first();
+  await more.locator("summary").click();
+  await expect(more.getByRole("link").first()).toHaveAttribute(
+    "href",
+    /^https:\/\/www\.mtgpics\.com\//,
+  );
+  await more.locator("input").setInputFiles("tests/fixtures/card.jpg");
+  await expect(more.getByRole("button", { name: /Utiliser .*px/ })).toBeVisible();
   await dialog
     .getByRole("button", { name: /Une autre main/ })
     .first()

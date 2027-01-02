@@ -101,20 +101,46 @@ function LanguageButton() {
   const language = useLanguageStore((state) => state.language);
   const loadError = useLanguageStore((state) => state.loadError);
   const setLanguage = useLanguageStore((state) => state.setLanguage);
-  const next = language === "fr" ? "en" : "fr";
   return (
     <>
       <button
-        aria-label={texts.switchLanguage}
         className={styles.flag}
-        title={texts.switchLanguage}
-        onClick={() => {
-          void setLanguage(next);
-        }}
+        aria-label={texts.languageMenu}
+        title={texts.languageMenu}
+        popoverTarget="languages"
         type="button"
       >
-        {next === "en" ? <BritishFlag /> : <FrenchFlag />}
+        <svg
+          aria-hidden="true"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <ellipse cx="12" cy="12" rx="4" ry="10" />
+          <path d="M2 12h20" />
+        </svg>
       </button>
+      <div popover="auto" id="languages" className={styles.languages}>
+        {(["fr", "en"] as const).map((code) => (
+          <button
+            type="button"
+            lang={code}
+            key={code}
+            aria-pressed={language === code}
+            onClick={(event) => {
+              event.currentTarget.parentElement?.hidePopover();
+              void setLanguage(code);
+            }}
+          >
+            {code === "fr" ? <FrenchFlag /> : <BritishFlag />}
+            {code === "fr" ? "Français" : "English"}
+          </button>
+        ))}
+      </div>
       {loadError && <p role="alert">{texts.languageFailed}</p>}
     </>
   );

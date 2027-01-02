@@ -24,6 +24,7 @@ export const en: Texts = {
     useTheme: { light: "Switch to light mode", dark: "Switch to dark mode" },
     unofficial:
       "Unofficial fan site, not affiliated with Wizards of the Coast. Images from Scryfall, Gatherer and the Wizards website.",
+    languageMenu: "Language",
     switchLanguage: "Français",
     languageFailed: "The language could not be loaded. Try again.",
     legalNav: "Legal information",

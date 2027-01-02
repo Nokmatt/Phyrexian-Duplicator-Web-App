@@ -286,6 +286,34 @@ export async function readCardDetails(
       second,
       prints.flatMap((raw) => secondPart(raw) ?? []),
     );
+  // Une moitié traduite ne garantit pas la langue de son aventure.
+  let proposedHalf = false;
+  if (!isEnglish && second && other && main.isFrench && !other.isFrench) {
+    if (face.name === "Gollum, Silent Slinker" && second.name === "Meager Meal") {
+      other.name = "Maigre repas";
+      other.typeText = frenchTypeLine(second.type_line ?? "Sorcery — Adventure");
+      other.rules =
+        "Ciblez jusqu’à une créature. Mettez un marqueur +1/+1 sur elle. Un joueur ciblé gagne 2 points de vie. (Exilez ensuite cette carte. Vous pourrez lancer sa partie créature depuis l’exil plus tard.)";
+      other.isFrench = true;
+      proposedHalf = true;
+    } else {
+      const translated = await import("./translate.ts")
+        .then(({ translateCardText }) =>
+          translateCardText(other, {
+            ...options,
+            to: "fr",
+            name: other.name !== second.name ? other.name : undefined,
+            onProgress: options.onTranslate,
+          }),
+        )
+        .catch(() => null);
+      options.signal?.throwIfAborted();
+      if (translated) {
+        Object.assign(other, translated);
+        proposedHalf = true;
+      }
+    }
+  }
   const marks = sideMarks(shown);
   const behind = marks && faceOf(shown, 1 - index);
   const reminder =
@@ -313,10 +341,9 @@ export async function readCardDetails(
     main.flavor = withoutMarks(faceOf(shown, 1 - index).flavor_text ?? "");
   const effects = (englishPrint ?? shown).frame_effects ?? [];
   // Le dessin courant des cartes sans bord. Les présentations à part placent leurs textes ailleurs.
+  const showcase = shown.border_color === "borderless" && effects.includes("showcase");
   const isBorderless =
-    shown.border_color === "borderless" &&
-    effects.includes("inverted") &&
-    !effects.includes("showcase");
+    showcase || (shown.border_color === "borderless" && effects.includes("inverted"));
   const isToken =
     shown.frame === "2015" &&
     /\btoken\b/i.test(face.type_line ?? "") &&
@@ -376,8 +403,8 @@ export async function readCardDetails(
       /\blegendary\b/i.test(face.type_line ?? "") &&
       (!shown.frame || (shown.frame_effects ?? []).includes("legendary")),
     isTall: /\b(?:saga|class|case)\b/i.test(face.type_line ?? ""),
-    isFrench: main.isFrench,
-    isProposed: false,
+    isFrench: main.isFrench && (!other || other.isFrench),
+    isProposed: proposedHalf,
   };
   if (isEnglish || main.isFrench) return details;
   const token = frenchToken({ ...details, name: face.name || name });
@@ -403,7 +430,7 @@ export async function readCardDetails(
   /** L'illustration entière, sur l'image de la carte elle-même. */
   async function wideArt() {
     // À côté d'une colonne de texte, l'illustration est déjà entière.
-    if (/\bsaga\b/i.test(face.type_line ?? "") && face.power) return null;
+    if (showcase || (/\bsaga\b/i.test(face.type_line ?? "") && face.power)) return null;
     const isBattle = /^battle\b/i.test(face.type_line ?? "");
     if (!isBorderless && !isToken && !isExtended && !isBattle) return null;
     const whole = await readArt(await sharpImage("png"), options);

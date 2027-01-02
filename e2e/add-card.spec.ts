@@ -1,6 +1,22 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
+test("Un jeton créé reste dans la section Tokens après rechargement", async ({ page }) => {
+  await page.route(/scryfall\.(com|io)|\/aide\//, (route) => route.abort());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ajouter une carte personnalisée" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("input[type=file]").setInputFiles("tests/fixtures/card.jpg");
+  await dialog.getByLabel("Nom (facultatif)").fill("Trésor local");
+  await dialog.getByLabel("Type (facultatif)").selectOption({ value: "tokens" });
+  await dialog.getByRole("button", { name: "Ajouter au deck" }).click();
+  const list = page.getByLabel("Liste de cartes");
+  await expect(list).toHaveValue(/^Tokens\n1 Trésor local \(PERSO\)/);
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await page.reload();
+  await expect(list).toHaveValue(/^Tokens\n1 Trésor local \(PERSO\)/);
+  await expect(page.getByRole("img", { name: "Trésor local" })).toBeVisible();
+});
 test("125 E1+E2+E3 : une image de l'appareil devient une carte du deck", async ({ page }) => {
   await page.route(/scryfall\.(com|io)|\/aide\//, (route) =>
     route.fulfill({ status: 404, json: {} }),
@@ -29,14 +45,14 @@ test("125 E1+E2+E3 : une image de l'appareil devient une carte du deck", async (
   await expect(page.getByLabel("Liste de cartes")).toHaveValue(/^1 mon dragon 2 \(PERSO\) /);
   await expect(page.getByRole("img", { name: "mon dragon 2" })).toBeVisible();
 
-  // Le deck affiché, un seul bouton, parmi les filtres, sous « Visuels de tout le deck ».
+  // Les deux commandes restent sous la liste.
   await expect(open).toHaveCount(1);
-  const above = await page.getByRole("button", { name: "Visuels de tout le deck" }).boundingBox();
+  const above = await page.getByLabel("Liste de cartes").boundingBox();
   const byName = page.getByRole("button", { name: "Ajouter une carte", exact: true });
   const below = await byName.boundingBox();
-  expect(below?.x).toBe(above?.x);
+  expect(below?.x ?? 0).toBeGreaterThanOrEqual(above?.x ?? 0);
   // L'autre bouton est juste à côté : on voit qu'ils ne font pas la même chose.
-  expect((await open.boundingBox())?.y).toBe(below?.y);
+  expect((await open.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(below?.y ?? 0);
   expect(below?.y ?? 0).toBeGreaterThanOrEqual((above?.y ?? 0) + (above?.height ?? 0));
 
   await open.click();

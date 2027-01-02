@@ -44,6 +44,35 @@ function site({ shown = [ENGLISH] as object[], french = [] as object[], art = 20
   return { asked, options: { fetch, wait: async () => undefined } };
 }
 
+test("Gollum conserve sa créature et son aventure dans la langue choisie", async () => {
+  const shown = [
+    {
+      ...FRENCH,
+      card_faces: [
+        {
+          name: "Gollum, Silent Slinker",
+          printed_name: "Gollum, furtif silencieux",
+          type_line: "Legendary Creature — Halfling Horror",
+          oracle_text: "Menace",
+          printed_text: "Menace",
+        },
+        {
+          name: "Meager Meal",
+          type_line: "Sorcery — Adventure",
+          mana_cost: "{B}",
+          oracle_text: "Put a counter.",
+        },
+      ],
+    },
+  ];
+  const { options } = site({ shown, french: shown });
+  const fr = await readCardDetails(card, 0, options);
+  expect(fr?.rules).toContain("Menace\nMaigre repas {B} — Rituel : aventure\nCiblez");
+  expect(fr?.isFrench).toBe(true);
+  expect((await readCardDetails(card, 0, { ...options, isEnglish: true }))?.rules).toContain(
+    "Meager Meal",
+  );
+});
 test("56 : le texte français imprimé passe avant l'anglais, l'illustration vient de la carte choisie", async () => {
   const { options } = site({ french: [{ ...FRENCH, printed_type_line: null }, FRENCH] });
   const details = await readCardDetails(card, 0, options);
