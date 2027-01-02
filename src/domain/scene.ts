@@ -1,3 +1,4 @@
+import type { ArtEffects } from "./art-effects.ts";
 import { hasLoyaltyCost } from "./card-text.ts";
 import type { Layer } from "./layers.ts";
 import { readCost } from "./mana.ts";
@@ -90,7 +91,7 @@ export type Scene = {
   /** Opacité des fonds de texte, de 0 à 100. */
   veil: number;
   /** Agrandissement de l'illustration, puis sa position : 0 au centre, −1 et 1 aux bords. */
-  art: { zoom: number; x: number; y: number };
+  art: { zoom: number; x: number; y: number; effects?: ArtEffects };
   /** Textes et images posés par la personne, du fond vers le dessus. */
   layers: Layer[];
   /** La pastille brillante du bas. `null` : selon la rareté. */
@@ -705,7 +706,7 @@ export function moveArt(
     return Math.min(edge, Math.max(-edge, value));
   };
   return {
-    zoom: scene.art.zoom,
+    ...scene.art,
     x: clamp(scene.art.x + step(across, image.width, crop.width, box.width), scene.art.x),
     y: clamp(scene.art.y + step(down, image.height, crop.height, box.height), scene.art.y),
   };

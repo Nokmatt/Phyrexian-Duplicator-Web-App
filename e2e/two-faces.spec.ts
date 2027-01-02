@@ -97,6 +97,7 @@ test("58 E4 : un planeswalker a une loyauté, et ses capacités un écusson", as
   const pixels = () => canvas.evaluate((each) => (each as HTMLCanvasElement).toDataURL().length);
   await page.getByRole("combobox", { name: "Type", exact: true }).selectOption("Planeswalker");
   await field(page, "Loyauté").fill("4");
+  await page.getByText("Tout le texte, à la main", { exact: true }).click();
   await field(page, "Texte de règles").fill("Plus un : piochez.");
   await expect(page.getByText(/commence la ligne par \+1 :/)).toBeVisible();
   const before = await pixels();

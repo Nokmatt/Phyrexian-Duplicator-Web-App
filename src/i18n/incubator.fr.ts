@@ -347,6 +347,25 @@ export type IncubatorTexts = {
     orders: { date: string; name: string };
     noneFound: string;
   };
+  effects: {
+    title: string;
+    mood: string;
+    moods: Record<"none" | "shadow" | "vivid" | "fire" | "ice" | "old" | "mono", string>;
+    more: string;
+    color: string;
+    names: Record<
+      | "vignette"
+      | "light"
+      | "contrast"
+      | "saturation"
+      | "warmth"
+      | "sharpness"
+      | "sepia"
+      | "grain"
+      | "glow",
+      string
+    >;
+  };
   addOfficial: { title: string; name: string; hint: string };
   addCard: { title: string; name: string; type: string; noType: string; unnamed: string };
   errors: Record<
@@ -766,6 +785,32 @@ export const incubatorFr: IncubatorTexts = {
     order: "Trier les cartes",
     orders: { date: "Plus récentes", name: "Par nom" },
     noneFound: "Aucune de tes cartes ne porte ce nom.",
+  },
+  effects: {
+    title: "Effets",
+    mood: "Ambiance",
+    moods: {
+      none: "Aucune",
+      shadow: "Ombre autour",
+      vivid: "Éclatante",
+      fire: "Feu",
+      ice: "Glace",
+      old: "Vieille carte",
+      mono: "Noir et blanc",
+    },
+    more: "Régler chaque effet",
+    color: "Couleur de la lueur",
+    names: {
+      vignette: "Vignettage noir",
+      light: "Luminosité",
+      contrast: "Contraste",
+      saturation: "Saturation",
+      warmth: "Froid ou chaud",
+      sharpness: "Netteté",
+      sepia: "Sépia",
+      grain: "Grain",
+      glow: "Lueur",
+    },
   },
   addOfficial: {
     title: "Ajouter une carte",

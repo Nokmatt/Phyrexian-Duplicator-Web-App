@@ -1,4 +1,11 @@
 import {
+  type ArtEffects,
+  applyEffects,
+  enlarged,
+  hasEffects,
+  sharpen,
+} from "../domain/art-effects.ts";
+import {
   fitText,
   layoutText,
   type Measure,
@@ -475,6 +482,58 @@ function finalNotice(style: PartStyle, box: Box): PartStyle {
   };
 }
 
+/** L'illustration déjà traitée : bouger un texte ne refait pas ses effets. */
+const treated = new WeakMap<ImageBitmap, { key: string; sheet: HTMLCanvasElement }>();
+
+/** L'illustration dans sa fenêtre, agrandie nettement s'il le faut, avec ses effets. */
+function treatedArt(
+  art: ImageBitmap,
+  window: Box,
+  crop: Box,
+  scale: number,
+  {
+    isShort,
+    isSoft,
+    effects,
+  }: { isShort: boolean; isSoft: boolean; effects?: ArtEffects | undefined },
+): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(window.width * scale);
+  canvas.height = Math.round(window.height * scale);
+  const { width, height } = canvas;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("Dessin impossible");
+  ctx.imageSmoothingQuality = "high";
+  if (isSoft) {
+    const whole = document.createElement("canvas");
+    whole.width = art.width;
+    whole.height = art.height;
+    const source = whole.getContext("2d", { willReadFrequently: true });
+    if (!source) throw new Error("Dessin impossible");
+    source.drawImage(art, 0, 0);
+    const pixels = source.getImageData(0, 0, art.width, art.height);
+    const image = new ImageData(enlarged(pixels, crop, { width, height }), width, height);
+    // Plus l'image est agrandie, plus ses détails se renforcent.
+    const ratio = width / crop.width;
+    sharpen(image, Math.min(0.9, 0.3 * ratio), ratio);
+    ctx.putImageData(image, 0, 0);
+  } else {
+    ctx.save();
+    ctx.scale(width / window.width, height / window.height);
+    const place = { ...window, x: 0, y: 0 };
+    if (isShort) paintSmallArt(ctx, art, place, crop);
+    else
+      ctx.drawImage(art, crop.x, crop.y, crop.width, crop.height, 0, 0, place.width, place.height);
+    ctx.restore();
+  }
+  if (hasEffects(effects)) {
+    const image = ctx.getImageData(0, 0, width, height);
+    applyEffects(image, effects, scale);
+    ctx.putImageData(image, 0, 0);
+  }
+  return canvas;
+}
+
 /** Dessine la carte. La taille du canevas ne change que la finesse, jamais la mise en page. */
 export function paintScene(
   canvas: HTMLCanvasElement,
@@ -848,7 +907,21 @@ export function paintScene(
         crop.y < -1 ||
         crop.x + crop.width > art.width + 1 ||
         crop.y + crop.height > art.height + 1;
-      if (isShort) paintSmallArt(ctx, art, window, crop);
+      const scale = canvas.width / SCENE_SIZE.width;
+      const isSoft = isFinal && !isShort && crop.width < window.width * scale;
+      const { effects } = scene.art;
+      if (isSoft || hasEffects(effects)) {
+        const key = JSON.stringify([window, crop, scale, isSoft, effects]);
+        let sheet = treated.get(art);
+        if (sheet?.key !== key) {
+          sheet = {
+            key,
+            sheet: treatedArt(art, window, crop, scale, { isShort, isSoft, effects }),
+          };
+          treated.set(art, sheet);
+        }
+        ctx.drawImage(sheet.sheet, ...place);
+      } else if (isShort) paintSmallArt(ctx, art, window, crop);
       else ctx.drawImage(art, crop.x, crop.y, crop.width, crop.height, ...place);
     } else {
       const fill = ctx.createLinearGradient(0, window.y, 0, window.y + window.height);

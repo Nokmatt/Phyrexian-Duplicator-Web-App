@@ -1,5 +1,6 @@
 import { openDB } from "idb";
 import * as v from "valibot";
+import { EFFECTS } from "../domain/art-effects.ts";
 import {
   CREATION_ID,
   type Creation,
@@ -127,6 +128,12 @@ const SceneSchema = v.object({
     zoom: between(...ART_LIMITS.zoom),
     x: between(...ART_LIMITS.place),
     y: between(...ART_LIMITS.place),
+    effects: v.exactOptional(
+      v.object({
+        ...v.entriesFromList(EFFECTS, v.exactOptional(between(-100, 100))),
+        glowColor: v.exactOptional(v.pipe(v.string(), v.regex(HEX))),
+      }),
+    ),
   }),
   /** Absents des cartes gardées avant les calques. */
   layers: v.optional(v.pipe(v.array(LayerSchema), v.maxLength(MAX_LAYERS)), []),

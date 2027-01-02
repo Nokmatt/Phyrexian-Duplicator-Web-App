@@ -55,6 +55,7 @@ import { CardSource, type CardTexts } from "./CardSource.tsx";
 import { ColorField } from "./ColorField.tsx";
 import { downloadFile } from "./download.ts";
 import { EditionPicker } from "./EditionPicker.tsx";
+import { EffectFields } from "./EffectFields.tsx";
 import { ElementFields } from "./ElementFields.tsx";
 import { Fold } from "./Fold.tsx";
 import styles from "./IncubatorPage.module.css";
@@ -273,7 +274,15 @@ export function SceneForm({
       updateSide(
         (side) => ({
           art: chosen,
-          scene: { ...side.scene, art: EMPTY_SCENE.art, ...(artist !== undefined && { artist }) },
+          // Une nouvelle illustration se replace, et garde l'ambiance choisie.
+          scene: {
+            ...side.scene,
+            art: {
+              ...EMPTY_SCENE.art,
+              ...(side.scene.art.effects && { effects: side.scene.art.effects }),
+            },
+            ...(artist !== undefined && { artist }),
+          },
         }),
         "art-file",
       );
@@ -732,6 +741,13 @@ export function SceneForm({
           <>
             {artBlock}
             {artPlace}
+            {bitmap && (
+              <EffectFields
+                effects={scene.art.effects ?? {}}
+                onChange={(effects) => set("art", { ...scene.art, effects })}
+                onFinish={finish}
+              />
+            )}
           </>
         );
       case "name":

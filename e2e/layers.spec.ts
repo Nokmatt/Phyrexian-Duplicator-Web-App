@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { openFinish, openTexts } from "./editor.ts";
+import { chooseArt, openFinish, openTexts } from "./editor.ts";
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
@@ -660,4 +660,55 @@ test("128 : un bouton n'affiche que ce calque, et le même bouton rend les autre
   await expect(hide("Bord")).toHaveAttribute("aria-pressed", "false");
   await expect(hide("Type")).toHaveAttribute("aria-pressed", "true");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("133 + 134 : une ambiance change l'illustration seule, se règle, s'annule et reste sur la carte finale", async ({
+  page,
+}) => {
+  await start(page);
+  const input = page.locator('input[type=file][aria-label="Choisir l\'illustration"]');
+  await chooseArt(page);
+  await input.setInputFiles("tests/fixtures/portrait.png");
+  await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
+  const light = async (x: number, y: number) =>
+    (await pixel(page, x, y)).split(",").reduce((sum, each) => sum + Number(each), 0);
+  const corner = () => light(125, 250);
+  const before = await corner();
+  const frame = await pixel(page, 750, 1230);
+  expect(before).toBeGreaterThan(60);
+
+  await page.getByText("Ombre autour", { exact: true }).click();
+  await expect.poll(corner).toBeLessThan(before * 0.6);
+  expect(await pixel(page, 750, 1230)).toBe(frame);
+  await page.getByRole("textbox", { name: "Vignettage noir" }).fill("0");
+  await expect.poll(corner).toBe(before);
+  await expect(page.getByRole("radio", { name: "Aucune" })).toBeChecked();
+
+  await page.getByText("Noir et blanc", { exact: true }).click();
+  const grey = async () => new Set((await pixel(page, 750, 690)).split(",")).size;
+  await expect.poll(grey).toBe(1);
+  await page.getByText("Feu", { exact: true }).click();
+  await expect(page.getByRole("group", { name: "Couleur de la lueur" })).toBeVisible();
+  await expect.poll(grey).toBeGreaterThan(1);
+  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  await expect.poll(grey).toBe(1);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  // Le brouillon garde les effets, et l'image finale les porte à 600 DPI.
+  await page.reload();
+  await expect.poll(grey).toBe(1);
+  await field(page, "Nom").fill("Gris");
+  await button(page, "Garder sans l'ajouter").click();
+  const kept = page.locator('img[src^="blob:"]').first();
+  await expect(kept).toBeVisible();
+  const final = await kept.evaluate(async (each) => {
+    const image = each as HTMLImageElement;
+    await image.decode();
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const context = new OffscreenCanvas(width, height).getContext("2d");
+    context?.drawImage(image, 0, 0);
+    const [red, green, blue] = context?.getImageData(width / 2, height / 3, 1, 1).data ?? [];
+    return { isGrey: red === green && green === blue, width };
+  });
+  expect(final).toEqual({ isGrey: true, width: 1500 });
 });
