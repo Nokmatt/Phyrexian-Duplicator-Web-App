@@ -119,7 +119,7 @@ export const usePdfStore = create<PdfState>()((set, get) => {
       );
       const deck = useDeckStore.getState();
       const savedName = await projectStore.savedName(snapshotFromState(deck));
-      const fileName = pdfFileName(deck.text, savedName);
+      const fileName = pdfFileName(deck.text, savedName, deck.entries);
       if (signal.aborted) return;
       const url = URL.createObjectURL(pdf);
       // Un navigateur réglé pour ne pas afficher les PDF les téléchargerait une seconde fois.

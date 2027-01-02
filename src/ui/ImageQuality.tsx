@@ -51,11 +51,8 @@ export function ImageQuality({ faces, id, pillOnly = false }: Props) {
       <span
         className={styles.pill}
         data-level={dpi === undefined ? "unknown" : low ? "low" : "good"}
-        title={low ? texts.low : undefined}
       >
-        {low && <span aria-hidden="true">!</span>}
         {dpi === undefined ? (size === null ? texts.unknown : texts.pending) : texts.dpi(dpi)}
-        {low && <span className={styles.srOnly}>{texts.low}</span>}
       </span>
     </span>
   );

@@ -149,12 +149,11 @@ export function ArtPicker({ name, oracleId, face = 0, onChoose, onClose }: Props
                 onClick={() => void pick(art)}
                 type="button"
               >
-                <img alt="" height={457} loading="lazy" src={art.url} width={626} />
+                <img alt="" data-preview height={457} loading="lazy" src={art.url} width={626} />
                 <span>{art.artist || texts.unknownArtist}</span>
                 <span className={styles.origin}>
                   {art.setName} · {art.set} {art.number} · {art.releasedAt.slice(0, 4)}
                 </span>
-                {!art.isSharp && <span className={styles.origin}>{texts.lowRes}</span>}
               </button>
             </li>
           ))}

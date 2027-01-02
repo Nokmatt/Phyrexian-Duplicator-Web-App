@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useBackStore } from "../app/back-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { openInTab, type PrintedEntry, usePdfStore } from "../app/pdf-store.ts";
@@ -9,7 +9,13 @@ import { useTexts } from "../i18n/language.ts";
 import styles from "./ExportPanel.module.css";
 import { ActionIcon } from "./icons.tsx";
 import { PdfProgress } from "./PdfProgress.tsx";
-import { PrintOptions, PrintProblems } from "./PrintOptions.tsx";
+import { PrintProblems } from "./PrintProblems.tsx";
+
+/** À part : la page s'ouvre sans les attendre. */
+const PrintOptions = lazy(async () => ({
+  default: (await import("./PrintOptions.tsx")).PrintOptions,
+}));
+const SaveDeck = lazy(async () => ({ default: (await import("./SaveDeck.tsx")).SaveDeck }));
 
 const MODES = ["massicot", "custom"] as const;
 type Props = {
@@ -28,6 +34,8 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
   const problems = printProblems(settings);
   const isBlocked = isStale || problems.length > 0;
   const [optionsOpen, setOptionsOpen] = useState(true);
+  const [isSaving, setSaving] = useState(false);
+  const saveLabel = useTexts().library.saveCurrent;
   const { job, start, stop } = usePdfStore();
 
   const pages =
@@ -114,13 +122,25 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
       {/* aria-disabled et non disabled : le focus du clavier reste sur le bouton. */}
       <button
         aria-disabled={isRunning || isBlocked}
-        data-variant={isStale ? undefined : "primary"}
+        data-variant={isStale || isSaving ? undefined : "primary"}
         onClick={start}
         type="button"
       >
         <ActionIcon action="pdf" />
         {texts.create}
       </button>
+      <button aria-expanded={isSaving} onClick={() => setSaving(!isSaving)} type="button">
+        <ActionIcon action="save" />
+        {saveLabel}
+      </button>
+
+      {isSaving && (
+        <div className={styles.save}>
+          <Suspense fallback={null}>
+            <SaveDeck onClose={() => setSaving(false)} />
+          </Suspense>
+        </div>
+      )}
 
       {missingCount > 0 && <p className={styles.note}>{texts.missing(missingCount)}</p>}
       {(job.state === "failed" || job.state === "failedHelper") && (
@@ -133,7 +153,9 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
       {/* Hors du panneau : un réglage impossible reste expliqué quand le panneau est replié. */}
       <PrintProblems problems={problems} />
       {mode === "custom" && optionsOpen && (
-        <PrintOptions disabled={isRunning} pages={pages} problems={problems} />
+        <Suspense fallback={null}>
+          <PrintOptions disabled={isRunning} pages={pages} problems={problems} />
+        </Suspense>
       )}
     </section>
   );

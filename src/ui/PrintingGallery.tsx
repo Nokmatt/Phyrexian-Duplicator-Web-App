@@ -10,7 +10,7 @@ import type { Card, CardFace } from "../domain/card.ts";
 import { cardOfCopy } from "../domain/copies.ts";
 import { applyRemade, isCreation, type Remade, remadesOf } from "../domain/creation.ts";
 import type { FaceOrigin, OnlyFace } from "../domain/faces.ts";
-import { faceOrigin, isDoubleFaced, mixFaces, printedFaces } from "../domain/faces.ts";
+import { faceOrigin, isDoubleFaced, mixFaces } from "../domain/faces.ts";
 import {
   countFilters,
   filterPrintings,
@@ -26,7 +26,6 @@ import { useGallerySize } from "./gallery-size.ts";
 import { ImageQuality } from "./ImageQuality.tsx";
 import { CloseIcon, DiceIcon, RemoveCardIcon, ResizeIcon } from "./icons.tsx";
 import { LoadingBar } from "./LoadingBar.tsx";
-import { useLowDpi } from "./low-dpi.ts";
 import { OwnThumbs } from "./OwnThumbs.tsx";
 import { PrintingFiltersPanel } from "./PrintingFilters.tsx";
 import styles from "./PrintingGallery.module.css";
@@ -77,7 +76,6 @@ export function PrintingGallery({
   const [picked, setPicked] = useState<Printing | null>(null);
   /** Les visuels d'avant le premier choix fait dans cette fenêtre, pour y revenir. */
   const [before, setBefore] = useState<Card[] | null>(null);
-  const [onlyBlurry, setOnlyBlurry] = useState(false);
   const isDouble = isDoubleFaced(card);
   const onlyFace = entry?.onlyFace;
   /** Face regardée, et seule à changer ; `null` pour toute la carte. */
@@ -119,31 +117,6 @@ export function PrintingGallery({
   const isOneOrigin = shownFaces.length > 1 && !current.back;
   const searching = !search || !isRead(search);
   const isChanged = before?.some(({ id }, index) => id !== copyCards[index]?.id) ?? false;
-  const lowDpi = useLowDpi(
-    quantity > 1 ? copyCards.flatMap(({ faces }) => faces.map((face) => face.originalUrl)) : [],
-  );
-  const lowRes = new Set(
-    printings.flatMap((printing) => (printing.highRes === false ? [printing.card.id] : [])),
-  );
-  /** Signalés flous par Scryfall, ou en jaune sous le seuil de DPI. */
-  const blurry = copies.filter((index) => {
-    const each = copyCards[index];
-    return (
-      each &&
-      printedFaces(each, onlyFace).some(({ face, index: position }) => {
-        const origin = faceOrigin(each, position);
-        return origin.lowRes || lowRes.has(origin.id) || lowDpi.has(face.originalUrl);
-      })
-    );
-  });
-  /** Sans plus aucun flou, la colonne montre de nouveau tout. */
-  const isOnlyBlurry = onlyBlurry && blurry.length > 0;
-  /** Avec ce filtre, « Tous » se retire : on ne change jamais un exemplaire caché. */
-  const showOnlyBlurry = (only: boolean) => {
-    setOnlyBlurry(only);
-    const [first] = blurry;
-    if (only && first !== undefined && (copy === null || !blurry.includes(copy))) setCopy(first);
-  };
   const activeFilters = countFilters(filters);
   // La saisie reste fluide, même avec les 2 000 visuels d'un terrain de base.
   const visible = filterPrintings(printings, useDeferredValue(filters));
@@ -242,28 +215,15 @@ export function PrintingGallery({
     isCreation({ set }) ? (
       <p className={styles.meta}>{texts.creation}</p>
     ) : (
-      <>
-        <p className={styles.meta}>
-          {gallery.edition(
-            printing?.setName ?? "",
-            set,
-            number,
-            gallery.langNames[lang as "fr" | "en"] ?? lang.toUpperCase(),
-          )}{" "}
-          · {SOURCE_NAMES[imageSource(current, index)]}
-        </p>
-        {printing?.highRes === false &&
-          // À deux, la place manque : l'explication reste au survol.
-          (shownFaces.length > 1 ? (
-            <p className={styles.lowRes} title={gallery.lowResHint}>
-              {gallery.lowRes}
-            </p>
-          ) : (
-            <p className={styles.lowRes}>
-              {gallery.lowRes} : {gallery.lowResHint}
-            </p>
-          ))}
-      </>
+      <p className={styles.meta}>
+        {gallery.edition(
+          printing?.setName ?? "",
+          set,
+          number,
+          gallery.langNames[lang as "fr" | "en"] ?? lang.toUpperCase(),
+        )}{" "}
+        · {SOURCE_NAMES[imageSource(current, index)]}
+      </p>
     );
 
   const faceControls = (face: CardFace, index: number) => (
@@ -342,15 +302,7 @@ export function PrintingGallery({
       >
         <div className={styles.left} ref={leftRef}>
           {quantity > 1 && (
-            <CopyPicker
-              cards={copyCards}
-              onlyFace={onlyFace}
-              copy={copy}
-              onCopy={setCopy}
-              blurry={blurry}
-              onlyBlurry={isOnlyBlurry}
-              onOnlyBlurry={showOnlyBlurry}
-            />
+            <CopyPicker cards={copyCards} onlyFace={onlyFace} copy={copy} onCopy={setCopy} />
           )}
           <div className={styles.main}>
             {isDouble && (
@@ -456,7 +408,7 @@ export function PrintingGallery({
                   {gallery.random.one}
                 </button>
               )}
-              {quantity > 1 && !isOnlyBlurry && (
+              {quantity > 1 && (
                 <button
                   disabled={visible.length === 0}
                   onClick={pickAllRandom}
@@ -507,17 +459,19 @@ export function PrintingGallery({
               if (!face) return null;
               return (
                 <label className={styles.thumb} key={printing.card.id}>
-                  <img alt="" height={680} loading="lazy" src={face.previewUrl} width={488} />
+                  <img
+                    alt=""
+                    data-preview
+                    height={680}
+                    loading="lazy"
+                    src={face.previewUrl}
+                    width={488}
+                  />
                   <span className={styles.origin}>
                     <span id={`origin-${index}`}>
                       {SOURCE_NAMES[imageSource(printing.card)]} ·{" "}
                       {printing.card.lang.toUpperCase()}
                     </span>
-                    {printing.highRes === false && (
-                      <span className={styles.lowRes} title={gallery.lowResHint}>
-                        {gallery.lowRes}
-                      </span>
-                    )}
                   </span>
                   <ImageQuality
                     faces={view === null ? printing.card.faces : [face]}

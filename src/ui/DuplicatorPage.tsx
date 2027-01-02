@@ -15,7 +15,6 @@ import { cardOfCopy, printRuns } from "../domain/copies.ts";
 import { csvToDeckList, readDeckFile } from "../domain/deck-file.ts";
 import { isDeckPreview, parseDeckLink } from "../domain/deck-link.ts";
 import { type DeckProblem, misreadLine, parseDecklist } from "../domain/decklist.ts";
-import { hasBlurryFace } from "../domain/faces.ts";
 import { NO_FILTERS } from "../domain/printing.ts";
 import { isPrintGroup } from "../domain/project.ts";
 import { totalQuantity } from "../domain/quantity.ts";
@@ -373,13 +372,6 @@ function DeckForm({ isReading }: { isReading: boolean }) {
 const entryGroup = ({ card, line }: DeckEntry): CardGroup =>
   line.section === "tokens" ? "tokens" : cardGroup(card?.typeLine);
 
-/** Nombre d'exemplaires dont l'image est peu nette. */
-const blurryCopies = (entry: DeckEntry) =>
-  printRuns(entry, entry.line.quantity).reduce(
-    (sum, { quantity, card }) => sum + (hasBlurryFace(card, entry.onlyFace) ? quantity : 0),
-    0,
-  );
-
 /** Ce qui est prêt, et la création du PDF. */
 function PrintBar() {
   const exportTexts = useTexts().export;
@@ -496,13 +488,6 @@ function Results() {
   const found = entries.filter(({ card }) => card !== null);
   const names = new Set(found.map(({ card }) => card?.name));
   const ready = found.filter(({ line }) => line.quantity > 0);
-  // Seul ce qui s'imprime compte : une réserve non imprimée ne demande rien.
-  const blurry = ready.filter((entry) => isPrinted(entry, printChoices) && blurryCopies(entry) > 0);
-  const [onlyBlurry, setOnlyBlurry] = useState(false);
-  const hasBlurry = blurry.length > 0;
-  useEffect(() => {
-    if (!hasBlurry) setOnlyBlurry(false);
-  }, [hasBlurry]);
   // Dès que le deck est prêt : le premier clic sur une carte n'attend pas.
   useEffect(() => {
     if (status === "ready") loadGallery().catch(() => {});
@@ -510,13 +495,12 @@ function Results() {
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<Order>("list");
   const view = useViewStore((state) => state.view);
-  const visibleReady = (onlyBlurry && hasBlurry ? blurry : found).filter(
+  const visibleReady = found.filter(
     (entry) =>
       (activeTypes.size === 0 || activeTypes.has(entryGroup(entry))) && matchesSearch(entry, query),
   );
   const showAll = () => {
     setActiveTypes(new Set());
-    setOnlyBlurry(false);
     setQuery("");
   };
   const counts: Partial<Record<CardGroup, number>> = {};
@@ -536,7 +520,6 @@ function Results() {
   useEffect(() => {
     if (status !== "loading") return;
     setActiveTypes(new Set());
-    setOnlyBlurry(false);
     setQuery("");
     setOrder("list");
   }, [status]);
@@ -608,22 +591,6 @@ function Results() {
       {status === "ready" && infoProgress !== null && (
         <LoadingBar detail={texts.readingInfo} label={texts.readingInfo} value={infoProgress} />
       )}
-      {status === "ready" && hasBlurry && (
-        <p className={styles.blurryNote}>
-          <span>
-            {texts.blurry.count(blurry.reduce((sum, entry) => sum + blurryCopies(entry), 0))}
-          </span>
-          <button
-            onClick={() => {
-              showAll();
-              setOnlyBlurry(!onlyBlurry);
-            }}
-            type="button"
-          >
-            {onlyBlurry ? texts.blurry.showAll : texts.blurry.show}
-          </button>
-        </p>
-      )}
       {status === "ready" && found.length > 0 && (
         <div className={styles.commanders}>
           <Suspense fallback={null}>
@@ -647,7 +614,7 @@ function Results() {
         </TypeFilters>
       )}
       {status === "ready" && visibleReady.length === 0 && found.length > 0 && (
-        <p className={styles.blurryNote}>
+        <p className={styles.note}>
           <span>{texts.arrange.none}</span>
           <button onClick={showAll} type="button">
             {texts.arrange.clear}
@@ -686,7 +653,6 @@ function Results() {
                     return (
                       <CardTile
                         card={shown}
-                        isBlurry={blurryCopies(entry) > 0}
                         key={line.line}
                         line={line.line}
                         makers={(entry.makers ?? []).filter((name) => names.has(name))}

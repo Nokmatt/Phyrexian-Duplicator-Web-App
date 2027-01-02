@@ -274,8 +274,6 @@ export const incubatorEn: IncubatorTexts = {
         text: "The text does not fit in its box, even at the smallest readable size.",
         stats: "The power and toughness are too long.",
       },
-      blurry: (dpi) =>
-        `Illustration at ${dpi} DPI: it will print blurry. Zoom out or use a larger image.`,
       contrast: "The text is hard to read on this background. Raise the text background opacity.",
       draft:
         "The browser could not keep your draft, maybe for lack of space. Export your card before closing the page.",
@@ -333,7 +331,6 @@ export const incubatorEn: IncubatorTexts = {
     retry: "Try again",
     lost: "This artwork did not arrive. Try again, or choose another one.",
     unknownArtist: "Unknown artist",
-    lowRes: "Small image",
     close: "Close",
   },
   myCards: {

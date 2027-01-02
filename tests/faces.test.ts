@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Card } from "../src/domain/card.ts";
-import { faceOrigin, hasBlurryFace, mixFaces, printedFaces } from "../src/domain/faces.ts";
+import { faceOrigin, mixFaces, printedFaces } from "../src/domain/faces.ts";
 import { imageSource } from "../src/domain/source.ts";
 
 const face = (url: string) => ({ name: url, previewUrl: url, originalUrl: url });
@@ -49,12 +49,5 @@ describe("cartes à double face", () => {
     expect(printedFaces(card("isd"), 1).map(({ index }) => index)).toEqual([1]);
     const single = card("sol", { faces: [face("sol")] });
     expect(printedFaces(single, 1).map(({ index }) => index)).toEqual([0]);
-  });
-
-  it("une face peu nette qui ne s'imprime pas n'est pas signalée", () => {
-    const mixed = mixFaces(card("isd"), card("mid", { lowRes: true }));
-    expect(hasBlurryFace(mixed, undefined)).toBe(true);
-    expect(hasBlurryFace(mixed, 1)).toBe(true);
-    expect(hasBlurryFace(mixed, 0)).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { sitePath } from "../adapters/site-path.ts";
 import type { Texts } from "../i18n/fr.ts";
 import { useLanguageStore, useTexts } from "../i18n/language.ts";
@@ -8,6 +8,10 @@ import { WorkStatus } from "../ui/WorkStatus.tsx";
 import { Footer } from "./Footer.tsx";
 import styles from "./Layout.module.css";
 import { applyTheme, readTheme } from "./theme.ts";
+
+/** À part, et jamais au doigt : il n'y a pas de survol. */
+const HoverPreview = lazy(() => import("../ui/HoverPreview.tsx"));
+const canHover = () => matchMedia("(any-hover: hover)").matches;
 
 /** Une seule fonction : le titre de l'onglet suit la page et la langue. */
 export function documentTitleForPath(pathname: string, texts: Texts): string {
@@ -69,6 +73,11 @@ export function Layout() {
         <Outlet />
       </main>
       <Footer />
+      {canHover() && (
+        <Suspense fallback={null}>
+          <HoverPreview />
+        </Suspense>
+      )}
     </div>
   );
 }

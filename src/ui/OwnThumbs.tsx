@@ -20,7 +20,14 @@ export function OwnThumbs({ remades, isChosen, onPick, shownUrl }: Props) {
     const face = faceOf(remade.creation);
     return (
       <label className={styles.thumb} key={id}>
-        <img alt="" height={680} loading="lazy" src={shownUrl(face.previewUrl)} width={488} />
+        <img
+          alt=""
+          data-preview
+          height={680}
+          loading="lazy"
+          src={shownUrl(face.previewUrl)}
+          width={488}
+        />
         <span className={styles.origin}>
           <span id={`own-${id}`}>Incubator</span>
         </span>

@@ -112,7 +112,13 @@ export function MyCards({ creations, unavailable, shownUrl, onAdd, onEdit, onRem
         <ul className={styles.mine}>
           {shown.map((creation) => (
             <li key={creation.id}>
-              <img alt="" height={680} src={shownUrl(creationUrl(creation.id, 0))} width={488} />
+              <img
+                alt=""
+                data-preview
+                height={680}
+                src={shownUrl(creationUrl(creation.id, 0))}
+                width={488}
+              />
               <h3>{creation.name}</h3>
               <p className={styles.hint}>
                 {texts.types[cardGroup(creation.typeLine) as CreationType]}

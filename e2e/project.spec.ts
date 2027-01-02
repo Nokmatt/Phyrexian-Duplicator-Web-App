@@ -260,7 +260,7 @@ test("reset : arrête une préparation en cours", async ({ page }) => {
   await expect(list(page)).toHaveValue("");
 });
 
-test("un deck déjà enregistré retrouve ses filtres, ses images floues et ses coûts, sans changer", async ({
+test("un deck déjà enregistré retrouve ses filtres et ses coûts, sans changer", async ({
   page,
 }) => {
   const counter = { requests: 0 };
@@ -268,10 +268,8 @@ test("un deck déjà enregistré retrouve ses filtres, ses images floues et ses 
   await page.goto("/");
   await list(page).fill("4 Sol Ring");
   await page.getByRole("button", { name: "Préparer les visuels" }).click();
-  const blurry = page.getByText("4 cartes ont une image floue.");
   const filter = page.getByRole("button", { name: "Artefacts 4" });
   await expect(filter).toBeVisible();
-  await expect(blurry).toBeVisible();
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
   // Le même deck, gardé aussi dans « Vault ».
   await page.getByRole("link", { name: "Vault" }).first().click();
@@ -312,7 +310,6 @@ test("un deck déjà enregistré retrouve ses filtres, ses images floues et ses 
   counter.requests = 0;
   await page.reload();
   await expect(filter).toBeVisible();
-  await expect(blurry).toBeVisible();
   await expect(quantityInput(page, "Sol Ring")).toHaveValue("4");
   expect(counter.requests).toBe(1);
   await expect(page.getByRole("img", { name: /générique/i }).first()).toBeVisible();
@@ -320,13 +317,11 @@ test("un deck déjà enregistré retrouve ses filtres, ses images floues et ses 
   await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
   await page.reload();
   await expect(filter).toBeVisible();
-  await expect(blurry).toBeVisible();
   expect(counter.requests).toBe(1);
 
   await page.getByRole("link", { name: "Vault" }).first().click();
   await page.getByRole("button", { name: "Ouvrir" }).click();
   await expect(filter).toBeVisible();
-  await expect(blurry).toBeVisible();
   await expect(quantityInput(page, "Sol Ring")).toHaveValue("4");
   expect(counter.requests).toBe(2);
 });

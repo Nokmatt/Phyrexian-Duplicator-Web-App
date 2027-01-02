@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { commanderChoices, markCommanders, withCommanders } from "../src/domain/commander.ts";
 import { type DeckLine, parseDecklist } from "../src/domain/decklist.ts";
-import { matchesList, pdfFileName, summarizeDeck } from "../src/domain/project.ts";
+import { commanderName, matchesList, pdfFileName, summarizeDeck } from "../src/domain/project.ts";
 
 const commanders = (text: string) =>
   parseDecklist(text)
@@ -101,4 +101,15 @@ it("113 E5, E6: le PDF porte son nom, et l'aperçu commence par lui", () => {
     },
   }));
   expect(summarizeDeck({ text, entries }).covers).toEqual(["Krenko, Mob Boss", "Sol Ring"]);
+});
+
+it("122 E2 : le nom proposé est le vrai nom, pas celui d'une édition spéciale", () => {
+  const text = "//commander 1 Bartz Klauser (FCA) 19\n1 Sol Ring";
+  const entries = [
+    { line: { name: "Sol Ring" }, card: { name: "Sol Ring" } },
+    { line: { name: "Bartz Klauser" }, card: { name: "Winota, Joiner of Forces" } },
+  ];
+  expect(commanderName(text, entries)).toBe("Winota, Joiner of Forces");
+  expect(pdfFileName(text, null, entries)).toBe("Winota, Joiner of Forces.pdf");
+  expect(commanderName(text, [])).toBe("Bartz Klauser");
 });

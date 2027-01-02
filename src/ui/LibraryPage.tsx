@@ -1,14 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
-import {
-  type FormEvent,
-  lazy,
-  type ReactNode,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { followRename, proposedName, rememberName } from "../adapters/deck-name.ts";
 import { projectStore } from "../adapters/project-store.ts";
 import { sitePath } from "../adapters/site-path.ts";
 import { useCreationsStore } from "../app/creations-store.ts";
@@ -17,24 +9,24 @@ import { plain } from "../domain/arrange.ts";
 import { markCommanders, withCommanders } from "../domain/commander.ts";
 import { parseDecklist } from "../domain/decklist.ts";
 import {
+  commanderName,
   deckKey,
   isEmptyDeck,
   type LibraryDeck,
   type LibrarySummary,
-  MAX_DECK_NAME_LENGTH,
   matchesList,
   type SavedEntry,
-  suggestedDeckNameFromText,
 } from "../domain/project.ts";
 import type { LibraryError } from "../i18n/fr.ts";
 import { useTexts } from "../i18n/language.ts";
 import arrange from "./ArrangeBar.module.css";
-import { Confirm, closeOnEscape, useBorrowedFocus } from "./Confirm.tsx";
+import { Confirm, closeOnEscape } from "./Confirm.tsx";
 import { type DeckAction, DeckRow } from "./DeckRow.tsx";
 import { downloadBlob, downloadFile } from "./download.ts";
 import { ActionIcon } from "./icons.tsx";
 import styles from "./LibraryPage.module.css";
 import { LoadingBar } from "./LoadingBar.tsx";
+import { NameForm } from "./NameForm.tsx";
 import { PageTitle } from "./PageTitle.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
 
@@ -97,7 +89,8 @@ export function LibraryPage() {
     void (async () => {
       // Après un rechargement, le deck en cours est encore dans le stockage.
       await loadProject();
-      const suggested = suggestedDeckNameFromText(useDeckStore.getState().text);
+      const current = useDeckStore.getState();
+      const suggested = proposedName(current.text, current.entries);
       setName((current) => current || suggested);
       await refresh();
       // « Tout exporter » sert aussi à qui n'a que des cartes.
@@ -122,14 +115,17 @@ export function LibraryPage() {
       return;
     }
     const result = await projectStore.saveNamed(deckName, snapshot, { overwrite });
-    if (result.ok) await succeed(texts.saved);
-    else if (result.reason === "duplicate")
+    if (result.ok) {
+      rememberName(snapshot.text, deckName);
+      await succeed(texts.saved);
+    } else if (result.reason === "duplicate")
       setPending({ kind: "overwrite", name: deckName.trim() });
     else fail(result.reason);
   }
 
   async function open(deck: LibraryDeck) {
     useDeckStore.getState().openDeck(deck.snapshot);
+    rememberName(deck.snapshot.text, deck.name);
     await router.navigate({ to: "/" });
   }
 
@@ -143,19 +139,26 @@ export function LibraryPage() {
 
   async function rename(id: string, newName: string, overwrite: boolean) {
     const result = await projectStore.renameDeck(id, newName, { overwrite });
-    if (result.ok) await succeed(texts.renamed);
-    else if (result.reason === "duplicate")
+    if (result.ok) {
+      const before = all.find((deck) => deck.id === id)?.name;
+      if (before) followRename(before, newName);
+      await succeed(texts.renamed);
+    } else if (result.reason === "duplicate")
       setPending({ kind: "rename", id, name: newName, duplicate: true });
     else fail(result.reason);
   }
 
   /** Le nom proposé suit le commandant, sauf si la personne en a écrit un autre. */
   function chooseCommanders(lines: number[]) {
-    const before = suggestedDeckNameFromText(useDeckStore.getState().text);
+    const suggest = () => {
+      const now = useDeckStore.getState();
+      return commanderName(now.text, now.entries);
+    };
+    const before = suggest();
     // Une liste pas encore préparée n'a que son texte.
     if (cards === entries) useDeckStore.getState().setCommanders(lines);
     else useDeckStore.getState().setText(markCommanders(text, lines));
-    const suggested = suggestedDeckNameFromText(useDeckStore.getState().text);
+    const suggested = suggest();
     setName((current) => (current.trim() === "" || current === before ? suggested : current));
   }
 
@@ -516,49 +519,3 @@ const cardsOf = ({
   matchesList(text, entries)
     ? entries
     : parseDecklist(text).entries.map((line) => ({ line, card: null, fallback: false }));
-
-type NameFormProps = {
-  children?: ReactNode;
-  label: string;
-  name: string;
-  submitLabel: string;
-  onChange: (name: string) => void;
-  onSubmit: () => void;
-  onCancel: () => void;
-};
-function NameForm({
-  children,
-  label,
-  name,
-  submitLabel,
-  onChange,
-  onSubmit,
-  onCancel,
-}: NameFormProps) {
-  const texts = useTexts().library;
-  const input = useBorrowedFocus<HTMLInputElement>();
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    onSubmit();
-  };
-  return (
-    <form className={styles.sheet} onKeyDown={closeOnEscape(onCancel)} onSubmit={submit}>
-      {children}
-      <label htmlFor="deck-name">{label}</label>
-      <input
-        autoComplete="off"
-        id="deck-name"
-        maxLength={MAX_DECK_NAME_LENGTH}
-        onChange={(event) => onChange(event.target.value)}
-        ref={input}
-        value={name}
-      />
-      <button onClick={onCancel} type="button">
-        {texts.cancel}
-      </button>
-      <button data-variant="primary" type="submit">
-        {submitLabel}
-      </button>
-    </form>
-  );
-}

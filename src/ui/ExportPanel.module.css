@@ -74,6 +74,14 @@
   cursor: pointer;
 }
 
+.save {
+  flex: 1 0 100%;
+}
+
+.save p {
+  margin: 0;
+}
+
 .note {
   flex: 1 0 100%;
   order: 1;

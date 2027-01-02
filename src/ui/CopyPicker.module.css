@@ -41,23 +41,6 @@
   font-size: 0.75rem;
 }
 
-/* Le même jaune que la pastille d'une image floue. */
-.blurry {
-  flex: none;
-  justify-self: stretch;
-  min-height: 1.75rem;
-  padding: 0;
-  border-color: var(--warn-fill);
-  border-radius: 999px;
-  font-size: 0.75rem;
-}
-
-.blurry[aria-pressed="true"] {
-  background: var(--warn-fill);
-  color: var(--on-warn);
-  font-weight: 600;
-}
-
 .copy {
   display: grid;
   grid-template-columns: 100%;

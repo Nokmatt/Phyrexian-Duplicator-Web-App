@@ -568,3 +568,33 @@ test("121 E1+E2 : la liste et le commandant restent à leur place", async ({ pag
     expect((await top(filters)) - (await top(commander(page)))).toBeLessThan(120);
   }
 });
+
+test("122 E1+E2+E3 : le deck s'enregistre depuis Duplicator, et garde son nom", async ({
+  page,
+}) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await list(page).fill("//commander 1 Krenko, Mob Boss\n1 Sol Ring");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  const keep = page.getByRole("button", { name: "Enregistrer le deck" });
+  await keep.click();
+  await expect(nameInput(page)).toHaveValue("Krenko, Mob Boss");
+  await expect(page.locator("[data-variant=primary]")).toHaveCount(1);
+  await nameInput(page).fill("Gobelins");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByText("Deck enregistré.")).toBeVisible();
+
+  // Le deck change, puis s'enregistre sous le même nom.
+  await keep.click();
+  await list(page).fill("//commander 1 Krenko, Mob Boss\n1 Sol Ring\n1 Forest");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(page.getByRole("status").first()).toHaveText("3 cartes prêtes");
+  await keep.click();
+  await expect(nameInput(page)).toHaveValue("Gobelins");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByText(/« Gobelins » existe déjà/)).toBeVisible();
+  await page.getByRole("button", { name: "Confirmer" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Vault" }).click();
+  await expect(page.getByRole("heading", { name: "Gobelins" })).toBeVisible();
+  await expect(deckCard(page, "Gobelins")).toContainText("3 cartes");
+});

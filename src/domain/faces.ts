@@ -53,7 +53,3 @@ export function printedFaces(
     ? faces
     : faces.filter(({ index }) => index === only);
 }
-
-/** Une des faces imprimées vient d'un scan peu net. */
-export const hasBlurryFace = (card: Card, only: OnlyFace | undefined): boolean =>
-  printedFaces(card, only).some(({ index }) => faceOrigin(card, index).lowRes === true);

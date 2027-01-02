@@ -231,9 +231,24 @@ export function suggestedDeckNameFromText(text: string): string {
   return suggestedDeckName(entries.map((entry) => ({ line: entry })));
 }
 
+type NamedEntry = { line: { name: string }; card: { name: string } | null };
+/**
+ * Le vrai nom du commandant. Une édition spéciale peut en porter un autre, que la liste recopie :
+ * « Bartz Klauser » est Winota.
+ */
+export function commanderName(text: string, entries: readonly NamedEntry[]): string {
+  const written = suggestedDeckNameFromText(text);
+  const card = entries.find(({ line, card }) => card && line.name === written)?.card;
+  return card?.name.split(" // ")[0] ?? written;
+}
+
 /** Nom du fichier PDF : celui du deck dans Vault, sinon le commandant. Windows refuse certains caractères. */
-export function pdfFileName(text: string, savedName: string | null = null): string {
-  const name = (savedName ?? suggestedDeckNameFromText(text))
+export function pdfFileName(
+  text: string,
+  savedName: string | null = null,
+  entries: readonly NamedEntry[] = [],
+): string {
+  const name = (savedName ?? commanderName(text, entries))
     .replace(/[\\/:*?"<>|]+/g, " ")
     .replace(/\s+/g, " ")
     .replace(/^[. ]+|[. ]+$/g, "");

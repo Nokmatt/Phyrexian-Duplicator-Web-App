@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const LONG = "Asmoranomardicadaistinaculdacar and a very long name";
 const image = (id: string) => ({
@@ -205,9 +205,7 @@ function pngHeader(width: number, height: number): Buffer {
   return bytes;
 }
 
-test("chaque carte donne son DPI et sa taille, en jaune avec « ! » sous 200 DPI", async ({
-  page,
-}) => {
+test("chaque carte donne son DPI et sa taille, en jaune sous 200 DPI", async ({ page }) => {
   const ranges: (string | undefined)[] = [];
   await prepare(page, ["Opt", "Opt2"]);
   await page.route("https://cards.scryfall.io/png/**", (route) => {
@@ -233,7 +231,7 @@ test("chaque carte donne son DPI et sa taille, en jaune avec « ! » sous 200 DP
   await expect(good).toContainText("CMM 396 · FRScryfall");
   await expect(good.locator("[data-level]")).toHaveAttribute("data-level", "good");
   for (const name of ["Agrandir Fire", "Agrandir Delver of Secrets"]) {
-    await expect(tile(name).locator("[data-level]")).toHaveText(/^!88 DPIMoins de 200 DPI/);
+    await expect(tile(name).locator("[data-level]")).toHaveText("88 DPI");
     await expect(tile(name).locator("[data-level]")).toHaveAttribute("data-level", "low");
     await expect(tile(name)).toContainText("223 × 310 px");
   }
@@ -280,47 +278,15 @@ async function prepareBlurry(page: Page, list: string) {
 }
 
 const tiles = (page: Page) => page.locator("li:has(input)");
-const note = (page: Page) => page.getByText(/une image floue\.$/);
-
-test("Image floue E2+E3+E5+E6 : la marque, « Les voir », puis un visuel net", async ({ page }) => {
+test("123 E1 : plus aucune mention de flou, les DPI et la taille suffisent", async ({ page }) => {
   await prepareBlurry(page, "2 Blur One\n1 Island\n1 Opt");
-  await expect(note(page)).toHaveText("2 cartes ont une image floue.");
-  await expect(tiles(page).filter({ hasText: "Image floue" })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Créer le PDF" })).toBeEnabled();
-
-  await page.getByRole("button", { name: "Les voir" }).click();
-  await expect(tiles(page)).toHaveCount(1);
-  await page.getByRole("button", { name: "Voir toutes les cartes" }).click();
-  await expect(tiles(page)).toHaveCount(3);
-
-  await page.getByRole("button", { name: "Les voir" }).click();
-  await page.getByRole("button", { name: "Agrandir Blur One" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("radio", { name: /NEO/ }).check();
-  await dialog.getByRole("button", { name: "Fermer" }).click();
-  await expect(note(page)).toHaveCount(0);
-  await expect(tiles(page)).toHaveCount(3);
-});
-
-test("Image floue E4 : une carte à 0 et une réserve non imprimée ne comptent pas", async ({
-  page,
-}) => {
-  await prepareBlurry(page, "1 Blur One\n1 Island\n1 Opt\n\nSideboard\n1 Blur Two");
-  await expect(note(page)).toHaveText("1 carte a une image floue.");
-  await page.getByRole("checkbox", { name: /Réserve/ }).check();
-  await expect(note(page)).toHaveText("2 cartes ont une image floue.");
-  await page.getByRole("checkbox", { name: /Réserve/ }).uncheck();
-  await page.getByRole("button", { name: "Les voir" }).click();
-  await page
-    .getByRole("button", { name: /Retirer|Diminuer|moins/i })
-    .first()
-    .click();
-  await expect(note(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Agrandir Island" })).toBeVisible();
+  await expect(tiles(page).first()).toContainText("DPI");
+  await expect(page.getByText(/flou/i)).toHaveCount(0);
+  await expect(page.getByTitle(/flou/i)).toHaveCount(0);
 });
 
 for (const theme of ["dark", "light"] as const)
-  test(`Image floue : rangée alignée et accessible, thème ${theme}`, async ({ page }) => {
+  test(`123 : rangée alignée et accessible, thème ${theme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
     await prepareBlurry(page, "2 Blur One\n1 Island\n1 Opt");
     for (const width of [320, 1440]) {
@@ -329,13 +295,6 @@ for (const theme of ["dark", "light"] as const)
         list.slice(0, 2).map((tile) => tile.querySelector("input")?.getBoundingClientRect().top),
       );
       expect(tops[0]).toBe(tops[1]);
-      const mark = page.getByTitle(/^Image floue/);
-      // Safari ne sait pas défiler vers un texte qu'il n'a pas encore dessiné : la vignette d'abord.
-      await expect(async () => {
-        await tiles(page).filter({ has: mark }).scrollIntoViewIfNeeded();
-        await mark.scrollIntoViewIfNeeded();
-        await expect(mark).toBeInViewport({ ratio: 1, timeout: 500 });
-      }).toPass({ timeout: 5000 });
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
@@ -343,6 +302,44 @@ for (const theme of ["dark", "light"] as const)
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     }
   });
+
+test("124 E1+E2 : au survol, la carte se voit en grand, et disparaît dès que la souris la quitte", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await prepareBlurry(page, "1 Blur One\n1 Island\n1 Opt");
+  const preview = page.locator("[popover=manual]");
+  const spot = async (image: Locator) => {
+    await image.scrollIntoViewIfNeeded();
+    const box = await image.boundingBox();
+    if (!box) throw new Error("Pas d'image");
+    return [box.x + box.width / 2, box.y + Math.min(box.height / 2, 200)] as const;
+  };
+  const [x, y] = await spot(page.getByRole("img", { name: "Island" }));
+  await page.mouse.move(x, y);
+  await expect(preview).toBeVisible();
+  const box = await preview.boundingBox();
+  if (!box) throw new Error("Pas d'aperçu");
+  expect(box.width).toBeGreaterThan(300);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(1280);
+  expect(box.y + box.height).toBeLessThanOrEqual(900);
+  await page.mouse.move(5, 5);
+  await expect(preview).toHaveCount(0);
+
+  // Dans la fenêtre des visuels aussi, devant elle ; le clic choisit toujours.
+  await page.getByRole("button", { name: "Agrandir Blur One" }).click();
+  await expect(preview).toHaveCount(0);
+  const dialog = page.getByRole("dialog");
+  const thumb = dialog.locator("label", { has: page.getByRole("radio", { name: /NEO/ }) });
+  const [thumbX, thumbY] = await spot(thumb.locator("img"));
+  await page.mouse.move(thumbX, thumbY);
+  await expect(preview).toBeVisible();
+  await page.mouse.down();
+  await expect(preview).toHaveCount(0);
+  await page.mouse.up();
+  await expect(thumb.getByRole("radio")).toBeChecked();
+});
 
 const tileNames = (page: Page) =>
   tiles(page)

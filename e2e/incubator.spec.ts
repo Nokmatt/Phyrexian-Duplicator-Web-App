@@ -283,7 +283,7 @@ test("55 E4 : l'illustration se déplace à la souris, et sa vraie netteté est 
   await page.goto("/incubator");
   await page.locator(ART).setInputFiles(IMAGE);
   await expect(page.getByText(/^Illustration à \d+ DPI$/)).toBeVisible();
-  await expect(page.getByRole("list", { name: "À vérifier" })).toContainText("floue");
+  await expect(page.getByRole("list", { name: "À vérifier" })).toHaveCount(0);
   await chooseArt(page);
   await field(page, "Zoom").fill("2");
   const canvas = page.getByRole("img", { name: /^Aperçu/ });

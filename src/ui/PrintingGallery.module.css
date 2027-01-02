@@ -257,20 +257,6 @@
   cursor: pointer;
 }
 
-/* Au-dessus de la case à cocher invisible, pour que l'explication s'affiche au survol. */
-.lowRes {
-  position: relative;
-  z-index: 1;
-  display: block;
-  color: var(--text-muted);
-  font-size: 0.6875rem;
-  text-align: center;
-}
-
-.origin .lowRes {
-  font-size: inherit;
-}
-
 .error {
   color: var(--danger);
 }
@@ -513,10 +499,6 @@
 /* La netteté et « Imprimer », sous le texte commun : seule la rangée des cartes se réduit. */
 .faces ~ .faces {
   flex: none;
-}
-
-.main .lowRes {
-  margin: 0;
 }
 
 .body[data-pair] .meta {

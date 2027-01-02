@@ -128,6 +128,7 @@ export function CardSearch({ value, onChange, onChoose, proposed }: Props) {
           >
             <img
               alt=""
+              data-preview
               height={56}
               loading="lazy"
               src={each.card.faces[0]?.previewUrl.replace("/normal/", "/small/")}

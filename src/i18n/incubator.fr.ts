@@ -250,7 +250,6 @@ export type IncubatorTexts = {
       cost: string;
       symbols: (codes: string) => string;
       tooLong: Record<"name" | "type" | "text" | "stats", string>;
-      blurry: (dpi: number) => string;
       font: string;
       contrast: string;
       draft: string;
@@ -309,7 +308,6 @@ export type IncubatorTexts = {
     retry: string;
     lost: string;
     unknownArtist: string;
-    lowRes: string;
     close: string;
   };
   myCards: {
@@ -614,8 +612,6 @@ export const incubatorFr: IncubatorTexts = {
         text: "Le texte ne tient pas dans son cadre, même au plus petit corps lisible.",
         stats: "La force et l'endurance sont trop longues.",
       },
-      blurry: (dpi: number) =>
-        `Illustration à ${dpi} DPI : elle sera floue à l'impression. Réduis le zoom ou prends une image plus grande.`,
       contrast: "Le texte se lit mal sur ce fond. Augmente l'opacité des fonds de texte.",
       draft:
         "Le navigateur n'a pas pu garder ton brouillon, faute de place peut-être. Exporte ta carte avant de fermer la page.",
@@ -674,7 +670,6 @@ export const incubatorFr: IncubatorTexts = {
     retry: "Réessayer",
     lost: "Cette illustration n'est pas arrivée. Réessaie, ou choisis-en une autre.",
     unknownArtist: "Artiste inconnu",
-    lowRes: "Petite image",
     close: "Fermer",
   },
   myCards: {

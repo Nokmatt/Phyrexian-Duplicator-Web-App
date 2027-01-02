@@ -141,13 +141,6 @@ export type Texts = {
     printAlso: (section: string) => string;
     visuals: (count: number) => string;
     madeBy: (names: string[]) => string;
-    blurry: {
-      mark: string;
-      hint: string;
-      count: (count: number) => string;
-      show: string;
-      showAll: string;
-    };
     arrange: {
       search: string;
       placeholder: string;
@@ -211,7 +204,6 @@ export type Texts = {
       dpi: (value: number) => string;
       pending: string;
       unknown: string;
-      low: string;
       size: (width: number, height: number) => string;
     };
     gallery: {
@@ -229,8 +221,6 @@ export type Texts = {
         only: (face: number) => string;
         hint: string;
       };
-      lowRes: string;
-      lowResHint: string;
       loading: string;
       partial: (count: number) => string;
       complete: (count: number) => string;
@@ -248,9 +238,6 @@ export type Texts = {
         allShort: string;
         one: (number: number) => string;
         applyAll: string;
-        blurry: (count: number) => string;
-        onlyBlurry: string;
-        showAll: string;
       };
       random: { one: string; hint: string; all: string; allHint: string };
       filtered: (shown: number, total: number, searching: boolean) => string;
@@ -575,14 +562,6 @@ export const fr = {
     visuals: (count: number) => `${count} visuels`,
     madeBy: ([first = "", ...others]: string[]) =>
       `Créé par ${first}${others.length > 1 ? ` et ${others.length} autres` : others.length === 1 ? ` et ${others[0]}` : ""}`,
-    blurry: {
-      mark: "Flou",
-      hint: "Image floue : clique sur la carte pour choisir un autre visuel.",
-      count: (count: number) =>
-        count > 1 ? `${count} cartes ont une image floue.` : "1 carte a une image floue.",
-      show: "Les voir",
-      showAll: "Voir toutes les cartes",
-    },
     printAlso: (section: string) => `Imprimer aussi : ${section}`,
     arrange: {
       search: "Chercher une carte",
@@ -607,7 +586,7 @@ export const fr = {
       failed:
         "La recherche des jetons a échoué. La liste n'a pas changé. Réessaie dans un instant.",
     },
-    readingInfo: "Lecture des informations des cartes : types et images floues",
+    readingInfo: "Lecture des informations des cartes : types et coûts",
     typeFilters: {
       clear: "Retirer les filtres de type",
       visible: (count: number) => `${count} ${count > 1 ? "cartes visibles" : "carte visible"}`,
@@ -659,7 +638,6 @@ export const fr = {
       dpi: (value: number) => `${value} DPI`,
       pending: "DPI …",
       unknown: "DPI ?",
-      low: "Moins de 200 DPI : l'image risque d'être floue à l'impression.",
       size: (width: number, height: number) => `${width} × ${height} px`,
     },
     gallery: {
@@ -677,8 +655,6 @@ export const fr = {
         only: (face: number) => `Face ${face} seule`,
         hint: "Un visuel choisi ici ne change que cette face.",
       },
-      lowRes: "Image floue",
-      lowResHint: "le scan fourni par Scryfall manque de netteté, même si sa taille est bonne.",
       loading: "Recherche des éditions…",
       partial: (count: number) => `${count} visuels, recherche en cours`,
       complete: (count: number) => `${count} visuels`,
@@ -697,9 +673,6 @@ export const fr = {
         allShort: "Tous",
         one: (number: number) => `Exemplaire ${number}`,
         applyAll: "Appliquer à tous",
-        blurry: (count: number) => `Flous ${count}`,
-        onlyBlurry: "Voir seulement les exemplaires flous",
-        showAll: "Voir tous les exemplaires",
       },
       random: {
         one: "Au hasard",

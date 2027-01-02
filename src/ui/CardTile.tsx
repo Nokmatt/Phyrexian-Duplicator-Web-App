@@ -19,7 +19,6 @@ type Props = {
   /** Nombre de visuels différents parmi les exemplaires. */
   visuals: number;
   /** Un des exemplaires a une image peu nette. */
-  isBlurry: boolean;
   /** Seule face à imprimer. */
   onlyFace: OnlyFace | undefined;
   /** Pour un jeton : les cartes du deck qui le créent. */
@@ -33,7 +32,6 @@ export function CardTile({
   line,
   quantity,
   visuals,
-  isBlurry,
   onlyFace,
   makers,
   onZoom,
@@ -88,6 +86,7 @@ export function CardTile({
           <div className={styles.art}>
             <img
               alt={face.name}
+              data-preview
               height={680}
               loading="lazy"
               src={shownUrl(face.previewUrl)}
@@ -123,12 +122,6 @@ export function CardTile({
                   .join(" / ")}
                 {visuals > 1 && ` · ${texts.visuals(visuals)}`}
               </span>
-              {isBlurry && (
-                <span className={styles.blurry} title={texts.blurry.hint}>
-                  <span aria-hidden="true">{texts.blurry.mark}</span>
-                  <span className={styles.srOnly}>{texts.gallery.lowRes}</span>
-                </span>
-              )}
               <span>{sources.join(" / ")}</span>
             </p>
             <ImageQuality faces={printed.map(({ face }) => face)} />

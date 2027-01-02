@@ -168,7 +168,6 @@ test("E1: la galerie montre la grande carte et ses éditions", async ({ page }) 
   await expect(d.getByRole("status")).toHaveText("4 visuels");
   await expect(d.getByRole("radio")).toHaveCount(4);
   await expect(d.getByRole("radio", { name: "Commander Masters, CMM 1, français" })).toBeVisible();
-  await expect(d.getByText("Image floue").first()).toBeVisible();
 });
 
 test("E4+E2+E3: un clic sur un visuel l'enregistre aussitôt, sans bouton « Appliquer »", async ({
@@ -489,9 +488,7 @@ test("E8: axe sans défaut, galerie ouverte, thème clair et sombre", async ({ p
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-test("chaque édition donne son DPI et sa taille, en jaune avec « ! » sous 200 DPI", async ({
-  page,
-}) => {
+test("chaque édition donne son DPI et sa taille, en jaune sous 200 DPI", async ({ page }) => {
   await mockScryfall(page);
   await prepare(page, "1 Sol Ring");
   const d = await openGallery(page);
@@ -501,21 +498,7 @@ test("chaque édition donne son DPI et sa taille, en jaune avec « ! » sous 200
   await expect(d.getByText("25 × 35 px")).toHaveCount(5);
   await expect(
     d.getByRole("radio", { name: "Modern Horizons, MH1 1, anglais" }),
-  ).toHaveAccessibleDescription(/Scryfall · EN.*25 × 35 px.*10 DPI.*Moins de 200 DPI/);
-});
-
-test("« Image floue » s'explique au survol, et un clic dessus choisit l'édition", async ({
-  page,
-}) => {
-  await mockScryfall(page);
-  await prepare(page, "1 Sol Ring");
-  const d = await openGallery(page);
-  const thumb = d.locator("label", { hasText: "Image floue" }).first();
-  const label = thumb.getByText("Image floue");
-  await expect(label).toHaveAttribute("title", /manque de netteté/);
-  await label.click();
-  await expect(thumb.getByRole("radio")).toBeChecked();
-  await expect(d.getByText("Image floue : le scan fourni par Scryfall")).toBeVisible();
+  ).toHaveAccessibleDescription(/Scryfall · EN.*25 × 35 px.*10 DPI/);
 });
 
 const GATHERER_FILE = (letter: string) => `medium/${letter.repeat(64)}.png`;
@@ -1099,8 +1082,8 @@ test("Exemplaires : une colonne de vignettes, un visuel par exemplaire, gardé a
   await expect(copies(page).getByRole("radio")).toHaveCount(4);
   await expect(copies(page).getByRole("radio", { name: "Tous les exemplaires" })).toBeChecked();
   await expect(copies(page).locator("img")).toHaveCount(3);
-  // Les images d'essai font 10 DPI : le bouton des flous les compte toutes, puis viennent les numéros.
-  await expect(copies(page)).toContainText(/TousFlous 31!.*2!.*3!/);
+  // Puis viennent les numéros.
+  await expect(copies(page)).toContainText(/Tous1.*2.*3/);
   // La colonne est à gauche de la grande carte.
   const column = await copies(page).boundingBox();
   const large = await d.getByRole("img", { name: "Sol Ring" }).boundingBox();
@@ -1217,62 +1200,6 @@ test("Exemplaires : Ctrl + Entrée passe à la carte suivante, les choix sont ga
   await expect(d).toHaveAccessibleName(DELVER);
   await d.getByRole("button", { name: "Fermer" }).click();
   await expect(editionLine(page).first()).toContainText("2ED 1 · EN · 2 visuels");
-});
-
-test("Exemplaires : le bouton « Flous » ne montre que les exemplaires flous, et se désactive", async ({
-  page,
-}) => {
-  // Le contraste se mesure sur la couleur finale du bouton, pas pendant son fondu.
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await mockScryfall(page);
-  // Le début d'un fichier PNG : 745 × 1040 partout, sauf l'édition 2ED, sous 200 DPI.
-  await page.route("https://cards.scryfall.io/png/**", (route) => {
-    const body = Buffer.alloc(24);
-    body.writeUInt32BE(0x89504e47, 0);
-    const isLow = route.request().url().includes("2ed");
-    body.writeUInt32BE(isLow ? 300 : 745, 16);
-    body.writeUInt32BE(isLow ? 419 : 1040, 20);
-    return route.fulfill({ body, contentType: "image/png" });
-  });
-  await prepare(page, "4 Sol Ring");
-  const d = await openGallery(page);
-  const blurry = copies(page).getByRole("button", { name: /^Flous/ });
-  const copy = (number: number) =>
-    copies(page).getByRole("radio", { name: `Exemplaire ${number}`, exact: true });
-  await expect(d.getByRole("status")).toHaveText("4 visuels");
-  await expect(blurry).toHaveCount(0);
-
-  for (const number of [2, 4]) {
-    await copy(number).check();
-    await d.getByRole("radio", { name: "Unlimited Edition, 2ED 1, anglais" }).check();
-  }
-  await copies(page).getByRole("radio", { name: "Tous les exemplaires" }).check();
-  await expect(blurry).toHaveText("Flous 2");
-  await blurry.click();
-  // Les numéros ne changent pas, et rien ne vise un exemplaire caché.
-  await expect(copies(page).locator("img")).toHaveCount(2);
-  await expect(copy(2)).toBeChecked();
-  await expect(copy(4)).toBeVisible();
-  await expect(copies(page).getByRole("radio", { name: "Tous les exemplaires" })).toHaveCount(0);
-  await expect(d.getByRole("button", { name: "Tous au hasard" })).toHaveCount(0);
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-
-  await blurry.click();
-  await expect(copies(page).locator("img")).toHaveCount(4);
-  await blurry.click();
-
-  // Remplacé par une image nette, l'exemplaire sort de la vue dès qu'on passe au suivant.
-  const sharp = d.getByRole("radio", { name: "Commander Masters, CMM 1, français" });
-  await sharp.check();
-  await expect(blurry).toHaveText("Flous 1");
-  await expect(copy(2)).toBeVisible();
-  await copy(4).check();
-  await expect(copy(2)).toHaveCount(0);
-  // Plus aucun flou : tout revient, et seul l'exemplaire 4 a changé.
-  await sharp.check();
-  await expect(blurry).toHaveCount(0);
-  await expect(copies(page).locator("img")).toHaveCount(4);
-  await expect(copy(4)).toBeChecked();
 });
 
 for (const width of [320, 1440])

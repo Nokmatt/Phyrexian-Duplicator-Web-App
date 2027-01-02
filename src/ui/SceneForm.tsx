@@ -21,7 +21,7 @@ import type { OnlyFace } from "../domain/faces.ts";
 import { change, redo, settle, startHistory, undo } from "../domain/history.ts";
 import { readCost } from "../domain/mana.ts";
 import { changePart, isCopy, isPart, isPresent, type Part } from "../domain/parts.ts";
-import { LOW_DPI, printDpi } from "../domain/resolution.ts";
+import { printDpi } from "../domain/resolution.ts";
 import {
   ART_LIMITS,
   artResolution,
@@ -445,7 +445,6 @@ export function SceneForm({
           report.fits[part] ? [] : [t.warnings.tooLong[part]],
         )
       : []),
-    ...(dpi !== null && dpi < LOW_DPI ? [t.warnings.blurry(dpi)] : []),
     ...(report && !report.isReadable ? [t.warnings.contrast] : []),
     ...(failed ? [t.warnings.font] : []),
     ...(draftState === "failed" ? [t.warnings.draft] : []),

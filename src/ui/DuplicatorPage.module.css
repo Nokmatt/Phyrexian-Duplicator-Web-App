@@ -396,20 +396,12 @@
   white-space: nowrap;
 }
 
-.blurry {
-  position: relative;
-  margin-left: auto;
-  color: var(--text);
-  text-decoration: underline dotted;
-  text-underline-offset: 0.125rem;
-}
-
 .typeTitle {
   margin: 0;
   font-size: 0.875rem;
 }
 
-.blurryNote {
+.note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -685,10 +677,6 @@
 
 .results[data-view="small"] .band p > * {
   align-self: start;
-  margin-left: 0;
-}
-
-.results[data-view="small"] .blurry {
   margin-left: 0;
 }
 
