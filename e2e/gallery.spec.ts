@@ -110,6 +110,7 @@ async function mockScryfall(page: Page) {
         },
       });
     }
+    if (url.includes("/cards/named")) return route.fulfill({ status: 404, json: {} });
     if (url.includes("/cards/search")) return route.fulfill({ status: 404, json: {} });
     const { identifiers } = route.request().postDataJSON() as {
       identifiers: Array<{ name?: string; set?: string; collector_number?: string }>;
