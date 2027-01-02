@@ -47,6 +47,7 @@ const HELPERS: ReadonlyArray<[RegExp, string]> = [
   ),
   [/\b(?:take|takes) the initiative\b|\bventure into undercity\b/i, "Undercity"],
   [/^Foretell\b/m, "Foretell"],
+  [/^(?:Mega)?morph\b/im, "Morph"],
 ];
 const Rules = v.object({
   oracle_text: v.optional(v.string(), ""),
