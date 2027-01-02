@@ -42,6 +42,26 @@ const TREASURE = {
 };
 
 describe("jetons du deck", () => {
+  it("Mue et mégamue partagent une aide Morph même sans lien, y compris au verso", async () => {
+    const data = [
+      { ...raw("s1", "A", "o1"), oracle_text: "Flying\nMorph {2}" },
+      { ...raw("s2", "B", "o2"), card_faces: [{ oracle_text: "Megamorph {G}" }] },
+      { ...raw("s3", "C", "o3"), oracle_text: "Creatures with morph cost less." },
+    ];
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ data }))
+      .mockResolvedValueOnce(Response.json({ data: [raw("t1", "Morph", "o4")] }));
+    const tokens = await findDeckTokens([card("A"), card("B"), card("C")], {
+      fetch,
+      wait: async () => {},
+    });
+    expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body)).identifiers).toEqual([
+      { name: "Morph" },
+    ]);
+    expect(tokens).toMatchObject([{ name: "Morph", makers: ["A", "B"] }]);
+  });
+
   it("E2+E3 : jetons, emblèmes et cartes d'aide, une fois chacun, jamais une carte du jeu", async () => {
     const pages = [
       [
