@@ -132,6 +132,8 @@ export type IncubatorTexts = {
     >;
     kinds: { text: string; image: string };
     hide: (name: string) => string;
+    only: (name: string) => string;
+    showAll: string;
     lock: (name: string) => string;
     fields: Record<"text" | "color" | "opacity" | "size" | "x" | "y" | "angle", string>;
     channels: { red: string; green: string; blue: string };
@@ -445,6 +447,8 @@ export const incubatorFr: IncubatorTexts = {
     full: (count: number) => `${count} calques au plus par face.`,
     kinds: { text: "Texte vide", image: "Image" },
     hide: (name: string) => `Masquer ${name}`,
+    only: (name: string) => `Afficher seulement ${name}`,
+    showAll: "Réafficher les autres calques",
     lock: (name: string) => `Verrouiller ${name}`,
     visible: "Visible",
     hidden: "Masqué",

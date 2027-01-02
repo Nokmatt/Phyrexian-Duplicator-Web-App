@@ -78,13 +78,15 @@ type Props = {
   onChange: (next: (scene: Scene) => Scene, gesture: string) => void;
   onAction: (next: (scene: Scene) => Scene) => void;
   onFinish: () => void;
+  /** Montre la carte ainsi, sans rien changer. null : la carte comme elle est. */
+  onPreview: (next: ((scene: Scene) => Scene) | null) => void;
   /** Les réglages de la carte qui ne touchent que cet élément. */
   content: (part: Part) => ReactNode;
 };
 
 /** Les réglages de l'élément choisi, sur la carte ou dans la liste. */
 export function ElementFields(props: Props) {
-  const { scene, selected, onSelect, onChange, onAction, onFinish, content } = props;
+  const { scene, selected, onSelect, onChange, onAction, onFinish, onPreview, content } = props;
   const t = useIncubatorTexts().layers;
   const layer = scene.layers.find(({ id }) => id === selected);
   const part = selected && isPart(selected) && isPresent(scene, selected) ? selected : null;
@@ -170,6 +172,11 @@ export function ElementFields(props: Props) {
             )
           }
           onFinish={onFinish}
+          onPreview={(next) =>
+            onPreview(
+              next && ((side) => ({ ...side, layers: changeLayer(side.layers, layer.id, next) })),
+            )
+          }
         >
           {actions}
         </LayerFields>
@@ -181,6 +188,7 @@ export function ElementFields(props: Props) {
               onChange((side) => changePart(side, part, next), `${gesture} ${part}`)
             }
             onFinish={onFinish}
+            onPreview={(next) => onPreview(next && ((side) => changePart(side, part, next)))}
             onStyle={(edition) => onAction((side) => dressPart(side, part, edition))}
             content={isCopy(part) ? null : content(baseOf(part))}
             id={part}
@@ -201,6 +209,7 @@ function PartFields({
   content,
   onChange,
   onFinish,
+  onPreview,
   onStyle,
   children,
 }: {
@@ -208,6 +217,7 @@ function PartFields({
   scene: Scene;
   onChange: (next: Partial<PartStyle>, gesture: string) => void;
   onFinish: () => void;
+  onPreview: (next: Partial<PartStyle> | null) => void;
   content: ReactNode;
   onStyle: (edition: FrameSet | null) => void;
   children: ReactNode;
@@ -298,6 +308,7 @@ function PartFields({
             font={style.font}
             onChange={(font) => onChange({ font }, "font")}
             onFinish={onFinish}
+            onPreview={(font) => onPreview(font === undefined ? null : { font })}
           />
           <Range
             disabled={style.isLocked}
@@ -342,11 +353,13 @@ function LayerFields({
   layer,
   onChange,
   onFinish,
+  onPreview,
   children,
 }: {
   layer: Layer;
   onChange: (next: Partial<Layer>, gesture: string) => void;
   onFinish: () => void;
+  onPreview: (next: { font: string | null } | null) => void;
   children: ReactNode;
 }) {
   const t = useIncubatorTexts().layers;
@@ -415,6 +428,7 @@ function LayerFields({
             font={layer.font}
             onChange={(font) => onChange({ font }, "font")}
             onFinish={onFinish}
+            onPreview={(font) => onPreview(font === undefined ? null : { font })}
           />
         </>
       )}

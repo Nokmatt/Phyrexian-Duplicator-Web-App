@@ -120,6 +120,7 @@ export type Texts = {
     nothingToPrepare: string;
     unavailable: string;
     missingTitle: string;
+    takeNear: (name: string) => string;
     createMissing: string;
     createMissingNamed: (name: string) => string;
     fallbackTitle: string;
@@ -531,6 +532,7 @@ export const fr = {
     nothingToPrepare: "Aucune carte à préparer. Ajoute au moins une ligne à la liste.",
     unavailable: "Scryfall ne répond pas. La liste est conservée : réessaie dans un instant.",
     missingTitle: "Cartes introuvables",
+    takeNear: (name: string) => `Prendre « ${name} »`,
     createMissing: "Créer dans Incubator",
     createMissingNamed: (name: string) => `Créer dans Incubator : ${name}`,
     fallbackTitle: "Édition demandée introuvable",

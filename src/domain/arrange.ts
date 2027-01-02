@@ -15,10 +15,46 @@ export const plain = (text: string) =>
     .replace(/[’`]/g, "'")
     .trim();
 
-/** Cherche dans le nom anglais et dans le nom écrit, sans casse ni accents. */
-export function matchesSearch({ line, card }: Entry, query: string): boolean {
-  const wanted = plain(query);
-  return [line.name, card?.name ?? ""].some((name) => plain(name).includes(wanted));
+/** Le nom écrit, l'anglais, et les noms imprimés : chacun peut servir à la chercher. */
+export const namesOf = ({ line, card }: Entry): string[] =>
+  [line.name, card?.name ?? "", ...(card?.printedNames ?? [])].filter(Boolean);
+
+const bare = (text: string) => plain(text).replace(/[^\p{L}\p{N}]/gu, "");
+/** Une lettre fausse, oubliée, de trop, ou deux lettres inversées. */
+function isNear(one: string, other: string): boolean {
+  let at = 0;
+  while (at < one.length && one[at] === other[at]) at += 1;
+  const [left, right] = [one.slice(at), other.slice(at)];
+  return (
+    left.slice(1) === right.slice(1) ||
+    left.slice(1) === right ||
+    left === right.slice(1) ||
+    (left[0] === right[1] && left[1] === right[0] && left.slice(2) === right.slice(2))
+  );
+}
+const wordsOf = (text: string) => plain(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * Cherche dans tous les noms d'une carte, sans casse, accents, tirets ni espaces.
+ * Si rien ne convient, chaque mot peut avoir une faute : « lanse rage » trouve « Lance-rage ».
+ */
+export function searchDeck<E extends Entry>(entries: E[], query: string): E[] {
+  const wanted = bare(query);
+  if (!wanted) return entries;
+  const exact = entries.filter((entry) =>
+    namesOf(entry).some((name) => bare(name).includes(wanted)),
+  );
+  if (exact.length > 0) return exact;
+  const words = wordsOf(query);
+  const isClose = (word: string) => (own: string) =>
+    own.startsWith(word) ||
+    (word.length > 3 && [0, 1, -1].some((more) => isNear(word, own.slice(0, word.length + more))));
+  return entries.filter((entry) =>
+    namesOf(entry).some((name) => {
+      const own = wordsOf(name);
+      return words.every((word) => own.some(isClose(word)));
+    }),
+  );
 }
 
 /** La valeur d'un symbole : « 3 » vaut 3, « X » 0, « 2/W » 2, tout autre symbole 1. */

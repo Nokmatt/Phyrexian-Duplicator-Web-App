@@ -133,3 +133,21 @@
   padding: var(--space-2);
   color: var(--text-muted);
 }
+
+/* La liste des polices : toute la largeur de sa colonne. */
+.fonts {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.fonts .button {
+  width: 100%;
+  max-width: none;
+  min-height: 2.75rem;
+}
+
+.fonts .panel {
+  inset-inline: 0;
+  width: auto;
+}

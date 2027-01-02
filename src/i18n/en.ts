@@ -125,6 +125,7 @@ export const en: Texts = {
     ready: (count: number) => plural(count, "card ready", "cards ready"),
     nothingToPrepare: "No card to prepare. Add at least one line to the list.",
     unavailable: "Scryfall is not responding. The list is kept: try again in a moment.",
+    takeNear: (name: string) => `Use “${name}”`,
     createMissing: "Create in Incubator",
     createMissingNamed: (name: string) => `Create in Incubator: ${name}`,
     missingTitle: "Cards not found",

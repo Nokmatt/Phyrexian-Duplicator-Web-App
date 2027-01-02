@@ -173,7 +173,8 @@ export function restoreVisuals<E extends DeckSetEntry>(entries: E[], saved: Save
     if (!found) return entry;
     const { line: _line, ...visuals } = found;
     const { alternates: _alternates, copyChoices: _copyChoices, ...rest } = entry;
-    const card = visuals.card && withType(visuals.card, entry.card?.typeLine);
+    const card =
+      visuals.card && withType(visuals.card, entry.card?.typeLine, entry.card?.printedNames);
     // Les deux champs retirés sont facultatifs : le reste est bien un `E`.
     return resizeCopies({ ...rest, ...visuals, card } as E, entry.line.quantity);
   });

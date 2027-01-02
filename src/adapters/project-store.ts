@@ -80,6 +80,7 @@ const CardSchema = v.object({
   number: v.string(),
   lang: v.string(),
   typeLine: v.optional(v.string()),
+  printedNames: v.optional(v.array(v.string())),
   lowRes: v.optional(v.boolean()),
   faces: v.array(CardFaceSchema),
   // Absent des decks enregistrés avant le choix de chaque face.

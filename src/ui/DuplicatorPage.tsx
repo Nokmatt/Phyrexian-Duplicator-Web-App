@@ -8,7 +8,7 @@ import { deckProgress } from "../app/printings-queue.ts";
 import { printingsQueue, usePrintingsStore } from "../app/printings-store.ts";
 import { useViewStore } from "../app/view-store.ts";
 import { useWorkshopStore } from "../app/workshop-store.ts";
-import { arrange, matchesSearch, type Order } from "../domain/arrange.ts";
+import { arrange, type Order, searchDeck } from "../domain/arrange.ts";
 import type { Card } from "../domain/card.ts";
 import { type CardGroup, cardGroup } from "../domain/card-type.ts";
 import { cardOfCopy, printRuns } from "../domain/copies.ts";
@@ -40,6 +40,9 @@ import { EditionsProgress, LinkProgress, PreparationProgress, SITE_NAMES } from 
 const loadGallery = () => import("./PrintingGallery.tsx");
 const PrintingGallery = lazy(async () => ({ default: (await loadGallery()).PrintingGallery }));
 
+/** Au-delà, la liste est à revoir, et chaque nom demanderait plusieurs lectures. */
+const MOST_NEAR = 10;
+const NearName = lazy(() => import("./NearName.tsx"));
 const AddCard = lazy(async () => ({ default: (await import("./AddCard.tsx")).AddCard }));
 
 /** À part : la page s'ouvre sans attendre cette liste. */
@@ -513,9 +516,8 @@ function Results() {
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<Order>("list");
   const view = useViewStore((state) => state.view);
-  const visibleReady = found.filter(
-    (entry) =>
-      (activeTypes.size === 0 || activeTypes.has(entryGroup(entry))) && matchesSearch(entry, query),
+  const visibleReady = searchDeck(found, query).filter(
+    (entry) => activeTypes.size === 0 || activeTypes.has(entryGroup(entry)),
   );
   const showAll = () => {
     setActiveTypes(new Set());
@@ -769,9 +771,14 @@ function ProblemList({
     <div className={styles.problems}>
       <h2>{title}</h2>
       <ul>
-        {items.map(({ line, text, hint }) => (
+        {items.map(({ line, text, hint }, index) => (
           <li key={line}>
             {texts.line(line, hint ? `${text} (${hint})` : text)}
+            {onCreate && !hint && index < MOST_NEAR && (
+              <Suspense>
+                <NearName line={line} name={text} />
+              </Suspense>
+            )}
             {onCreate && !hint && (
               <button
                 aria-label={texts.createMissingNamed(text)}

@@ -108,6 +108,8 @@ export const incubatorEn: IncubatorTexts = {
     full: (count: number) => `${count} layers at most per face.`,
     kinds: { text: "Empty text", image: "Image" },
     hide: (name: string) => `Hide ${name}`,
+    only: (name: string) => `Show only ${name}`,
+    showAll: "Show the other layers again",
     lock: (name: string) => `Lock ${name}`,
     visible: "Visible",
     hidden: "Hidden",

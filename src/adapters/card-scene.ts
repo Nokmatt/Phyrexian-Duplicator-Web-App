@@ -10,8 +10,10 @@ import {
   isLongText,
   isShortText,
   isWalker,
+  levelBands,
   SCENE_LIMITS,
   type Scene,
+  sagaPanels,
 } from "../domain/scene.ts";
 import { hasMark } from "../domain/set-mark.ts";
 import { type DetailsOptions, readCardDetails } from "./card-details.ts";
@@ -51,7 +53,7 @@ async function readSide(
   else if (!hasText(scene) && details) scene.layout = "shortText";
   else if (cardGroup(card.typeLine) === "tokens" && isShortText(scene)) scene.layout = "shortText";
   // Une vraie carte garde son cadre et réduit son texte : il ne s'agrandit que si rien d'autre ne tient.
-  else if (isLongText(scene) && !(await fitsFrame(scene))) {
+  else if (isLongText(scene) && !levelBands(scene) && !(await fitsFrame(scene))) {
     scene.layout = "longText";
     // Une fenêtre basse couperait les têtes : on garde plutôt le haut de l'illustration.
     scene.art = { ...EMPTY_SCENE.art, y: -0.6 };
@@ -77,7 +79,8 @@ async function readSide(
       scene.parts = { ...scene.parts, symbol: { isRemoved: true } };
     // Les jetons récents sont déjà à pleine illustration.
     if (face === 0 && cardGroup(card.typeLine) === "battles") scene.layout = "battle";
-    else if (look.isFull && scene.layout !== "token") scene.layout = "fullArt";
+    else if (look.isFull && !sagaPanels(scene) && scene.layout !== "token")
+      scene.layout = "fullArt";
     else if (look.isExtended && scene.layout !== "column") scene.layout = "extendedArt";
     scene.isBorderless = look.isBorderless;
     scene.isInverted = look.isInverted;

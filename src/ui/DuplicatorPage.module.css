@@ -213,6 +213,7 @@
 
 .problems button {
   margin-block: var(--space-1);
+  margin-inline-start: var(--space-2);
 }
 
 .problems {

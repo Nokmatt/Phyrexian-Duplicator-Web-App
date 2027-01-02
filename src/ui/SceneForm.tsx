@@ -1,4 +1,12 @@
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   type Arts,
@@ -150,6 +158,9 @@ export function SceneForm({
   const { scene, art } = isBack ? back : history.present;
   const bitmap = loaded && loaded.art === art ? loaded.image : null;
   const typeLabel = texts.types[type];
+  /** Un essai au survol d'une liste : la carte le montre, et rien n'est encore changé. */
+  const [preview, setPreview] = useState<((scene: Scene) => Scene) | null>(null);
+  const drawn = useMemo(() => (preview ? preview(scene) : scene), [preview, scene]);
 
   useEffect(() => {
     let active = true;
@@ -222,10 +233,10 @@ export function SceneForm({
   useEffect(() => {
     let active = true;
     const labels = { type: typeLabel, notice };
-    loadSceneAssets(scene).then(
+    loadSceneAssets(drawn).then(
       (assets) => {
         if (!active || !canvas.current) return;
-        setReport(paintScene(canvas.current, scene, bitmap, assets, labels));
+        setReport(paintScene(canvas.current, drawn, bitmap, assets, labels));
         setFailed(false);
       },
       () => active && setFailed(true),
@@ -233,7 +244,7 @@ export function SceneForm({
     return () => {
       active = false;
     };
-  }, [scene, bitmap, typeLabel, notice]);
+  }, [drawn, bitmap, typeLabel, notice]);
 
   const update = (next: Partial<Work>, gesture: string) =>
     setHistory((now) => change(now, { ...now.present, ...next }, gesture));
@@ -842,6 +853,7 @@ export function SceneForm({
             onAction={act}
             onChange={edit}
             onFinish={finish}
+            onPreview={(next) => setPreview(() => next)}
             onSelect={select}
             scene={scene}
             selected={selected}

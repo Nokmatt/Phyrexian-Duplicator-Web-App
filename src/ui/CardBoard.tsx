@@ -126,6 +126,7 @@ export function CardBoard(props: Props) {
       {mark && (
         <div aria-hidden="true" className={styles.marks}>
           <span
+            data-edge={mark.box.width >= SCENE_SIZE.width || undefined}
             data-testid="mark"
             style={{
               left: share(mark.box.x + mark.x, SCENE_SIZE.width),

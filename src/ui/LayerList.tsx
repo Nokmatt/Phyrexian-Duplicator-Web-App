@@ -7,6 +7,8 @@ import {
   addPart,
   baseOf,
   changePart,
+  hiddenOf,
+  hideOnly,
   isPart,
   listOf,
   moveInStack,
@@ -66,6 +68,16 @@ export function LayerList({ scene, selected, onSelect, onAction, onFileError }: 
     if (top + height > rows.scrollTop + rows.clientHeight)
       rows.scrollTop = top + height - rows.clientHeight;
   }, [selected]);
+  /** Ce qui était masqué avant de ne montrer qu'un calque : un second clic le rend. */
+  const before = useRef<string[]>([]);
+  const all = listOf(scene);
+  const hidden = hiddenOf(scene);
+  const alone = hidden.length === all.length - 1 ? all.find((id) => !hidden.includes(id)) : null;
+  const showAlone = (id: string) => {
+    if (!alone) before.current = hidden;
+    const next = id === alone ? before.current : all.filter((each) => each !== id);
+    onAction((side) => hideOnly(side, next));
+  };
   const isFull = scene.layers.length >= MAX_LAYERS;
 
   const add = (layer: Layer) => {
@@ -169,7 +181,7 @@ export function LayerList({ scene, selected, onSelect, onAction, onFileError }: 
       </details>
       {isFull && <p className={styles.hint}>{t.full(MAX_LAYERS)}</p>}
       <ul className={styles.layerList} ref={list}>
-        {listOf(scene).map((id) => {
+        {all.map((id) => {
           const layer = isPart(id) ? null : scene.layers.find((each) => each.id === id);
           if (layer === undefined) return null;
           const style = layer ?? (isPart(id) ? partStyle(scene, id) : null);
@@ -226,6 +238,15 @@ export function LayerList({ scene, selected, onSelect, onAction, onFileError }: 
                 type="button"
               >
                 <ActionIcon action={isHidden ? "hidden" : "visible"} />
+              </button>
+              <button
+                aria-label={t.only(name)}
+                aria-pressed={id === alone}
+                onClick={() => showAlone(id)}
+                title={id === alone ? t.showAll : t.only(name)}
+                type="button"
+              >
+                <ActionIcon action="only" />
               </button>
               <button
                 aria-label={t.lock(name)}

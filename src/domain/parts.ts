@@ -177,6 +177,24 @@ export function changePart(scene: Scene, part: PartId, next: Partial<PartStyle>)
   return { ...scene, parts: isKept ? { ...others, [part]: kept } : others };
 }
 
+/** Les éléments et les calques masqués, tous ensemble. */
+export const hiddenOf = (scene: Scene): string[] =>
+  listOf(scene).filter((id) =>
+    isPart(id)
+      ? partStyle(scene, id).isHidden
+      : scene.layers.some((e) => e.id === id && e.isHidden),
+  );
+/** Masque exactement ceux-là, et montre tous les autres. */
+export function hideOnly(scene: Scene, hidden: readonly string[]): Scene {
+  const layers = scene.layers.map((each) => ({ ...each, isHidden: hidden.includes(each.id) }));
+  return listOf(scene)
+    .filter(isPart)
+    .reduce((side, id) => changePart(side, id, { isHidden: hidden.includes(id) }), {
+      ...scene,
+      layers,
+    });
+}
+
 /** Retirer, puis rajouter : la couronne et la pastille ont leur propre réglage. */
 export function setPresent(scene: Scene, part: PartId, isPresent: boolean): Scene {
   if (isCopy(part)) {

@@ -46,3 +46,59 @@ test("61 E2 : une image toute faite prend aussi la place d'une carte introuvable
   await expect(page.getByRole("img", { name: "Dragon maison" })).toBeVisible();
   await expect(page.getByLabel(/Quantité/).first()).toHaveValue("3");
 });
+
+test("129 E2 : une ligne mal écrite propose la carte la plus proche, et un clic la corrige", async ({
+  page,
+}) => {
+  const image = "https://cards.scryfall.io/normal/front/0/0/a.png";
+  const thrower = {
+    id: "a",
+    oracle_id: "o",
+    name: "Rage Thrower",
+    printed_name: "Lance-rage",
+    set: "isd",
+    collector_number: "157",
+    lang: "fr",
+    type_line: "Creature — Human Shaman",
+    image_status: "highres_scan",
+    image_uris: { normal: image, png: image, art_crop: image },
+  };
+  await page.route("**/aide/**", (route) => route.fulfill({ status: 404, json: {} }));
+  await page.route(/scryfall\.(com|io)/, (route) => route.fulfill({ status: 404, json: {} }));
+  await page.route("https://cards.scryfall.io/**", (route) =>
+    route.fulfill({ path: "tests/fixtures/card.png" }),
+  );
+  await page.route("https://api.scryfall.com/cards/collection", (route) => {
+    const { identifiers } = route.request().postDataJSON() as { identifiers: { name?: string }[] };
+    const isKnown = ({ name }: { name?: string }) => name === "Lance-rage";
+    return route.fulfill({
+      json: {
+        data: identifiers.some(isKnown) ? [thrower] : [],
+        not_found: identifiers.filter((each) => !isKnown(each)),
+      },
+    });
+  });
+  await page.route("https://api.scryfall.com/cards/search?**", (route) =>
+    route.fulfill(
+      /name:lance|Lance-rage|Rage/i.test(new URL(route.request().url()).searchParams.get("q") ?? "")
+        ? { json: { data: [thrower], has_more: false } }
+        : { status: 404, json: {} },
+    ),
+  );
+  await page.goto("/");
+  await page.getByLabel("Liste de cartes").fill("2 lance rage");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  const near = page.getByRole("button", { name: "Prendre « Lance-rage »" });
+  const ready = page.getByRole("img", { name: "Rage Thrower" });
+  await expect(near).toBeVisible();
+  await near.click();
+  await expect(page.getByLabel("Liste de cartes")).toHaveValue("2 Lance-rage");
+  await expect(ready).toBeVisible();
+  // Écrite en anglais ou en français, la carte se trouve dans le deck.
+  for (const typed of ["lance-rage", "lanse rage", "rage thrower"]) {
+    await page.getByLabel("Chercher une carte").fill(typed);
+    await expect(ready).toBeVisible();
+  }
+  await page.getByLabel("Chercher une carte").fill("éclair");
+  await expect(ready).toHaveCount(0);
+});

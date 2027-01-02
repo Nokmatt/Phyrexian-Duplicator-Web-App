@@ -271,9 +271,17 @@ export function uniqueDeckName(name: string, taken: ReadonlySet<string>, word = 
   }
 }
 
-/** Gatherer ne donne pas le type : la carte garde celui qui est déjà connu. */
-export const withType = (card: Card, typeLine: string | undefined): Card =>
-  card.typeLine === undefined && typeLine !== undefined ? { ...card, typeLine } : card;
+/** Un autre visuel ignore parfois le type ou le nom français : la carte garde ceux déjà connus. */
+export function withType(
+  card: Card,
+  typeLine: string | undefined,
+  printedNames?: string[] | undefined,
+): Card {
+  const isTyped = card.typeLine !== undefined || typeLine === undefined;
+  const isNamed = card.printedNames !== undefined || !printedNames?.length;
+  if (isTyped && isNamed) return card;
+  return { ...card, ...(!isTyped && { typeLine }), ...(!isNamed && { printedNames }) };
+}
 
 /** Un visuel pour tous les exemplaires. Rend la même liste, le même objet, si rien ne change. */
 export function chooseCard<E extends CopyChoices & { line: { line: number }; fallback: boolean }>(
@@ -287,7 +295,7 @@ export function chooseCard<E extends CopyChoices & { line: { line: number }; fal
     candidate.line.line === line
       ? {
           ...clearCopies(candidate),
-          card: withType(card, entry.card?.typeLine),
+          card: withType(card, entry.card?.typeLine, entry.card?.printedNames),
           fallback: false,
         }
       : candidate,

@@ -114,7 +114,7 @@ test("56 : ce qui manque à un tirage français vient d'un autre, et la couleur 
   const details = await readCardDetails(card, 0, site({ shown, french: [FRENCH] }).options);
   expect(details).toMatchObject({ typeText: "Artefact", color: "blue" });
   const alone = await readCardDetails(card, 0, site({ shown }).options);
-  expect(alone).toMatchObject({ name: "Anneau solaire", typeText: "Artifact" });
+  expect(alone).toMatchObject({ name: "Anneau solaire", typeText: "Artefact" });
   expect((await readCardDetails(card, 0, site().options))?.color).toBe("auto");
 });
 
@@ -170,7 +170,7 @@ test("72 : une saga ou une classe s'annonce haute, une autre carte non", async (
   expect(await isTall("Enchantment — Saga")).toBe(true);
   expect(await isTall("Enchantment — Class")).toBe(true);
   expect(await isTall("Creature — Human")).toBe(false);
-  expect(await isTall("Enchantment Creature — Saga Dragon")).toBe(false);
+  expect(await isTall("Enchantment Creature — Saga Dragon")).toBe(true);
 });
 
 test("78 : la rareté suit la carte, et les éditions spéciales prennent l'or", async () => {

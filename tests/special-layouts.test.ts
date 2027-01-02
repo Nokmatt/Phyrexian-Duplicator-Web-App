@@ -6,13 +6,16 @@ import {
   adventureOf,
   artBox,
   basicSymbol,
+  classLevels,
   dotColors,
   EMPTY_SCENE,
   isDarkPart,
+  levelBands,
   markSpot,
   moveArt,
   otherFaceBox,
   sagaChapters,
+  sagaPanels,
   sceneBoxes,
   sheetSize,
   uprightBox,
@@ -35,6 +38,50 @@ describe("97 E1 : les chapitres d'une saga", () => {
   it("met le texte à gauche et l'illustration à droite", () => {
     const { art, text } = sceneBoxes({ layout: "column", rules: "I — Piochez une carte." });
     expect(text.x + text.width).toBeLessThanOrEqual(art.x);
+  });
+});
+
+describe("130 : une créature-saga, une classe, une montée de niveau", () => {
+  it("E1 : rappel en haut, chapitres à gauche, le reste sous le type", () => {
+    const rules =
+      "(Ajoutez un marqueur.)\nI, II — Croc — Piochez une carte.\nIII — Gagnez 3 points de vie.\nVol";
+    const scene = { layout: "column", rules, stats: "3/2" } as const;
+    const panels = sagaPanels(scene);
+    expect(panels).toMatchObject({
+      intro: "(Ajoutez un marqueur.)",
+      rows: [
+        { numbers: ["I", "II"], text: "*Croc —* Piochez une carte." },
+        { numbers: ["III"], text: "Gagnez 3 points de vie." },
+      ],
+      rest: "Vol",
+    });
+    const { art, type, text } = sceneBoxes(scene);
+    expect(art.x).toBeGreaterThan(panels?.panel.x ?? 0);
+    expect(art.y + art.height).toBeLessThan(type.y);
+    expect(type.y + type.height).toBeLessThan(text.y);
+    expect(sagaPanels({ ...scene, stats: "" })).toBeNull();
+  });
+  it("E2 : chaque niveau d'une classe a son prix et son texte", () => {
+    const rules = "(Rappel.)\nVol\n{3}{W} : Niveau 2\nPiochez une carte.\n{4}{W}: Level 3\nFin.";
+    expect(classLevels({ layout: "column", rules })).toEqual([
+      { cost: "", label: "", text: "(Rappel.)\nVol" },
+      { cost: "{3}{W}", label: "Niveau 2", text: "Piochez une carte." },
+      { cost: "{4}{W}", label: "Level 3", text: "Fin." },
+    ]);
+    expect(classLevels({ layout: "column", rules: "I — Piochez une carte." })).toBeNull();
+  });
+  it("E3 : trois bandes, chacune avec sa force et son endurance", () => {
+    const rules = "Montée de niveau {1}{R}\nNIVEAU 1-5\n6/6\nNIVEAU 6+\n6/6\nVol";
+    const scene = { layout: "framed", rules, stats: "3/3" } as const;
+    const bands = levelBands(scene) ?? [];
+    expect(bands.map(({ word, range, stats, text }) => [word, range, stats, text])).toEqual([
+      ["", "", "3/3", "Montée de niveau {1}{R}"],
+      ["NIVEAU", "1-5", "6/6", ""],
+      ["NIVEAU", "6+", "6/6", "Vol"],
+    ]);
+    // La force de départ monte dans sa bande.
+    expect(sceneBoxes(scene).stats).toEqual(bands[0]?.power);
+    expect(levelBands({ layout: "framed", rules: "Vol", stats: "3/3" })).toBeNull();
   });
 });
 

@@ -178,6 +178,8 @@ function takeBetterPrinting({ card: searched, printings }: CardSearch) {
   const best = isMissing ? printings.find(({ source }) => source === "gatherer") : printings[0];
   if (!best) return;
   const typeLine = printings.find(({ card }) => card.typeLine !== undefined)?.card.typeLine;
+  // Le nom français reste celui de la carte, même devant un visuel anglais.
+  const printedNames = printings.find(({ card }) => card.printedNames)?.card.printedNames;
   const isSearched = (entry: DeckEntry) =>
     printingsKey(cardToSearch(entry)) === printingsKey(searched);
   const isBetter = (entry: DeckEntry) =>
@@ -189,7 +191,12 @@ function takeBetterPrinting({ card: searched, printings }: CardSearch) {
   const updated = entries.map((entry) => {
     const card = isBetter(entry) ? best.card : isSearched(entry) ? entry.card : null;
     const typed =
-      card && withType(card, entry.card?.typeLine ?? (isMissing ? undefined : typeLine));
+      card &&
+      withType(
+        card,
+        entry.card?.typeLine ?? (isMissing ? undefined : typeLine),
+        entry.card?.printedNames ?? printedNames,
+      );
     if (!typed || typed === entry.card) return entry;
     changed = true;
     return { ...entry, card: typed };

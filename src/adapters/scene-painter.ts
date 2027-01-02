@@ -7,7 +7,7 @@ import {
   type TextLine,
   type TextWord,
 } from "../domain/card-text.ts";
-import { CARD_FONTS, isCardFont } from "../domain/fonts.ts";
+import { CARD_FONTS, type CardFont, isCardFont } from "../domain/fonts.ts";
 import { hexToRgb, type Layer } from "../domain/layers.ts";
 import { parseManaCost, readCost } from "../domain/mana.ts";
 import {
@@ -31,6 +31,7 @@ import {
   artCrop,
   type Box,
   basicSymbol,
+  classLevels,
   dotColors,
   type Era,
   hasLoyalty,
@@ -41,12 +42,14 @@ import {
   isOverArt,
   isSideways,
   isWalker,
+  levelBands,
   markSpot,
   otherFaceBox,
   type Rarity,
   SCENE_SIZE,
   type Scene,
   sagaChapters,
+  sagaPanels,
   sceneBoxes,
   sceneColor,
   secondNameBox,
@@ -74,6 +77,7 @@ import {
   chapterHeight,
   chapterMark,
   groove,
+  levelBar,
   openBook,
   ribbon,
 } from "./special-text.ts";
@@ -118,6 +122,12 @@ const loadFonts = once(() =>
   Promise.all(FACES.map(([family, file, style]) => loadFace(family, file, style))),
 );
 const loading = new Map<string, () => Promise<unknown>>();
+export const loadCardFont = (name: CardFont): Promise<unknown> => {
+  const load =
+    loading.get(name) ?? once(() => loadFace(name, `fonts/${CARD_FONTS[name]}.woff2`, "normal"));
+  loading.set(name, load);
+  return load();
+};
 /** Les polices choisies à la main. Un nom inconnu est celui d'une police de l'ordinateur. */
 const loadChosenFonts = ({ parts, layers }: Scene) => {
   const names = [
@@ -125,14 +135,7 @@ const loadChosenFonts = ({ parts, layers }: Scene) => {
     ...layers.map((layer) => (layer.kind === "text" ? layer.font : null)),
   ];
   return Promise.all(
-    [...new Set(names)].map((name) => {
-      if (!name || !isCardFont(name)) return null;
-      const load =
-        loading.get(name) ??
-        once(() => loadFace(name, `fonts/${CARD_FONTS[name]}.woff2`, "normal"));
-      loading.set(name, load);
-      return load();
-    }),
+    [...new Set(names)].map((name) => (name && isCardFont(name) ? loadCardFont(name) : null)),
   );
 };
 const loadOldTitle = once(() => loadFace(OLD_TITLE, "fonts/almendra.woff2", "normal"));
@@ -945,7 +948,7 @@ export function paintScene(
   }
 
   // Règles, filet, puis texte d'ambiance : un seul corps pour tous.
-  const rules = readCardText(scene.rules, { loyalty: hasLoyalty(scene) });
+  const allRules = readCardText(scene.rules, { loyalty: hasLoyalty(scene) });
   const flavor = readCardText(scene.flavor, { italic: true });
   /** Les lignes d'un texte, à partir de ce coin. */
   const lines = (
@@ -993,7 +996,11 @@ export function paintScene(
     }
   };
   /** Une saga : un ruban à gauche, et un hexagone par chapitre en face de son texte. */
-  function chapters(rows: NonNullable<ReturnType<typeof sagaChapters>>): boolean {
+  function chapters(
+    rows: NonNullable<ReturnType<typeof sagaChapters>>,
+    text: Box,
+    color?: string,
+  ): boolean {
     const tail = 80;
     const room = text.height - 34;
     const fitted = fitText(
@@ -1027,7 +1034,7 @@ export function paintScene(
     if (first && last) {
       const half = chapterHeight(last.numbers.length) / 2;
       const end = Math.min(last.middle + half + 30, text.y + text.height - tail);
-      ribbon(ctx, rail, first.top, end);
+      ribbon(ctx, rail, first.top, end, color);
     }
     for (const { numbers, left, body, top: start, middle } of spots) {
       if (numbers.length > 0) groove(ctx, rail + 94, text.x + text.width, start);
@@ -1038,6 +1045,109 @@ export function paintScene(
       }
     }
     return fitted.fits;
+  }
+  /** Un texte au milieu d'une boîte, seul. Renvoie s'il tient. */
+  const middled = (words: string, box: Box, sizes: { max: number; min: number }, width = 0) => {
+    const read = readCardText(words);
+    const fitted = fitText(
+      (size) => layoutText(read, size, box.width, measure),
+      box.height,
+      sizesOf("text", { ...sizes, step: 2 }),
+    );
+    const start = box.y + Math.max(0, (box.height - fitted.height) / 2);
+    lines(fitted.lines, box.x, start, fitted.size, width);
+    return fitted.fits;
+  };
+  /** Une classe : ses textes, et la barre de chaque niveau entre eux. */
+  function levels(rows: NonNullable<ReturnType<typeof classLevels>>): boolean {
+    const height = 82;
+    const room = text.height - 40 - (rows.length - 1) * height;
+    const read = rows.map((row) => ({ ...row, words: readCardText(row.text) }));
+    const fitted = fitText(
+      (size) => {
+        const bodies = read.map(({ words }) =>
+          layoutText(words, size, text.width - 2 * MARGIN - 8, measure),
+        );
+        return {
+          bodies,
+          height: bodies.reduce((sum, body) => sum + body.height + size * 0.5, 0),
+          overflows: bodies.some((body) => body.overflows),
+        };
+      },
+      room,
+      sizesOf("text", { max: 64, min: 36, step: 2 }),
+    );
+    const { size, bodies } = fitted;
+    const gap = size * 0.5 + Math.max(0, (room - fitted.height) / bodies.length);
+    const title = { ...penOf("type"), face: TITLE, isOld: false, narrow: NARROW };
+    const fill = mixed(material.bar, "#ffffff", 0.25);
+    const ink = inkOf("text");
+    let top = text.y + 20;
+    for (const [index, body] of bodies.entries()) {
+      const { cost = "", label = "" } = read[index] ?? {};
+      if (label) {
+        levelBar(ctx, { ...text, y: top, height }, { fill, edge: INK });
+        const codes = cost.match(/\{[^{}]+\}/g) ?? [];
+        for (const [at, code] of codes.entries())
+          symbol(code, text.x + MARGIN + at * 52, top + 18, 50);
+        font(54);
+        ctx.fillStyle = ink;
+        ctx.fillText(":", text.x + MARGIN + codes.length * 52 + 6, top + 58);
+        const right = { ...text, y: top + 2, height, width: text.width - MARGIN };
+        const words = { ...right, x: text.x + text.width / 2, width: text.width / 2 - MARGIN };
+        const sizes = { max: 54, min: 34 };
+        const { box } = line(label, { ...words, y: -9999 }, sizes, ink, title);
+        line(label, { ...words, x: words.x + words.width - box.width }, sizes, ink, title);
+        top += height;
+      }
+      lines(body.lines, text.x + MARGIN + 4, top + gap / 2, size);
+      top += body.height + gap;
+      // Le rappel de la première ligne se détache par un trait gravé.
+      const [first] = read[index]?.text.split("\n") ?? [];
+      if (index === 0 && first?.startsWith("(")) {
+        const under = layoutText(readCardText(first), size, text.width - 2 * MARGIN - 8, measure);
+        const y = top - body.height - gap / 2 + under.height + size * 0.16;
+        groove(ctx, text.x + 10, text.x + text.width - 10, y);
+      }
+    }
+    return fitted.fits;
+  }
+  /** Une montée de niveau : chaque bande a son étiquette, son texte et sa force. */
+  function bands(rows: NonNullable<ReturnType<typeof levelBands>>): boolean {
+    const title = { ...penOf("type"), face: TITLE, isOld: false, narrow: NARROW };
+    const ink = inkOf("text");
+    const fits = rows.map(({ word, range, stats: power, text: words, box, tag, power: plate }) => {
+      if (range) {
+        const label = { ...tag, width: tag.width - tag.height * 0.3 };
+        const high = tag.height * 0.3;
+        line(
+          word.toUpperCase(),
+          { ...label, y: tag.y + 12, height: high },
+          { max: 34, min: 20 },
+          ink,
+          title,
+          "center",
+        );
+        const under = { ...label, y: tag.y + 12 + high, height: tag.height - high - 18 };
+        line(range, under, { max: 66, min: 34 }, ink, title, "center");
+        if (power) {
+          const inside = { ...plate, x: plate.x + 16, width: plate.width - 32 };
+          line(
+            power,
+            inside,
+            { max: 77, min: 44 },
+            ink,
+            { ...penOf("stats"), isOld: false },
+            "center",
+          );
+        }
+      }
+      const left = range ? tag.x + tag.width + 18 : box.x + MARGIN;
+      const right = (power ? plate.x : box.x + box.width) - 14;
+      const room = { x: left, y: box.y + 14, width: right - left, height: box.height - 28 };
+      return middled(words, room, { max: 62, min: 34 });
+    });
+    return fits.every(Boolean);
   }
   /** Une aventure : son sort sur la page de gauche, la créature sur celle de droite. */
   function book({ name, cost, type: kind, text: words, main }: Adventure): boolean {
@@ -1099,14 +1209,34 @@ export function paintScene(
       fits.text = book(adventure);
       return undefined;
     }
-    const saga = sagaChapters(scene);
+    const climb = levelBands(scene);
+    if (climb) {
+      fits.text = bands(climb);
+      return undefined;
+    }
+    const steps = classLevels(scene);
+    if (steps) {
+      fits.text = levels(steps);
+      return undefined;
+    }
+    const panels = sagaPanels(scene);
+    const saga = panels ? null : sagaChapters(scene);
     if (saga) {
-      fits.text = chapters(saga);
+      fits.text = chapters(saga, text);
       return { ...text, x: text.x - 55, width: text.width + 55 };
     }
     if (isWalker(scene)) {
-      fits.text = abilities([...rules, ...flavor]);
+      fits.text = abilities([...allRules, ...flavor]);
       return undefined;
+    }
+    /** Une créature-saga n'a sous son type que ce qui suit ses chapitres. */
+    const rules = panels ? readCardText(panels.rest) : allRules;
+    let isIn = true;
+    if (panels) {
+      const { intro, strip, rows, panel } = panels;
+      isIn = chapters(rows, panel, material.line);
+      const inside = { ...strip, x: strip.x + 24, width: strip.width - 48 };
+      if (intro) isIn = middled(intro, inside, { max: 66, min: 36 }) && isIn;
     }
     const width = text.width - 2 * MARGIN;
     const hasOther = isShown("otherFace");
@@ -1167,15 +1297,14 @@ export function paintScene(
         };
       },
       room,
-      sizesOf("text", { max: 70, min: 42, step: 2 }),
+      sizesOf("text", { max: panels ? 52 : 70, min: 42, step: 2 }),
     );
-    fits.text = fitted.fits;
+    fits.text = fitted.fits && isIn;
     const { size, top, bottom } = fitted;
     // Avant 1997, un texte court se centrait.
     const count = top.lines.length + bottom.lines.length;
-    const isCentered = isToken
-      ? count === 1
-      : !isFull && partEra(scene, "text") === "1993" && count < 6;
+    const isCentered =
+      isToken || panels ? count === 1 : !isFull && partEra(scene, "text") === "1993" && count < 6;
     const start = firstLine(fitted.height);
     lines(top.lines, text.x + MARGIN, start, size, isCentered ? width : 0);
     // Un trait gravé, qui se perd aux deux bouts : il date des cartes récentes.
@@ -1199,6 +1328,7 @@ export function paintScene(
       ctx.fillRect(text.x + 40, middle + 3, text.width - 80, 3);
     }
     lines(bottom.lines, text.x + MARGIN, start + top.height + gap, size, isCentered ? width : 0);
+    if (panels) return { ...panels.strip, height: text.y + text.height - panels.strip.y };
     return { ...text, y: start - 10, height: fitted.height + 20 };
   };
 
@@ -1463,7 +1593,7 @@ export function paintScene(
           },
         ];
       case "text": {
-        if (rules.length + flavor.length > 0) return [text, paintText];
+        if (allRules.length + flavor.length > 0) return [text, paintText];
         const code = basicSymbol(scene);
         const image = code && assets.get(code);
         return image ? [basicBox, paintBasic(image)] : null;

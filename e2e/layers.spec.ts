@@ -596,7 +596,68 @@ test("119 : un texte de la carte prend un contour de sa couleur, une police et u
   await expect.poll(height).toBeCloseTo(before, 0);
   const width = async () => (await mark.boundingBox())?.width ?? 0;
   const plain = await width();
-  await page.getByRole("combobox", { name: "Police" }).selectOption("Cinzel Decorative");
+  await page.getByRole("combobox", { name: "Police" }).click();
+  await page.getByRole("option", { name: "Cinzel Decorative" }).click();
   await expect.poll(width).toBeGreaterThan(plain * 1.05);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("127 : survoler une police la montre sur la carte, et la quitter rend celle d'avant", async ({
+  page,
+}) => {
+  await start(page);
+  await row(page, "Nom").click();
+  const mark = page.getByTestId("mark");
+  const width = async () => Math.round((await mark.boundingBox())?.width ?? 0);
+  const plain = await width();
+  const list = page.getByRole("combobox", { name: "Police" });
+  const wide = page.getByRole("option", { name: "Cinzel Decorative" });
+  await list.click();
+  await wide.hover();
+  await expect.poll(width).toBeGreaterThan(plain * 1.05);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  // La souris s'en va : rien n'a changé.
+  await canvas(page).hover();
+  await expect.poll(width).toBe(plain);
+  await wide.hover();
+  await expect.poll(width).toBeGreaterThan(plain * 1.05);
+  await page.keyboard.press("Escape");
+  await expect(wide).toBeHidden();
+  await expect.poll(width).toBe(plain);
+  await expect(list).toContainText("Police d'origine");
+
+  // Au clavier : les flèches montrent, Entrée garde, et « Annuler » revient d'un coup.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("c");
+  await page.keyboard.press("c");
+  await expect.poll(width).toBeGreaterThan(plain * 1.05);
+  await page.keyboard.press("Enter");
+  await expect(list).toContainText("Cinzel Decorative");
+  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  await expect.poll(width).toBe(plain);
+});
+
+test("128 : un bouton n'affiche que ce calque, et le même bouton rend les autres", async ({
+  page,
+}) => {
+  await start(page);
+  const hide = (name: string) => page.getByRole("button", { name: `Masquer ${name}`, exact: true });
+  const only = (name: string) =>
+    page.getByRole("button", { name: `Afficher seulement ${name}`, exact: true });
+  await hide("Type").click();
+  await only("Illustration").click();
+  await expect(only("Illustration")).toHaveAttribute("aria-pressed", "true");
+  await expect(hide("Illustration")).toHaveAttribute("aria-pressed", "false");
+  await expect(hide("Nom")).toHaveAttribute("aria-pressed", "true");
+  await expect(hide("Bord")).toHaveAttribute("aria-pressed", "true");
+
+  // D'un calque à l'autre, puis retour : ce qui était masqué avant l'est encore.
+  await only("Nom").click();
+  await expect(hide("Nom")).toHaveAttribute("aria-pressed", "false");
+  await expect(hide("Illustration")).toHaveAttribute("aria-pressed", "true");
+  await only("Nom").click();
+  await expect(hide("Illustration")).toHaveAttribute("aria-pressed", "false");
+  await expect(hide("Bord")).toHaveAttribute("aria-pressed", "false");
+  await expect(hide("Type")).toHaveAttribute("aria-pressed", "true");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

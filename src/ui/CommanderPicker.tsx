@@ -1,6 +1,6 @@
 import { useState } from "react";
+import { namesOf, searchDeck } from "../domain/arrange.ts";
 import { canLead, commanderChoices } from "../domain/commander.ts";
-import { fold } from "../domain/printing.ts";
 import type { SavedEntry } from "../domain/project.ts";
 import { useTexts } from "../i18n/language.ts";
 import { SetPicker } from "./SetPicker.tsx";
@@ -20,18 +20,14 @@ export function CommanderPicker({ entries, onChoose }: Props) {
     .filter(({ line }) => line.section === "commander")
     .map(({ line }) => line.line);
   const options = choices.map((entry) => ({
+    ...entry,
     code: String(entry.line.line),
     name: entry.card?.name ?? entry.line.name,
     // Le nom écrit dans la liste et celui de la carte peuvent être en deux langues.
-    numbers: [entry.line.name, ...(entry.card?.faces ?? []).map(({ name }) => name)],
+    numbers: namesOf(entry),
     canLead: canLead(entry),
   }));
-  const find = (_: unknown, query: string) => {
-    const wanted = fold(query);
-    return options.filter(({ name, numbers }) =>
-      [name, ...numbers].some((each) => fold(each).includes(wanted)),
-    );
-  };
+  const find = (_: unknown, query: string) => searchDeck(options, query);
   const detail = (code: string) => {
     const option = options.find((each) => each.code === code);
     const other = option?.numbers.find((name) => name !== option.name);

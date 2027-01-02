@@ -334,6 +334,77 @@ export function sagaChapters({
     });
   return rows.some(({ numbers }) => numbers.length > 0) ? rows : null;
 }
+/** Une créature-saga : ses chapitres à gauche de l'illustration, le reste de son texte sous son type. */
+export function sagaPanels(scene: Placed): {
+  intro: string;
+  rows: { numbers: string[]; text: string }[];
+  rest: string;
+  strip: Box;
+  panel: Box;
+} | null {
+  const all = scene.stats?.includes("/") ? sagaChapters(scene) : null;
+  if (!all) return null;
+  const first = all.findIndex(({ numbers }) => numbers.length > 0);
+  const last = all.findLastIndex(({ numbers }) => numbers.length > 0);
+  const words = (rows: typeof all) => rows.map(({ text }) => text).join("\n");
+  const intro = words(all.slice(0, first));
+  const { x, y, width } = SCENE_BOXES.art;
+  const top = intro ? y + 198 : y;
+  return {
+    intro,
+    // Le titre d'un chapitre s'écrit en italique.
+    rows: all
+      .slice(first, last + 1)
+      .map((row) => ({ ...row, text: row.text.replace(/^([^*.—]{2,40} —)(?= )/, "*$1*") })),
+    rest: words(all.slice(last + 1)),
+    strip: { x, y, width, height: top - y },
+    panel: { x, y: top, width: 636, height: 1580 - top },
+  };
+}
+const GAIN = /^((?:\{[^{}\s]{1,8}\})+)\s*:\s*((?:niveau|level)\s+\d+)$/i;
+/** Une classe : chaque niveau, son prix et son texte. Le premier n'a pas de prix. Aucun niveau : null. */
+export function classLevels({ layout, rules = "" }: Placed) {
+  if (layout !== "column") return null;
+  const levels = [{ cost: "", label: "", rows: [] as string[] }];
+  for (const row of rules.split("\n").filter((each) => each.trim() !== "")) {
+    const [, cost, label] = GAIN.exec(row.trim()) ?? [];
+    if (cost && label) levels.push({ cost, label, rows: [] });
+    else levels.at(-1)?.rows.push(row);
+  }
+  if (levels.length < 2) return null;
+  return levels.map(({ cost, label, rows }) => ({ cost, label, text: rows.join("\n") }));
+}
+const LEVEL = /^(level|niveau)\s+(\d+(?:\s?[-–]\s?\d+|\+))$/i;
+const POWER = /^[\d*+X-]+\/[\d*+X-]+$/i;
+/** Une montée de niveau : trois bandes, chacune avec sa force et son endurance. Aucun niveau : null. */
+export function levelBands(scene: Placed) {
+  const { layout, rules = "", stats = "" } = scene;
+  if (["column", "token", "battle"].includes(layout)) return null;
+  const bands = [{ word: "", range: "", stats, rows: [] as string[] }];
+  for (const row of rules.split("\n").map((each) => each.trim())) {
+    const [, word, range] = LEVEL.exec(row) ?? [];
+    const band = bands.at(-1);
+    if (word && range) bands.push({ word, range, stats: "", rows: [] });
+    else if (band?.range && !band.stats && band.rows.length === 0 && POWER.test(row))
+      band.stats = row;
+    else if (row) band?.rows.push(row);
+  }
+  if (bands.length < 2) return null;
+  const { text } = placedBoxes(scene);
+  const height = text.height / bands.length;
+  return bands.map(({ rows, ...band }, index) => {
+    const box = { ...text, y: text.y + index * height, height };
+    const middle = box.y + height / 2;
+    const tall = Math.min(140, height - 30);
+    return {
+      ...band,
+      text: rows.join("\n"),
+      box,
+      tag: { x: box.x + 8, y: middle - tall / 2, width: 222, height: tall },
+      power: { x: box.x + box.width - 262, y: middle - 60, width: 284, height: 120 },
+    };
+  });
+}
 const SPELL = /^(.+?)\s+((?:\{[^{}\s]{1,8}\})+)\s+[—–-]\s+(.*\b(?:adventure|aventure)\b.*)$/i;
 /** L'aventure d'une carte : la ligne « Nom {1}{R} — Éphémère : aventure », puis le texte de ce sort. */
 export function adventureOf({ layout, rules = "" }: Placed) {
@@ -352,6 +423,8 @@ export function adventureOf({ layout, rules = "" }: Placed) {
 }
 export function sceneBoxes(scene: Placed): Boxes {
   const boxes = placedBoxes(scene);
+  const [base] = levelBands(scene) ?? [];
+  if (base) return { ...boxes, stats: base.power };
   if (!isWalker(scene)) return boxes;
   const { text } = boxes;
   return {
@@ -398,6 +471,17 @@ function placedBoxes(scene: Placed): Boxes {
     width: stats ? base.stats.x - 24 - type.x : type.width,
   };
   const tall = low.y - 15 - art.y;
+  const panels = sagaPanels(scene);
+  if (panels) {
+    const { strip, panel } = panels;
+    const x = panel.x + panel.width + 2;
+    return {
+      ...SCENE_BOXES,
+      art: { x, y: panel.y, width: strip.x + strip.width - x, height: panel.height },
+      type: { ...SCENE_BOXES.type, y: 1595 },
+      text: { ...SCENE_BOXES.text, y: 1725, height: 207 },
+    };
+  }
   if (sagaChapters(scene)) {
     const width = 630;
     const y = era === "2015" ? 1774 : low.y;
@@ -412,8 +496,8 @@ function placedBoxes(scene: Placed): Boxes {
     };
   }
   if (layout === "column") {
-    const width = Math.round(art.width * 0.48);
-    const x = art.x + width + 12;
+    const width = Math.round(art.width * 0.498);
+    const x = art.x + width + 4;
     return {
       ...base,
       art: { ...art, width, height: tall },

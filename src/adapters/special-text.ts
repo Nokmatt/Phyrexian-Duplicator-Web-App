@@ -14,7 +14,13 @@ function gilded(ctx: CanvasRenderingContext2D, top: number, bottom: number) {
 export const chapterHeight = (count: number) => count * (HEXAGON.height + 6);
 
 /** Le ruban d'une saga, du premier chapitre à sa pointe, sous les hexagones. */
-export function ribbon(ctx: CanvasRenderingContext2D, left: number, top: number, bottom: number) {
+export function ribbon(
+  ctx: CanvasRenderingContext2D,
+  left: number,
+  top: number,
+  bottom: number,
+  color?: string,
+) {
   const right = left + 90;
   const shape = new Path2D();
   shape.moveTo(left, top - 170);
@@ -27,9 +33,10 @@ export function ribbon(ctx: CanvasRenderingContext2D, left: number, top: number,
   ctx.shadowColor = "rgb(0 0 0 / 55%)";
   ctx.shadowBlur = (10 * ctx.canvas.width) / SCENE_SIZE.width;
   const fill = ctx.createLinearGradient(left, 0, right, 0);
-  fill.addColorStop(0, "#3b3632");
-  fill.addColorStop(0.5, DARK);
-  fill.addColorStop(1, "#3b3632");
+  const edge = color ?? "#3b3632";
+  fill.addColorStop(0, edge);
+  fill.addColorStop(0.5, color ?? DARK);
+  fill.addColorStop(1, edge);
   ctx.fillStyle = fill;
   ctx.fill(shape);
   ctx.restore();
@@ -48,6 +55,49 @@ export function groove(ctx: CanvasRenderingContext2D, left: number, right: numbe
   ctx.fillRect(left, y, right - left, 3);
   ctx.fillStyle = "rgb(255 255 255 / 85%)";
   ctx.fillRect(left, y + 3, right - left, 3);
+}
+
+/** La barre d'un niveau de classe : claire, sous un trait qui pointe vers elle en son milieu. */
+export function levelBar(
+  ctx: CanvasRenderingContext2D,
+  { x, y, width, height }: Box,
+  colors: { fill: string; edge: string },
+) {
+  const middle = x + width / 2;
+  const bar = new Path2D();
+  bar.moveTo(x, y);
+  bar.lineTo(middle - 26, y);
+  bar.lineTo(middle, y + 24);
+  bar.lineTo(middle + 26, y);
+  bar.lineTo(x + width, y);
+  bar.lineTo(x + width, y + height);
+  bar.lineTo(x, y + height);
+  bar.closePath();
+  ctx.save();
+  ctx.shadowColor = "rgb(20 14 12 / 55%)";
+  ctx.shadowBlur = (12 * ctx.canvas.width) / SCENE_SIZE.width;
+  ctx.fillStyle = colors.fill;
+  ctx.fill(bar);
+  ctx.restore();
+  ctx.save();
+  ctx.clip(bar);
+  const shade = ctx.createLinearGradient(0, y, 0, y + height);
+  shade.addColorStop(0, "rgb(255 255 255 / 45%)");
+  shade.addColorStop(0.5, "rgb(255 255 255 / 0%)");
+  shade.addColorStop(1, "rgb(30 24 22 / 24%)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(x, y, width, height);
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(middle - 26, y);
+  ctx.lineTo(middle, y + 24);
+  ctx.lineTo(middle + 26, y);
+  ctx.lineTo(x + width, y);
+  ctx.lineWidth = 5;
+  ctx.lineJoin = "miter";
+  ctx.strokeStyle = colors.edge;
+  ctx.stroke();
 }
 
 /** Le numéro d'un chapitre, dans son hexagone doré. */

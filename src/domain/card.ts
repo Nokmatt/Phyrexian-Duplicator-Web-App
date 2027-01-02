@@ -43,6 +43,8 @@ export type Card = {
   lang: string;
   /** Type imprimé, en anglais ; absent des decks enregistrés avant ce champ. */
   typeLine?: string | undefined;
+  /** Ses noms imprimés, quand ils diffèrent de l'anglais : « Lance-rage » pour « Rage Thrower ». */
+  printedNames?: string[] | undefined;
   /** Scan peu net selon Scryfall. Absent : autre source, ou deck enregistré avant ce champ. */
   lowRes?: boolean | undefined;
   faces: CardFace[];

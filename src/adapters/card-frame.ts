@@ -12,11 +12,13 @@ import {
   isSideways,
   isWalker,
   landColors,
+  levelBands,
   markSpot,
   SCENE_SIZE,
   type Scene,
   type SceneColor,
   sagaChapters,
+  sagaPanels,
   sceneBoxes,
   sceneColor,
   secondNameBox,
@@ -726,13 +728,83 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     inner(above, shape, { x: -5, y: -10, blur: 8, color: "rgb(30 24 22 / 72%)" });
     outline(above, shape, 4);
   };
+  /** La plaque d'une force et d'une endurance. */
+  const plate = (stats: Box) => {
+    const shape = bar(stats);
+    shadowed(above, 20, 5, () => {
+      lay(above, shape);
+    });
+    above.fillStyle = own ?? mixed(main.bar, "#ffffff", 0.25);
+    above.globalAlpha = own ? 1 : 0.86;
+    above.fill(shape);
+    above.globalAlpha = 1;
+    inner(above, shape, { x: 4, y: 6, blur: 5, color: "rgb(255 255 255 / 95%)" });
+    inner(above, shape, { x: -5, y: -7, blur: 7, color: "rgb(30 24 22 / 60%)" });
+    outline(above, shape, 4);
+    const well = bar({
+      x: stats.x + 17,
+      y: stats.y + 17,
+      width: stats.width - 34,
+      height: stats.height - 34,
+    });
+    above.fillStyle = isDark ? shade : main.bar;
+    above.fill(well);
+    inner(above, well, { x: 6, y: 9, blur: 8, color: "rgb(20 16 14 / 72%)" });
+    if (!isDark) inner(above, well, { x: -3, y: -5, blur: 4, color: "rgb(255 255 255 / 90%)" });
+  };
+  /** Chaque bande d'une montée de niveau est plus soutenue que la précédente, et porte son étiquette. */
+  const levels = () => {
+    for (const [index, { box, tag, power, stats: own, range }] of (
+      levelBands(scene) ?? []
+    ).entries()) {
+      if (!range) continue;
+      above.save();
+      above.globalAlpha = 0.24 * index;
+      above.fillStyle = tone(above, "line");
+      above.fillRect(box.x, box.y, box.width, box.height);
+      above.restore();
+      const shape = new Path2D();
+      const { x, y, width, height } = tag;
+      shape.moveTo(x, y);
+      shape.lineTo(x + width - height * 0.42, y);
+      shape.lineTo(x + width, y + height / 2);
+      shape.lineTo(x + width - height * 0.42, y + height);
+      shape.lineTo(x, y + height);
+      shape.closePath();
+      shadowed(above, 10, 3, () => lay(above, shape));
+      above.save();
+      above.globalAlpha = 0.72;
+      above.fillStyle = isDark ? shade : tone(above, "bar");
+      above.fill(shape);
+      above.restore();
+      inner(above, shape, { x: 4, y: 6, blur: 4, color: "rgb(255 255 255 / 75%)" });
+      inner(above, shape, { x: -5, y: -7, blur: 6, color: "rgb(30 24 22 / 55%)" });
+      outline(above, shape, 3);
+      if (own) plate(power);
+    }
+  };
   // Les premiers cadres n'ont ni bandeau ni écusson : les lettres se posent sur la matière.
   if (isOld && part !== "textBox" && part !== "crown" && part !== "stamp") return canvas;
   if (part === "nameBar") strip(name);
   if (part === "typeBar") strip(type);
 
   if (part === "textBox") {
+    const panels = sagaPanels(scene);
     const shape = rectangle(text);
+    if (panels) {
+      // Le rappel sur toute la largeur et les chapitres ne font qu'une feuille.
+      const { strip, panel } = panels;
+      const [right, end] = [panel.x + panel.width, panel.y + panel.height];
+      shape.moveTo(strip.x, strip.y);
+      if (strip.height > 0) {
+        shape.lineTo(strip.x + strip.width, strip.y);
+        shape.lineTo(strip.x + strip.width, panel.y);
+      }
+      shape.lineTo(right, panel.y);
+      shape.lineTo(right, end);
+      shape.lineTo(panel.x, end);
+      shape.closePath();
+    }
     if (isOld && !isFull) {
       recess(text, 20);
       above.save();
@@ -765,7 +837,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     }
     // Le papier d'une saga est presque blanc.
     const paper =
-      sagaChapters(scene) && !isDark && !own
+      sagaChapters(scene) && !panels && !isDark && !own
         ? mixed(main.paper, "#ffffff", 0.5)
         : tone(above, "paper");
     surface(shape, scene.layout === "token" ? main.bar : paper);
@@ -779,6 +851,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
     }
     inner(above, shape, { x: 5, y: -6, blur: 5, color: "rgb(255 255 255 / 70%)" });
     inner(above, shape, { x: -5, y: 9, blur: 10, color: "rgb(30 24 22 / 60%)" });
+    levels();
   }
 
   if (part === "statsBox" && walker) {
@@ -808,29 +881,7 @@ function draw(part: FramePart, scene: Scene, width: number, logo: CanvasImageSou
         height: stats.height - 30,
       }),
     );
-  } else if (part === "statsBox") {
-    const shape = bar(stats);
-    shadowed(above, 20, 5, () => {
-      lay(above, shape);
-    });
-    above.fillStyle = own ?? mixed(main.bar, "#ffffff", 0.25);
-    above.globalAlpha = own ? 1 : 0.86;
-    above.fill(shape);
-    above.globalAlpha = 1;
-    inner(above, shape, { x: 4, y: 6, blur: 5, color: "rgb(255 255 255 / 95%)" });
-    inner(above, shape, { x: -5, y: -7, blur: 7, color: "rgb(30 24 22 / 60%)" });
-    outline(above, shape, 4);
-    const well = bar({
-      x: stats.x + 17,
-      y: stats.y + 17,
-      width: stats.width - 34,
-      height: stats.height - 34,
-    });
-    above.fillStyle = isDark ? shade : main.bar;
-    above.fill(well);
-    inner(above, well, { x: 6, y: 9, blur: 8, color: "rgb(20 16 14 / 72%)" });
-    if (!isDark) inner(above, well, { x: -3, y: -5, blur: 4, color: "rgb(255 255 255 / 90%)" });
-  }
+  } else if (part === "statsBox") plate(stats);
   if (part === "stamp") stamp(above, scale, own, logo);
   return canvas;
 }
@@ -935,6 +986,8 @@ export function framePart(
           isWalker(scene),
           basicSymbol(scene),
           sagaChapters(scene) !== null,
+          sagaPanels(scene)?.panel.y,
+          levelBands(scene)?.map((band) => band.stats !== ""),
           hasDarkFrame(scene),
           sceneBoxes(scene).type.y,
           isCrowned(scene),

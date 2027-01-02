@@ -64,6 +64,14 @@ export async function searchCards(
   if (found.length > 0 || !isDeep) return found;
   const nearest = await nearestName(typed, options);
   if (nearest) return ask(`!"${nearest.replaceAll('"', "")}"`);
+  // Une faute vers la fin d'un mot : son début suffit, à côté des autres mots entiers.
+  if (words.length > 1) {
+    const begun = [...words.keys()].map((at) =>
+      words.map((word, index) => `name:${index === at ? word.slice(0, 3) : word}`).join(" "),
+    );
+    const close = await ask(`(${begun.map((each) => `(${each})`).join(" or ")})`);
+    if (close.length > 0) return close;
+  }
   // Une faute dans un mot : les autres suffisent souvent, et le nom le plus proche passe devant.
   for (const word of words.toSorted((one, other) => other.length - one.length).slice(0, 3)) {
     if (word.length < 3) break;

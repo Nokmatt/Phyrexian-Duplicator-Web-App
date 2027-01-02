@@ -279,6 +279,9 @@ export function toCard(raw: unknown): ValidCard | null {
     ...faceFlavors,
     ...(faceFlavors.length > 1 ? [faceFlavors.join(" // ")] : []),
   ];
+  const printedNames = [
+    ...new Set([printed_name, ...(card_faces ?? []).map((face) => face.printed_name)]),
+  ].filter((each): each is string => each !== undefined && each !== name);
   const names = [...mainNames, ...otherFaces.flatMap(faceNames)];
   const fullNames = [
     ...faceNames({ name, printed_name }),
@@ -299,6 +302,7 @@ export function toCard(raw: unknown): ValidCard | null {
           ...((card_faces?.[0]?.type_line ?? type_line)
             ? { typeLine: card_faces?.[0]?.type_line ?? type_line }
             : {}),
+          ...(printedNames.length > 0 ? { printedNames } : {}),
           lowRes: image_status === "lowres",
           faces,
         },

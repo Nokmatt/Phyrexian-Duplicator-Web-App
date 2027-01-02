@@ -2,7 +2,7 @@ import * as v from "valibot";
 import { CARD_IMAGE_ORIGIN, type Card } from "../domain/card.ts";
 import { isCreation } from "../domain/creation.ts";
 import { faceOrigin } from "../domain/faces.ts";
-import { frenchToken, printedFrenchTypeLine } from "../domain/french.ts";
+import { frenchToken, frenchTypeLine, printedFrenchTypeLine } from "../domain/french.ts";
 import {
   ERAS,
   type Era,
@@ -177,7 +177,10 @@ function printedOf(face: Face, prints: Face[]) {
   return {
     // Scryfall écrit parfois le nom anglais sur un tirage français : un autre tirage a le vrai.
     name: french.find(isTranslated)?.printed_name ?? printed("printed_name") ?? face.name ?? "",
-    typeText: printedFrenchTypeLine(printed("printed_type_line") ?? "") || face.type_line || "",
+    // Un tirage français sans sa ligne de type : notre lexique l'écrit comme les vraies cartes.
+    typeText:
+      printedFrenchTypeLine(printed("printed_type_line") ?? "") ||
+      (isFrench ? frenchTypeLine(face.type_line ?? "") : (face.type_line ?? "")),
     rules: withoutMarks(printed("printed_text") ?? face.oracle_text ?? ""),
     // Un tirage sans texte d'ambiance n'en emprunte pas à un autre.
     flavor: withoutMarks(
@@ -372,8 +375,7 @@ export async function readCardDetails(
     isLegendary:
       /\blegendary\b/i.test(face.type_line ?? "") &&
       (!shown.frame || (shown.frame_effects ?? []).includes("legendary")),
-    // Une créature-saga garde une illustration large.
-    isTall: /^(?!.*\bcreature\b).*\b(?:saga|class|case)\b/i.test(face.type_line ?? ""),
+    isTall: /\b(?:saga|class|case)\b/i.test(face.type_line ?? ""),
     isFrench: main.isFrench,
     isProposed: false,
   };
@@ -400,6 +402,8 @@ export async function readCardDetails(
 
   /** L'illustration entière, sur l'image de la carte elle-même. */
   async function wideArt() {
+    // À côté d'une colonne de texte, l'illustration est déjà entière.
+    if (/\bsaga\b/i.test(face.type_line ?? "") && face.power) return null;
     const isBattle = /^battle\b/i.test(face.type_line ?? "");
     if (!isBorderless && !isToken && !isExtended && !isBattle) return null;
     const whole = await readArt(await sharpImage("png"), options);

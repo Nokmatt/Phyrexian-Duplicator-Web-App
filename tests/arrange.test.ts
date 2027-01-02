@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, manaValue, matchesSearch } from "../src/domain/arrange.ts";
+import { arrange, manaValue, searchDeck } from "../src/domain/arrange.ts";
 import type { Card } from "../src/domain/card.ts";
 import { cardGroup } from "../src/domain/card-type.ts";
 
@@ -25,10 +25,33 @@ describe("chercher et trier (38b)", () => {
   it("E11 : le nom anglais ou écrit, sans casse ni accents", () => {
     const forest = entry("Forêt", card("Forest", "Basic Land — Forest", ""));
     for (const query of ["foret", "FORÊT", " fore", "est", ""])
-      expect(matchesSearch(forest, query)).toBe(true);
-    expect(matchesSearch(forest, "island")).toBe(false);
+      expect(searchDeck([forest], query)).toEqual([forest]);
+    expect(searchDeck([forest], "island")).toEqual([]);
     const urza = entry("Urza's Saga", card("Urza's Saga", "Enchantment Land", ""));
-    expect(matchesSearch(urza, "urza’s")).toBe(true);
+    expect(searchDeck([urza], "urza’s")).toEqual([urza]);
+  });
+
+  it("129 E1 : le nom français, sans tiret, ou avec une faute, même écrit en anglais dans la liste", () => {
+    const thrower = entry("Rage Thrower", {
+      ...card("Rage Thrower", "Creature", "{5}{R}"),
+      printedNames: ["Lance-rage"],
+    });
+    const bolt = entry("Foudre", card("Lightning Bolt", "Instant", "{R}"));
+    const deck = [thrower, bolt];
+    for (const query of [
+      "Lance-rage",
+      "lance rage",
+      "lancerage",
+      "lanse-rage",
+      "lnace rage",
+      "rage trower",
+      "lance-r",
+    ])
+      expect(searchDeck(deck, query), query).toEqual([thrower]);
+    for (const query of ["foudre", "foudr", "fuodre", "lightnin bolt", "ligthning"])
+      expect(searchDeck(deck, query), query).toEqual([bolt]);
+    for (const query of ["zone", "bague", "éclair"])
+      expect(searchDeck(deck, query), query).toEqual([]);
   });
 
   it("E12 : la valeur de mana de chaque sorte de coût", () => {
