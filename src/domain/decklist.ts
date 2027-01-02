@@ -44,7 +44,7 @@ const sectionKeywords: Record<string, DeckSection> = {
   jetons: "tokens",
 };
 
-function matchSection(line: string): DeckSection | undefined {
+export function matchSection(line: string): DeckSection | undefined {
   let candidate = line;
   if (candidate.startsWith("//")) candidate = candidate.slice(2).trim();
   // Le `:` peut suivre les crochets : `[Sideboard]:`, `[Deck (60)]:`.
@@ -55,6 +55,22 @@ function matchSection(line: string): DeckSection | undefined {
   if (!match) return undefined;
   return sectionKeywords[(match[1] as string).toLowerCase()];
 }
+
+/**
+ * La carte écrite après « //commander » sur la même ligne. « // Commander … » avec une espace
+ * peut être une remarque : il y faut alors un deux-points ou une quantité.
+ */
+export function markedCommander(line: string): string | undefined {
+  return line.match(
+    /^\/\/(?:(?:commander|commandant)\s*:?\s+|\s*(?:commander|commandant)(?:\s*:\s*|\s+(?=\d)))(\S.*)$/i,
+  )?.[1];
+}
+
+/** Une carte rangée par son site dans la catégorie « Commander ». */
+const COMMANDER_CATEGORY = /\[(?:commander|commandant)s?(?:\{[^}]*\})?\s*[,\]]/i;
+
+/** Un deck a un commandant, ou deux partenaires. */
+const MAX_COMMANDERS = 2;
 
 /** Pourquoi ce « nom » est introuvable : un lien, ou plusieurs cartes sur la même ligne. */
 export function misreadLine(name: string): "link" | "several" | null {
@@ -133,6 +149,18 @@ export function parseDecklist(text: string): {
 } {
   const entries: DeckLine[] = [];
   const problems: DeckProblem[] = [];
+  /** Les cartes sous le titre « Commandant » en cours, et combien sont avant la ligne vide. */
+  let titled: DeckLine[] = [];
+  let beforeBlank: number | undefined;
+  // Sans titre « Deck » ensuite, toute la liste suivrait : seules les premières cartes comptent.
+  const closeCommanders = () => {
+    if (titled.length > MAX_COMMANDERS) {
+      const kept = beforeBlank !== undefined && beforeBlank <= MAX_COMMANDERS ? beforeBlank : 1;
+      for (const entry of titled.slice(kept)) entry.section = "main";
+    }
+    titled = [];
+    beforeBlank = undefined;
+  };
   if (text.length > MAX_DECKLIST_CHARS) {
     return { entries, problems: [{ line: 1, text: "", reason: "limitText" }] };
   }
@@ -144,7 +172,10 @@ export function parseDecklist(text: string): {
     let rawLine = lines[i] as string;
     const lineNo = i + 1;
     // Une ligne d'espaces est vide : l'ignorer avant la borne et les regex.
-    if (rawLine.replace(/\u00A0/g, " ").trim() === "") continue;
+    if (rawLine.replace(/\u00A0/g, " ").trim() === "") {
+      if (titled.length > 0) beforeBlank ??= titled.length;
+      continue;
+    }
     // Couper avant toute expression régulière : le temps reste borné.
     if (rawLine.length > MAX_DECKLIST_LINE_CHARS) {
       problems.push({ line: lineNo, text: "", reason: "limitLine" });
@@ -170,20 +201,24 @@ export function parseDecklist(text: string): {
 
     const section = matchSection(line);
     if (section !== undefined) {
+      closeCommanders();
       currentSection = section;
       continue;
     }
-    if (/^(#|\/\/).*/.test(line)) continue;
+    const marked = markedCommander(line);
+    if (marked === undefined && /^(#|\/\/).*/.test(line)) continue;
 
     let sectionOverride: DeckSection | undefined;
-    const sbPrefix = line.match(/^(?:SB|Sideboard):\s*(.+)$/i);
-    let effectiveLine = line;
+    const sbPrefix = (marked ?? line).match(/^(?:SB|Sideboard):\s*(.+)$/i);
+    let effectiveLine = marked ?? line;
     if (sbPrefix) {
       sectionOverride = "sideboard";
       effectiveLine = sbPrefix[1] as string;
     }
+    if (marked !== undefined || (currentSection === "main" && COMMANDER_CATEGORY.test(line)))
+      sectionOverride = "commander";
     // Fraction ou quantité négative : erreur de quantité, jamais un nom.
-    if (/^[+-]?\d+\.\d+(?:\s|$)/.test(line) || /^-\d+(?:\s|$)/.test(line)) {
+    if (/^[+-]?\d+\.\d+(?:\s|$)/.test(effectiveLine) || /^-\d+(?:\s|$)/.test(effectiveLine)) {
       problems.push({ line: lineNo, text: rawLine, reason: "quantity" });
       continue;
     }
@@ -225,7 +260,9 @@ export function parseDecklist(text: string): {
     if (set !== undefined) entry.set = set;
     if (number !== undefined) entry.number = number;
     entries.push(entry);
+    if (currentSection === "commander" && !sectionOverride) titled.push(entry);
   }
+  closeCommanders();
 
   return { entries, problems };
 }

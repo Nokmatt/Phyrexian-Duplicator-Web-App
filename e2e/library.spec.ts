@@ -473,3 +473,73 @@ test("Vault E1+E2+E3 : chercher et trier à partir de six decks", async ({ page 
   await expect(search).toHaveValue("");
   await expect(names).toHaveCount(7);
 });
+
+const commander = (page: Page) => page.getByRole("button", { name: /^Commandant (?!:)/ });
+const covers = (page: Page, name: string) => deckCard(page, name).locator("img");
+async function choose(page: Page, typed: string, name: string) {
+  await commander(page).click();
+  await page.getByRole("combobox", { name: "Chercher une carte du deck" }).fill(typed);
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(commander(page)).toHaveText(name);
+}
+
+test("113 E2+E3+E5 : le commandant choisi donne son nom au PDF et au deck", async ({ page }) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await list(page).fill("1 Sol Ring\n1 Krenko, Mob Boss\n25 Mountain");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(commander(page)).toHaveText("Choisir dans la liste");
+  await choose(page, "boss", "Krenko, Mob Boss");
+  await expect(list(page)).toHaveValue("1 Sol Ring\n//commander 1 Krenko, Mob Boss\n25 Mountain");
+  await expect(page.getByRole("heading", { name: "Commandant", exact: true })).toBeVisible();
+  // Rien à préparer de nouveau : les cartes sont déjà là.
+  await expect(page.getByRole("status").first()).toHaveText("27 cartes prêtes");
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Créer le PDF" }).click();
+  expect((await waiting).suggestedFilename().replaceAll("_", " ")).toBe("Krenko, Mob Boss.pdf");
+
+  await openLibrary(page);
+  await askToSave(page);
+  await expect(nameInput(page)).toHaveValue("Krenko, Mob Boss");
+  await choose(page, "sol", "Sol Ring");
+  await expect(nameInput(page)).toHaveValue("Sol Ring");
+  // Un nom écrit par la personne reste.
+  await nameInput(page).fill("Mon deck");
+  await choose(page, "krenko", "Krenko, Mob Boss");
+  await expect(nameInput(page)).toHaveValue("Mon deck");
+});
+
+test("113 E4+E6 : dans Vault, le commandant choisi passe devant", async ({ page }) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await list(page).fill("1 Sol Ring\n1 Skullclamp\n1 Forest\n1 Krenko");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  await expect(page.getByRole("status").first()).toHaveText("4 cartes prêtes");
+  await saveHere(page, "Gobelins");
+  await expect(covers(page, "Gobelins").first()).toHaveAttribute("src", /Sol%20Ring/);
+  await act(page, "Gobelins", "Commandant");
+  await commander(page).click();
+  await page.getByRole("option", { name: "Krenko" }).click();
+  await expect(page.getByRole("status").first()).toHaveText("Commandant enregistré.");
+  await expect(covers(page, "Gobelins").first()).toHaveAttribute("src", /Krenko/);
+  await expect(covers(page, "Gobelins").first()).toHaveCSS("z-index", "1");
+
+  // Le deck encore ouvert dans Duplicator suit : l'ouvrir ne demande rien.
+  await deckCard(page, "Gobelins").getByRole("button", { name: "Ouvrir" }).click();
+  await expect(list(page)).toHaveValue("1 Sol Ring\n1 Skullclamp\n1 Forest\n//commander 1 Krenko");
+  await commander(page).click();
+  await page.getByRole("option", { name: "Aucun" }).click();
+  await expect(list(page)).toHaveValue("1 Sol Ring\n1 Skullclamp\n1 Forest\n1 Krenko");
+});
+
+test("113 E1+E4 : une liste pas encore préparée a aussi son commandant", async ({ page }) => {
+  await page.goto("/");
+  await list(page).fill("//commander\n1 Krenko\n1 Sol Ring\n1 Skullclamp\n25 Mountain");
+  await expect(page.getByText("Enregistré sur cet appareil")).toBeVisible();
+  await openLibrary(page);
+  await askToSave(page);
+  await expect(nameInput(page)).toHaveValue("Krenko");
+  await choose(page, "skull", "Skullclamp");
+  await expect(nameInput(page)).toHaveValue("Skullclamp");
+});

@@ -1,15 +1,29 @@
 import { useRouter } from "@tanstack/react-router";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { projectStore } from "../adapters/project-store.ts";
 import { sitePath } from "../adapters/site-path.ts";
 import { useCreationsStore } from "../app/creations-store.ts";
 import { snapshotFromState, useDeckStore } from "../app/deck-store.ts";
 import { plain } from "../domain/arrange.ts";
+import { markCommanders, withCommanders } from "../domain/commander.ts";
+import { parseDecklist } from "../domain/decklist.ts";
 import {
+  deckKey,
   isEmptyDeck,
   type LibraryDeck,
   type LibrarySummary,
   MAX_DECK_NAME_LENGTH,
+  matchesList,
+  type SavedEntry,
   suggestedDeckNameFromText,
 } from "../domain/project.ts";
 import type { LibraryError } from "../i18n/fr.ts";
@@ -23,6 +37,11 @@ import styles from "./LibraryPage.module.css";
 import { LoadingBar } from "./LoadingBar.tsx";
 import { PageTitle } from "./PageTitle.tsx";
 import { SectionHeading } from "./SectionHeading.tsx";
+
+/** À part : la page s'ouvre sans attendre cette liste. */
+const CommanderPicker = lazy(async () => ({
+  default: (await import("./CommanderPicker.tsx")).CommanderPicker,
+}));
 
 /** Sans `value`, la durée est inconnue. */
 type Progress = (value: number | undefined, name: string) => void;
@@ -41,6 +60,7 @@ type Pending =
   | { kind: "save" }
   | { kind: "rename"; id: string; name: string; duplicate: boolean }
   | { kind: "delete"; id: string }
+  | { kind: "commander"; deck: LibraryDeck }
   | { kind: "open"; deck: LibraryDeck }
   | { kind: "overwrite"; name: string }
   | null;
@@ -48,7 +68,11 @@ type Pending =
 export function LibraryPage() {
   const texts = useTexts().library;
   const router = useRouter();
+  const commanderTexts = useTexts().commander;
   const loadProject = useDeckStore((state) => state.loadProject);
+  const text = useDeckStore((state) => state.text);
+  const entries = useDeckStore((state) => state.entries);
+  const cards = cardsOf({ text, entries });
   const [decks, setDecks] = useState<LoadState>("loading");
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
@@ -123,6 +147,38 @@ export function LibraryPage() {
     else if (result.reason === "duplicate")
       setPending({ kind: "rename", id, name: newName, duplicate: true });
     else fail(result.reason);
+  }
+
+  /** Le nom proposé suit le commandant, sauf si la personne en a écrit un autre. */
+  function chooseCommanders(lines: number[]) {
+    const before = suggestedDeckNameFromText(useDeckStore.getState().text);
+    // Une liste pas encore préparée n'a que son texte.
+    if (cards === entries) useDeckStore.getState().setCommanders(lines);
+    else useDeckStore.getState().setText(markCommanders(text, lines));
+    const suggested = suggestedDeckNameFromText(useDeckStore.getState().text);
+    setName((current) => (current.trim() === "" || current === before ? suggested : current));
+  }
+
+  async function askCommander(id: string) {
+    const result = await projectStore.getDeck(id);
+    if (result.kind !== "ok") return fail(result.kind);
+    setPending({ kind: "commander", deck: result.deck });
+  }
+
+  async function saveCommanders({ name: deckName, snapshot }: LibraryDeck, lines: number[]) {
+    const current = useDeckStore.getState();
+    // Le même deck est ouvert dans Duplicator : les deux restent pareils.
+    if (deckKey(snapshotFromState(current)) === deckKey(snapshot)) current.setCommanders(lines);
+    const own = cardsOf(snapshot);
+    const marked = withCommanders({ text: snapshot.text, entries: own }, lines);
+    const changed = {
+      ...snapshot,
+      text: marked.text,
+      entries: own === snapshot.entries ? marked.entries : snapshot.entries,
+    };
+    const result = await projectStore.saveNamed(deckName, changed, { overwrite: true });
+    if (result.ok) await succeed(commanderTexts.saved);
+    else if (result.reason !== "duplicate") fail(result.reason);
   }
 
   async function duplicate(id: string) {
@@ -249,6 +305,7 @@ export function LibraryPage() {
     const { id } = deck;
     const deckName = deck.name ?? texts.corrupt;
     if (action === "rename") setPending({ kind: "rename", id, name: deckName, duplicate: false });
+    else if (action === "crown") void askCommander(id);
     else if (action === "duplicate") void duplicate(id);
     else if (action === "export") void exportDeck(id, deckName);
     else setPending({ kind: "delete", id });
@@ -272,6 +329,23 @@ export function LibraryPage() {
           onSubmit={() => void rename(deck.id, pending.name, false)}
           submitLabel={texts.rename}
         />
+      );
+    if (pending?.kind === "commander" && pending.deck.id === deck.id)
+      return (
+        // biome-ignore lint/a11y/noStaticElementInteractions: Échap ferme, comme pour les autres questions.
+        <div className={styles.sheet} onKeyDown={closeOnEscape(cancel)}>
+          <span className={styles.commander}>
+            <Suspense fallback={null}>
+              <CommanderPicker
+                entries={cardsOf(pending.deck.snapshot)}
+                onChoose={(lines) => void saveCommanders(pending.deck, lines)}
+              />
+            </Suspense>
+          </span>
+          <button onClick={cancel} type="button">
+            {texts.cancel}
+          </button>
+        </div>
       );
     if (pending?.kind === "open" && pending.deck.id === deck.id)
       return (
@@ -342,7 +416,15 @@ export function LibraryPage() {
             onChange={setName}
             onSubmit={() => void saveCurrent(name, false)}
             submitLabel={texts.save}
-          />
+          >
+            {cards.length > 0 && (
+              <span className={styles.commander}>
+                <Suspense fallback={null}>
+                  <CommanderPicker entries={cards} onChoose={chooseCommanders} />
+                </Suspense>
+              </span>
+            )}
+          </NameForm>
         </div>
       )}
       {pending?.kind === "overwrite" && (
@@ -426,7 +508,17 @@ export function LibraryPage() {
   );
 }
 
+/** Les cartes de cette liste ; une liste pas encore préparée n'a que ses lignes. */
+const cardsOf = ({
+  text,
+  entries,
+}: Pick<LibraryDeck["snapshot"], "text" | "entries">): SavedEntry[] =>
+  matchesList(text, entries)
+    ? entries
+    : parseDecklist(text).entries.map((line) => ({ line, card: null, fallback: false }));
+
 type NameFormProps = {
+  children?: ReactNode;
   label: string;
   name: string;
   submitLabel: string;
@@ -434,7 +526,15 @@ type NameFormProps = {
   onSubmit: () => void;
   onCancel: () => void;
 };
-function NameForm({ label, name, submitLabel, onChange, onSubmit, onCancel }: NameFormProps) {
+function NameForm({
+  children,
+  label,
+  name,
+  submitLabel,
+  onChange,
+  onSubmit,
+  onCancel,
+}: NameFormProps) {
   const texts = useTexts().library;
   const input = useBorrowedFocus<HTMLInputElement>();
   const submit = (event: FormEvent) => {
@@ -443,6 +543,7 @@ function NameForm({ label, name, submitLabel, onChange, onSubmit, onCancel }: Na
   };
   return (
     <form className={styles.sheet} onKeyDown={closeOnEscape(onCancel)} onSubmit={submit}>
+      {children}
       <label htmlFor="deck-name">{label}</label>
       <input
         autoComplete="off"

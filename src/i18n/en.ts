@@ -323,6 +323,17 @@ export const en: Texts = {
     externalChanged: "The deck changed in another tab.",
     reload: "Reload the saved deck",
   },
+  commander: {
+    label: "Commander",
+    choose: "Choose from the list",
+    none: "None",
+    partner: "Partner",
+    addPartner: "Add a second commander",
+    search: "Search the deck's cards",
+    notFound: "No card in the deck matches.",
+    canLead: "Legendary creature",
+    saved: "Commander saved.",
+  },
   library: {
     title: "Vault",
     slogan: "Your decks saved on this device.",

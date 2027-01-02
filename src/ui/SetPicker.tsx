@@ -20,6 +20,11 @@ type Props = {
   waiting?: ReactNode;
   /** La seconde ligne d'une extension, à la place de ses numéros. */
   detail?: (code: string) => string;
+  /** Une autre recherche que par code, nom ou numéro, et ses mots. */
+  find?: (sets: CardSet[], query: string) => CardSet[];
+  texts?: { setSearch: string; setNone: string };
+  /** Sans bouton pour effacer : la première ligne de la liste suffit. */
+  hasClear?: boolean;
 };
 
 /** Une liste déroulante, avec une recherche dedans : la liste se réduit à chaque lettre. */
@@ -33,6 +38,9 @@ export function SetPicker({
   all,
   onOpen,
   waiting,
+  find = searchSets,
+  texts: ownTexts,
+  hasClear = true,
 }: Props) {
   const shared = useTexts().duplicator.gallery.filters;
   const texts = {
@@ -40,6 +48,7 @@ export function SetPicker({
     set: label ?? shared.set,
     all: all ?? shared.all,
     setClear: all ?? shared.setClear,
+    ...ownTexts,
   };
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -51,7 +60,7 @@ export function SetPicker({
   /** Décalage qui garde le panneau dans la fenêtre. */
   const [shift, setShift] = useState(0);
   const chosen = sets.find(({ code }) => code === value);
-  const found = searchSets(sets, query);
+  const found = find(sets, query);
   // « Toutes » reste en tête tant que rien n'est écrit.
   const hasAll = placeholder === undefined;
   const options: (CardSet | null)[] = hasAll && query.trim() === "" ? [null, ...found] : found;
@@ -132,7 +141,7 @@ export function SetPicker({
         </span>
         <span aria-hidden="true" className={styles.arrow} />
       </button>
-      {hasAll && value !== "" && !open && (
+      {hasClear && hasAll && value !== "" && !open && (
         <button
           aria-label={texts.setClear}
           className={styles.clear}
@@ -173,7 +182,7 @@ export function SetPicker({
               type="text"
               value={query}
             />
-            {((hasAll && value !== "") || query !== "") && (
+            {hasClear && ((hasAll && value !== "") || query !== "") && (
               <button
                 aria-label={texts.setClear}
                 className={styles.clear}

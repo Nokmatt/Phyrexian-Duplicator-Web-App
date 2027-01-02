@@ -7,6 +7,7 @@ import { projectStore } from "../adapters/project-store.ts";
 import { type CardRequest, findCards, type SearchStep } from "../adapters/scryfall.ts";
 import { findFrenchToken } from "../adapters/wizards-tokens.ts";
 import type { Card } from "../domain/card.ts";
+import { markCommanders, withCommanders } from "../domain/commander.ts";
 import { type CopyChoices, chooseCopyCard, resizeCopies } from "../domain/copies.ts";
 import {
   appendCreation,
@@ -111,6 +112,8 @@ type DeckState = {
   /** Seule face à imprimer, ou les deux. */
   setOnlyFace: (line: number, onlyFace: OnlyFace | undefined) => void;
   /** Retire la carte entière, et sa ligne de la liste. Le focus ira à la carte voisine, ou au champ (0). */
+  /** Désigne les commandants, dans la liste comme parmi les cartes. */
+  setCommanders: (lines: number[]) => void;
   removeCard: (line: number) => void;
   clearPendingFocus: () => void;
   loadProject: () => Promise<void>;
@@ -632,6 +635,14 @@ export const useDeckStore = create<DeckState>((set) => ({
         return onlyFace === undefined ? rest : { ...rest, onlyFace };
       }),
     }));
+    scheduleSave();
+  },
+  setCommanders: (lines) => {
+    const { text, entries, preparedText } = useDeckStore.getState();
+    set({
+      ...withCommanders({ text, entries }, lines),
+      preparedText: preparedText === null ? null : markCommanders(preparedText, lines),
+    });
     scheduleSave();
   },
   removeCard: (line) => {

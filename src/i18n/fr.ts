@@ -286,6 +286,17 @@ export type Texts = {
     externalChanged: string;
     reload: string;
   };
+  commander: {
+    label: string;
+    choose: string;
+    none: string;
+    partner: string;
+    addPartner: string;
+    search: string;
+    notFound: string;
+    canLead: string;
+    saved: string;
+  };
   library: {
     title: string;
     slogan: string;
@@ -733,6 +744,17 @@ export const fr = {
       "Les données enregistrées sont illisibles : elles sont conservées, mais le deck ne peut pas être restauré.",
     externalChanged: "Le deck a changé dans un autre onglet.",
     reload: "Recharger le deck enregistré",
+  },
+  commander: {
+    label: "Commandant",
+    choose: "Choisir dans la liste",
+    none: "Aucun",
+    partner: "Partenaire",
+    addPartner: "Ajouter un second commandant",
+    search: "Chercher une carte du deck",
+    notFound: "Aucune carte du deck ne correspond.",
+    canLead: "Créature légendaire",
+    saved: "Commandant enregistré.",
   },
   library: {
     title: "Vault",

@@ -78,6 +78,20 @@
   background: var(--surface);
 }
 
+/* Le commandant à gauche, le nom et les boutons à droite. */
+.commander {
+  display: inline-flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.commander > div {
+  flex: 0 1 23rem;
+}
+
 .decks {
   margin: 0;
   padding: 0;

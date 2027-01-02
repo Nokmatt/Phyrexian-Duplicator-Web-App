@@ -7,7 +7,7 @@ import { ActionIcon, MoreIcon } from "./icons.tsx";
 import styles from "./LibraryPage.module.css";
 import { ManaCost } from "./ManaCost.tsx";
 
-export type DeckAction = "rename" | "duplicate" | "export" | "delete";
+export type DeckAction = "rename" | "crown" | "duplicate" | "export" | "delete";
 type Props = {
   deck: LibrarySummary;
   onOpen: () => void;
@@ -23,7 +23,7 @@ export function DeckRow({ deck, onOpen, onAction, children }: Props) {
   const name = deck.name ?? texts.corrupt;
   const actions: DeckAction[] = deck.corrupt
     ? ["delete"]
-    : ["rename", "duplicate", "export", "delete"];
+    : ["rename", "crown", "duplicate", "export", "delete"];
   return (
     <li className={styles.deck}>
       <div aria-hidden="true" className={styles.cover}>
@@ -69,6 +69,7 @@ type MenuProps = {
 /** Le navigateur ferme ce panneau avec Échap ou un clic ailleurs, et rend le focus au bouton. */
 function Menu({ actions, deckName, onAction }: MenuProps) {
   const texts = useTexts().library;
+  const { label } = useTexts().commander;
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
   return (
@@ -95,7 +96,7 @@ function Menu({ actions, deckName, onAction }: MenuProps) {
               type="button"
             >
               <ActionIcon action={action} />
-              {texts[action]}
+              {action === "crown" ? label : texts[action]}
             </button>
           </Fragment>
         ))}
