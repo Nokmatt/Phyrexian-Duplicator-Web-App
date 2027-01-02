@@ -21,6 +21,8 @@ Les vérifications portent sur les métadonnées et les liens publics. Une vigne
 | [LCI 50](https://www.mtgpics.com/card?ref=lci050)             | art_crop | vignette d’illustration       |
 | [Gollum HOB 71](https://api.scryfall.com/cards/hob/71)        | art_crop | non vérifié                   |
 
+La [fiche Commander 2013 de Mage d’écho](https://www.mtgpics.com/card?ref=13c043) propose une illustration. Le [sélecteur de Sol Ring](https://www.mtgpics.com/card?ref=13c259) confirme que Commander 2013 à 2017 utilise 13c à 17c, puis Commander 2018 à 2021 utilise c18 à c21. Les références non numériques restent visibles sans lien direct.
+
 ## Choix des sources
 
 - [Scryfall](https://scryfall.com/docs/api/images) fournit la découpe art_crop. Requête par identifiant Oracle, variantes et pages successives. Priorité au statut highres_scan, puis au tirage le plus récent dans un même groupe. L’identifiant d’illustration de la face regroupe les réimpressions. En son absence, garder le tirage et le côté distincts. Aucune substitution d’un recto à un verso absent. Les images provisoires et manquantes sont écartées. Une découpe peut rester imparfaite sur des cadres inhabituels. Respecter les [restrictions de volume](https://scryfall.com/docs/faqs/i-m-having-trouble-accessing-the-scryfall-api-or-i-m-blocked-17). Deux URL de secours au plus pour la même illustration, arrêt sur réponse 429.

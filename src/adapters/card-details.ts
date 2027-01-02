@@ -158,7 +158,7 @@ function separateLevels(rules: string, oracle: string) {
   let result = rules;
   for (const [, range, stats] of oracle.matchAll(/^LEVEL (\d+(?:[-–]\d+|\+))\r?\n(\d+\/\d+)$/gm)) {
     if (!range || !stats) continue;
-    const label = "NIVEAU " + range;
+    const label = `NIVEAU ${range}`;
     const at = result.indexOf(label + stats);
     if (at < 0) continue;
     result = [

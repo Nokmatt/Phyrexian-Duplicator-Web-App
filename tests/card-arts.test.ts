@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listCardArts, readArtImage } from "../src/adapters/card-arts.ts";
+import { listCardArts, mtgPicsPage, readArtImage } from "../src/adapters/card-arts.ts";
 import { readFrameSets } from "../src/adapters/frame-sets.ts";
 import type { Card } from "../src/domain/card.ts";
 import { searchArts } from "../src/domain/card-art.ts";
@@ -48,6 +48,13 @@ function site(...answers: (object | number)[]) {
 }
 
 describe("90 : les illustrations d'une carte", () => {
+  it("suit le sélecteur Commander de MTGPics et ne fabrique pas de lien pour un numéro atypique", () => {
+    expect(mtgPicsPage("C13", "43")).toBe("https://www.mtgpics.com/card?ref=13c043");
+    expect(mtgPicsPage("c17", "223")).toContain("ref=17c223");
+    expect(mtgPicsPage("c18", "222")).toContain("ref=c18222");
+    expect(mtgPicsPage("ROE", "64")).toContain("ref=roe064");
+    expect(mtgPicsPage("PLST", "ROE-64")).toBeNull();
+  });
   it("toutes les pages, une fois chacune, sans image provisoire", async () => {
     const { asked, options } = site(
       {

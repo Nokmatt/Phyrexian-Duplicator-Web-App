@@ -137,7 +137,9 @@ export async function readArtImage(
 /** La fiche publique peut indiquer qu'il n'y a pas d'illustration. Ne jamais en déduire une URL d'image. */
 export function mtgPicsPage(set: string, number: string) {
   if (!/^[a-z0-9]{3}$/i.test(set) || !/^\d{1,4}$/.test(number)) return null;
-  return `https://www.mtgpics.com/card?ref=${set.toLowerCase()}${number.padStart(3, "0")}`;
+  // Commander 2013 à 2017 suit l'ordre 13c…17c dans le sélecteur MTGPics.
+  const code = set.toLowerCase().replace(/^c(1[3-7])$/, "$1c");
+  return `https://www.mtgpics.com/card?ref=${code}${number.padStart(3, "0")}`;
 }
 
 /** Le fichier d'origine reste intact. Une seule image décodée à la fois. */
