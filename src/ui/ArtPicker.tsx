@@ -193,16 +193,18 @@ export function ArtPicker({ name, oracleId, face = 0, onChoose, onClose }: Props
               </button>
               <details className={styles.more}>
                 <summary>{texts.sources}</summary>
-                {art.editions?.map((e) => (
-                  <a
-                    target="_blank"
-                    rel="noreferrer"
-                    key={`${e.set}:${e.number}`}
-                    href={mtgPicsPage(e.set, e.number)}
-                  >
-                    MTGPics · {e.set} {e.number} ↗
-                  </a>
-                ))}
+                {art.editions?.map((e) => {
+                  const href = mtgPicsPage(e.set, e.number);
+                  return href ? (
+                    <a target="_blank" rel="noreferrer" key={`${e.set}:${e.number}`} href={href}>
+                      MTGPics · {e.set} {e.number} ↗
+                    </a>
+                  ) : (
+                    <span key={e.set + e.number}>
+                      {e.set} {e.number}{" "}
+                    </span>
+                  );
+                })}
                 <label>
                   {texts.compare}
                   <input

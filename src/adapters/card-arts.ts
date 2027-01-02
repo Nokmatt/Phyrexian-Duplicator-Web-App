@@ -136,7 +136,7 @@ export async function readArtImage(
 
 /** La fiche publique peut indiquer qu'il n'y a pas d'illustration. Ne jamais en déduire une URL d'image. */
 export function mtgPicsPage(set: string, number: string) {
-  if (!/^[a-z0-9]{3}$/i.test(set) || !/^\d{1,4}$/.test(number)) return "https://www.mtgpics.com/";
+  if (!/^[a-z0-9]{3}$/i.test(set) || !/^\d{1,4}$/.test(number)) return null;
   return `https://www.mtgpics.com/card?ref=${set.toLowerCase()}${number.padStart(3, "0")}`;
 }
 

@@ -44,6 +44,19 @@ function site({ shown = [ENGLISH] as object[], french = [] as object[], art = 20
   return { asked, options: { fetch, wait: async () => undefined } };
 }
 
+test("C13 : les niveaux collés reprennent les séparations Oracle, sans remplacer le français", async () => {
+  const face = {
+    ...FRENCH,
+    set: "c13",
+    printed_name: "Mage d’écho",
+    printed_text: "Départ.NIVEAU 2-32/4{U} : Copiez.NIVEAU 4+2/5Deux fois.",
+    oracle_text: "Level up\nLEVEL 2-3\n2/4\nCopy.\nLEVEL 4+\n2/5\nTwice.",
+  };
+  const details = await readCardDetails(card, 0, site({ shown: [face] }).options);
+  expect(details?.rules).toBe(
+    "Départ.\nNIVEAU 2-3\n2/4\n{U} : Copiez.\nNIVEAU 4+\n2/5\nDeux fois.",
+  );
+});
 test("Gollum conserve sa créature et son aventure dans la langue choisie", async () => {
   const shown = [
     {

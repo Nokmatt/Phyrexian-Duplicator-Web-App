@@ -151,6 +151,28 @@ const withoutMarks = (text: string) =>
 const statsOf = ({ power, toughness, loyalty, defense }: Face) =>
   power && toughness ? `${power}/${toughness}` : (loyalty ?? defense ?? "");
 
+// Certains tirages (C13) collent les valeurs au niveau. Seul le texte Oracle permet
+// de séparer « 2-32/4 » sans deviner où finit la plage de niveaux.
+function separateLevels(rules: string, oracle: string) {
+  if (!rules.includes("NIVEAU")) return rules;
+  let result = rules;
+  for (const [, range, stats] of oracle.matchAll(/^LEVEL (\d+(?:[-–]\d+|\+))\r?\n(\d+\/\d+)$/gm)) {
+    if (!range || !stats) continue;
+    const label = "NIVEAU " + range;
+    const at = result.indexOf(label + stats);
+    if (at < 0) continue;
+    result = [
+      result.slice(0, at).trimEnd(),
+      label,
+      stats,
+      result.slice(at + label.length + stats.length).trimStart(),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+  return result;
+}
+
 const isTranslated = ({ name, printed_name }: Face) =>
   Boolean(printed_name) && printed_name !== name;
 
@@ -181,7 +203,10 @@ function printedOf(face: Face, prints: Face[]) {
     typeText:
       printedFrenchTypeLine(printed("printed_type_line") ?? "") ||
       (isFrench ? frenchTypeLine(face.type_line ?? "") : (face.type_line ?? "")),
-    rules: withoutMarks(printed("printed_text") ?? face.oracle_text ?? ""),
+    rules: separateLevels(
+      withoutMarks(printed("printed_text") ?? face.oracle_text ?? ""),
+      face.oracle_text ?? "",
+    ),
     // Un tirage sans texte d'ambiance n'en emprunte pas à un autre.
     flavor: withoutMarks(
       (face.flavor_text && (isFrench ? printed("flavor_text") : face.flavor_text)) || "",
