@@ -25,13 +25,32 @@
   border-block: 1px solid var(--line);
 }
 
+/* Le bouton de la liste reste au-dessus d'elle. */
+.deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-content: start;
+  justify-items: start;
+}
+
+.deck > form {
+  width: 100%;
+}
+
+.commanders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
 .toggle {
   display: inline-flex;
   gap: var(--space-2);
   align-items: center;
 }
 
-/* Sur téléphone, l'icône suffit à l'écran. Le nom reste lu à voix haute. */
 /* L'extension, la recherche et l'affichage passent ensemble à la ligne. */
 .tools {
   display: flex;
@@ -39,22 +58,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-}
-
-@media (max-width: 37.49rem) {
-  .toggle {
-    min-width: var(--control);
-    padding: 0;
-  }
-
-  .toggle span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 .changed {

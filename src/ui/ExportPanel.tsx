@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useBackStore } from "../app/back-store.ts";
 import { useDeckStore } from "../app/deck-store.ts";
 import { openInTab, type PrintedEntry, usePdfStore } from "../app/pdf-store.ts";
@@ -11,10 +11,6 @@ import { ActionIcon } from "./icons.tsx";
 import { PdfProgress } from "./PdfProgress.tsx";
 import { PrintOptions, PrintProblems } from "./PrintOptions.tsx";
 
-/** À part : la page s'ouvre sans attendre cette liste. */
-const CommanderPicker = lazy(async () => ({
-  default: (await import("./CommanderPicker.tsx")).CommanderPicker,
-}));
 const MODES = ["massicot", "custom"] as const;
 type Props = {
   entries: PrintedEntry[];
@@ -45,7 +41,6 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
   const sheets = settings.duplex ? pages.length / 2 : pages.length;
   const cardCount = entries.reduce((total, { quantity }) => total + quantity, 0);
   const cards = useDeckStore((state) => state.entries);
-  const setCommanders = useDeckStore((state) => state.setCommanders);
   const deck = deckCounts(cards);
   const isRunning = job.state === "running";
   const messages = {
@@ -77,11 +72,6 @@ export function ExportPanel({ entries, missingCount, isStale }: Props) {
         <span aria-live="polite">{messages[job.state]}</span>
       </div>
 
-      <span className={styles.commander}>
-        <Suspense fallback={null}>
-          <CommanderPicker entries={cards} onChoose={setCommanders} />
-        </Suspense>
-      </span>
       <fieldset className={styles.modes} disabled={isRunning}>
         <legend>{texts.profile}</legend>
         {MODES.map((value) => (

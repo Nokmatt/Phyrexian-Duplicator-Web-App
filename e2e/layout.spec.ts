@@ -175,10 +175,6 @@ test("Finitions E1+E2 : une icône devant le texte, le nom lu à voix haute ne c
   const prepare = page.getByRole("button", { name: "Préparer les visuels", exact: true });
   await expect(prepare.locator("svg[aria-hidden=true]")).toHaveCount(1);
   expect((await toggle(page).boundingBox())?.width).toBeGreaterThan(100);
-  await page.setViewportSize({ width: 390, height: 800 });
-  const box = await toggle(page).boundingBox();
-  expect(box?.width).toBeLessThanOrEqual(44);
-  await page.setViewportSize({ width: 1440, height: 800 });
 
   await page.goto("/library");
   for (const name of ["Importer", "Enregistrer le deck"]) {

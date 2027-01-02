@@ -433,7 +433,7 @@ export function SceneForm({
   const models = useCreationsStore((state) => state.creations)?.filter(({ scene }) => scene) ?? [];
   const [model, setModel] = useState("");
   /** Une carte encore vide s'écrit d'abord : ses textes s'ouvrent d'emblée. */
-  const [startsEmpty] = useState(!initial);
+  const [startsEmpty] = useState(!initial?.scene.rules && !initial?.scene.typeText);
 
   const placement = targetOf(cardName(history.present.scene));
   const dpi = bitmap ? printDpi(artResolution(bitmap, scene)) : null;

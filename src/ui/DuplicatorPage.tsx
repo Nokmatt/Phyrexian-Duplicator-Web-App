@@ -41,6 +41,11 @@ import { EditionsProgress, LinkProgress, PreparationProgress, SITE_NAMES } from 
 const loadGallery = () => import("./PrintingGallery.tsx");
 const PrintingGallery = lazy(async () => ({ default: (await loadGallery()).PrintingGallery }));
 
+/** À part : la page s'ouvre sans attendre cette liste. */
+const CommanderPicker = lazy(async () => ({
+  default: (await import("./CommanderPicker.tsx")).CommanderPicker,
+}));
+
 export function DuplicatorPage() {
   const texts = useTexts().duplicator;
   const [isReading, setReading] = useState(true);
@@ -59,6 +64,9 @@ export function DuplicatorPage() {
         <SaveAlerts />
       </div>
       <div className={styles.bar}>
+        <PrintBar />
+      </div>
+      <div className={styles.deck}>
         <button
           aria-controls="deck-form"
           aria-expanded={listOpen}
@@ -69,9 +77,8 @@ export function DuplicatorPage() {
           <ListIcon />
           <span>{listOpen ? texts.hideList : texts.listLabel}</span>
         </button>
-        <PrintBar />
+        <DeckForm isReading={isReading} />
       </div>
-      <DeckForm isReading={isReading} />
       <Results key={resets} />
     </div>
   );
@@ -465,6 +472,7 @@ function Results() {
     printChoices,
     setPrintChoice,
     removeCard,
+    setCommanders,
   } = useDeckStore();
   // Le navigateur annonce la fermeture un peu après coup. Le numéro distingue une carte rouverte
   // entre-temps de celle qui se ferme : l'annonce en retard ne referme pas la nouvelle.
@@ -615,6 +623,13 @@ function Results() {
             {onlyBlurry ? texts.blurry.showAll : texts.blurry.show}
           </button>
         </p>
+      )}
+      {status === "ready" && found.length > 0 && (
+        <div className={styles.commanders}>
+          <Suspense fallback={null}>
+            <CommanderPicker entries={entries} onChoose={setCommanders} />
+          </Suspense>
+        </div>
       )}
       {status === "ready" && found.length > 0 && (
         <TypeFilters

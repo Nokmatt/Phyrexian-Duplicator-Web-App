@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const list = (page: Page) => page.getByLabel("Liste de cartes");
 const nameInput = (page: Page) => page.getByLabel("Nom du deck");
@@ -542,4 +542,29 @@ test("113 E1+E4 : une liste pas encore préparée a aussi son commandant", async
   await expect(nameInput(page)).toHaveValue("Krenko");
   await choose(page, "skull", "Skullclamp");
   await expect(nameInput(page)).toHaveValue("Skullclamp");
+});
+
+test("121 E1+E2 : la liste et le commandant restent à leur place", async ({ page }) => {
+  await mockScryfall(page);
+  await page.goto("/");
+  await list(page).fill("1 Sol Ring\n1 Krenko, Mob Boss");
+  await page.getByRole("button", { name: "Préparer les visuels" }).click();
+  const top = async (each: Locator) => (await each.boundingBox())?.y ?? Number.NaN;
+  const left = async (each: Locator) => (await each.boundingBox())?.x ?? Number.NaN;
+  const toggle = page.getByRole("button", { name: "Replier la liste" });
+  const link = page.getByLabel("Lien d'un deck");
+  const filters = page.getByRole("button", { name: /^Artefacts/ });
+  await expect(commander(page)).toBeVisible();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.getByLabel("Personnalisé", { exact: true }).check();
+    const reset = page.getByRole("button", { name: "Reprendre les valeurs par défaut" });
+    await expect(reset).toBeVisible();
+    expect(await top(toggle)).toBeGreaterThan(await top(reset));
+    expect((await top(link)) - (await top(toggle))).toBeGreaterThan(0);
+    expect((await top(link)) - (await top(toggle))).toBeLessThan(120);
+    expect(await left(toggle)).toBe(await left(link));
+    expect((await top(filters)) - (await top(commander(page)))).toBeGreaterThan(0);
+    expect((await top(filters)) - (await top(commander(page)))).toBeLessThan(120);
+  }
 });

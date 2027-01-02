@@ -1,11 +1,13 @@
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { keepUnfolded } from "./editor.ts";
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
 const ART = `input[type=file][aria-label="Choisir l'illustration"]`;
 
 async function start(page: Page) {
+  await keepUnfolded(page);
   await page.route(/scryfall\.(com|io)|\/aide\//, (route) =>
     route.fulfill({ status: 404, json: {} }),
   );
